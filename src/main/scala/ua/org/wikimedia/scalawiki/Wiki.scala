@@ -1,24 +1,24 @@
 package ua.org.wikimedia.scalawiki
 
-import sttp.client4.{IsOption, UriContext}
-import sttp.client4.upicklejson.default.upickleApi
-import sttp.model.Uri
+import sttp.client4.UriContext
 import ua.org.wikimedia.scalawiki.action.{Modules, ParamInfoModule}
 
-trait Site extends HttpClient {
+trait Site {
 
-  def host: String = "test.wikipedia.org"
+  def host: String
 
   def baseUrl = uri"https://$host/w/api.php"
 
-  def get[T: upickleApi.Reader: IsOption](url: Uri): T = send(url).body
 }
 
-object Wiki extends Site with ParamInfoModule {
+case class Wiki(override val host: String) extends Site with HttpClient with ParamInfoModule
+
+object Wiki {
 
   def main(args: Array[String]): Unit = {
-    println(Wiki.paramInfo(Modules.Main))
-    println(Wiki.paramInfo(Modules.ParamInfo))
-    println(Wiki.paramInfo(Modules.CategoryMembers))
+    val wiki = Wiki("test.wikipedia.org")
+    println(wiki.paramInfo(Modules.Main))
+    println(wiki.paramInfo(Modules.ParamInfo))
+    println(wiki.paramInfo(Modules.CategoryMembers))
   }
 }

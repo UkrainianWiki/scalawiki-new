@@ -6,13 +6,20 @@ import sttp.model.Uri
 
 trait HttpClient {
 
-  def backend: SyncBackend = DefaultSyncBackend()
+  def backend: SyncBackend
 
-  def send[T: upickleApi.Reader: IsOption](url: Uri): Response[T] = {
+  def get[T: upickleApi.Reader: IsOption](url: Uri): T = {
     basicRequest
       .get(url)
       .response(asJsonOrFail[T])
       .send(backend)
+      .body
   }
 
 }
+
+trait HasHttpClient {
+  HttpClient
+}
+
+class HttpClient(override val backend: SyncBackend = DefaultSyncBackend())

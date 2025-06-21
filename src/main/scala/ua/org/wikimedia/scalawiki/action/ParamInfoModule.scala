@@ -1,9 +1,9 @@
 package ua.org.wikimedia.scalawiki.action
 
-import ua.org.wikimedia.scalawiki.Site
+import ua.org.wikimedia.scalawiki.{HttpClient, Site}
 import ua.org.wikimedia.scalawiki.model.ParamInfo
 
-trait ParamInfoModule extends Site {
+trait ParamInfoModule extends Site with HttpClient {
 
   def paramInfo(module: Module): ParamInfo = {
     val url = baseUrl.withParams(
