@@ -11,7 +11,7 @@ trait Site {
 
 }
 
-case class Wiki(override val host: String) extends Site with HttpClient with ParamInfoModule
+case class Wiki(override val host: String) extends HttpClientDefault with Site with ParamInfoModule
 
 object Wiki {
 

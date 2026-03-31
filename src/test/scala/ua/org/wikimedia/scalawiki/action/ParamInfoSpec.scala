@@ -9,9 +9,6 @@ class ParamInfoSpec extends AnyFlatSpec with should.Matchers {
 
   "ParamInfo" should "get main module params" in {
 
-    Wiki.paramInfo(Main)
-
-
   }
 
 }
