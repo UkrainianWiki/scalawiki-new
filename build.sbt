@@ -4,8 +4,8 @@ ThisBuild / scalaVersion := "2.13.18"
 
 val SttpVersion        = "4.0.21"
 val ScalaTestVersion   = "3.2.20"
-val CatsEffectVersion  = "3.5.7"
-val Fs2Version         = "3.11.0"
+val CatsEffectVersion  = "3.7.0"
+val Fs2Version         = "3.13.0"
 
 lazy val root = (project in file("."))
   .settings(
