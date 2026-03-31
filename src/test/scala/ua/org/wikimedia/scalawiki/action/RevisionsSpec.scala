@@ -198,4 +198,90 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isDefined) shouldBe true
   }
+
+  "revisionsById" should "omit content from rvprop by default" in {
+    val stub = SyncBackendStub
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").forall(!_.contains("content")) &&
+          req.uri.params.get("rvcontinue").isEmpty
+      )
+      .thenRespondAdjust(page1NoContentJson)
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").forall(!_.contains("content")) &&
+          req.uri.params.get("rvcontinue").contains("20231027145510|1182154321")
+      )
+      .thenRespondAdjust(page2NoContentJson)
+
+    val wiki = Wiki("test.wikipedia.org", stub)
+    val pages = wiki.revisionsById(Seq(15580374L))
+    pages should have size 1
+    pages.head.revisions should have size 2
+    pages.head.revisions.forall(_.content.isEmpty) shouldBe true
+  }
+
+  "revisionsById" should "include content in rvprop when fetchContent = true" in {
+    val stub = SyncBackendStub
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").exists(_.contains("content")) &&
+          req.uri.params.get("rvcontinue").isEmpty
+      )
+      .thenRespondAdjust(page1Json)
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").exists(_.contains("content")) &&
+          req.uri.params.get("rvcontinue").contains("20231027145510|1182154321")
+      )
+      .thenRespondAdjust(page2Json)
+
+    val wiki = Wiki("test.wikipedia.org", stub)
+    val pages = wiki.revisionsById(Seq(15580374L), fetchContent = true)
+    pages should have size 1
+    pages.head.revisions should have size 2
+    pages.head.revisions.forall(_.content.isDefined) shouldBe true
+  }
+
+  "revisionsStreamById" should "omit content from rvprop by default" in {
+    import cats.effect.IO
+    import cats.effect.unsafe.implicits.global
+    import sttp.client4.impl.cats.CatsMonadAsyncError
+
+    val stub = sttp.client4.testing.BackendStub[IO](new CatsMonadAsyncError[IO])
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").forall(!_.contains("content")) &&
+          req.uri.params.get("rvcontinue").isEmpty
+      )
+      .thenRespondAdjust(page1NoContentJson)
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").forall(!_.contains("content")) &&
+          req.uri.params.get("rvcontinue").contains("20231027145510|1182154321")
+      )
+      .thenRespondAdjust(page2NoContentJson)
+
+    val wiki = Wiki[IO]("test.wikipedia.org", stub)
+    val pages = wiki.revisionsStreamById(Seq(15580374L)).compile.toList.unsafeRunSync()
+    pages.flatMap(_.revisions) should have size 2
+    pages.flatMap(_.revisions).forall(_.content.isEmpty) shouldBe true
+  }
+
+  "revisionsStreamById" should "include content in rvprop when fetchContent = true" in {
+    import cats.effect.IO
+    import cats.effect.unsafe.implicits.global
+    import sttp.client4.impl.cats.CatsMonadAsyncError
+
+    val stub = sttp.client4.testing.BackendStub[IO](new CatsMonadAsyncError[IO])
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").exists(_.contains("content")) &&
+          req.uri.params.get("rvcontinue").isEmpty
+      )
+      .thenRespondAdjust(page1Json)
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").exists(_.contains("content")) &&
+          req.uri.params.get("rvcontinue").contains("20231027145510|1182154321")
+      )
+      .thenRespondAdjust(page2Json)
+
+    val wiki = Wiki[IO]("test.wikipedia.org", stub)
+    val pages = wiki.revisionsStreamById(Seq(15580374L), fetchContent = true).compile.toList.unsafeRunSync()
+    pages.flatMap(_.revisions) should have size 2
+    pages.flatMap(_.revisions).forall(_.content.isDefined) shouldBe true
+  }
 }
