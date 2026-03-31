@@ -14,7 +14,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
   }
 
   "RevisionsResponse" should "parse a single page with revisions and continuation" in {
-    val json = loadFixture("single_page")
+    val json = loadFixture("page1")
     val response = read[RevisionsResponse](json)
 
     response.continue shouldBe Some("20231027145510|1182154321")
