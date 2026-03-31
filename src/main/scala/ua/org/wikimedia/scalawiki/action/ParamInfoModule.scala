@@ -3,6 +3,9 @@ package ua.org.wikimedia.scalawiki.action
 import ua.org.wikimedia.scalawiki.{HttpClient, Site}
 import ua.org.wikimedia.scalawiki.model.ParamInfo
 
+/**
+ * https://www.mediawiki.org/wiki/API:Parameter_information
+ */
 trait ParamInfoModule extends Site with HttpClient {
 
   def paramInfo(module: Module): ParamInfo = {
