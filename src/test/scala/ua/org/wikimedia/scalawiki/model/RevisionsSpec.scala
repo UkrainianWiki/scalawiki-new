@@ -1,0 +1,62 @@
+package ua.org.wikimedia.scalawiki.model
+
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
+import upickle.default._
+
+class RevisionsSpec extends AnyFlatSpec with Matchers {
+
+  private def loadFixture(name: String): String = {
+    val stream = getClass.getResourceAsStream(s"/revisions/$name.json")
+    require(stream != null, s"Fixture not found: /revisions/$name.json")
+    val source = scala.io.Source.fromInputStream(stream)
+    try source.mkString finally source.close()
+  }
+
+  "RevisionsResponse" should "parse a single page with revisions and continuation" in {
+    val json = loadFixture("single_page")
+    val response = read[RevisionsResponse](json)
+
+    response.continue shouldBe Some("20231027145510|1182154321")
+    response.pages should have size 1
+
+    val page = response.pages.head
+    page.pageid shouldBe 15580374
+    page.ns shouldBe 0
+    page.title shouldBe "Main Page"
+    page.revisions should have size 1
+
+    val rev = page.revisions.head
+    rev.revid shouldBe 1182154321
+    rev.parentid shouldBe Some(1182154000)
+    rev.user shouldBe "ExampleUser"
+    rev.userid shouldBe 12345
+    rev.timestamp shouldBe "2023-10-27T14:55:10Z"
+    rev.comment shouldBe "Fixed a typo"
+    rev.content shouldBe Some("This is the content of the page...")
+  }
+
+  "Revision" should "parse from a JSON object" in {
+    val json = """{
+      "revid": 123,
+      "parentid": 122,
+      "user": "User",
+      "userid": 1,
+      "timestamp": "2023-01-01T00:00:00Z",
+      "comment": "Comment",
+      "slots": {
+        "main": {
+          "content": "Content"
+        }
+      }
+    }"""
+    val rev = read[Revision](json)
+    rev.revid shouldBe 123
+    rev.parentid shouldBe Some(122)
+    rev.user shouldBe "User"
+    rev.userid shouldBe 1
+    rev.timestamp shouldBe "2023-01-01T00:00:00Z"
+    rev.comment shouldBe "Comment"
+    rev.content shouldBe Some("Content")
+  }
+}
