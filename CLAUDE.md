@@ -41,3 +41,25 @@ sbt scalafmtAll      # Format all sources
 
 - **sttp.client4** + **sttp.client4.upickle** for HTTP and JSON
 - **scalatest** (FlatSpec style) for tests
+
+## Looking Up Library Sources
+
+**Before searching the web for any library API** (sttp, upickle, scalatest etc.), check `target/dep-sources/` first — it contains extracted `.scala`/`.java` source files for all dependencies.
+
+```bash
+# One-time setup (re-run after adding new dependencies):
+sbt extractDepSources
+
+# Then search directly — much faster than web search:
+# grep -r "trait SyncBackend" target/dep-sources/
+# grep -r "trait Reader" target/dep-sources/
+```
+
+Layout: `target/dep-sources/<org>/<artifact-name>-<version>/` — e.g.:
+- `target/dep-sources/com.softwaremill.sttp.client4/core_2.13-4.0.21`
+- `target/dep-sources/com.lihaoyi/upickle_2.13-4.4.1`
+- `target/dep-sources/org.scalatest/scalatest_2.13-3.2.20`
+
+If `target/dep-sources/` is empty or missing, run `sbt extractDepSources` once.
+
+
