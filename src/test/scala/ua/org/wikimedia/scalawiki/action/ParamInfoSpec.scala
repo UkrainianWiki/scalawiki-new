@@ -7,10 +7,12 @@ import ua.org.wikimedia.scalawiki.Wiki
 
 class ParamInfoSpec extends AnyFlatSpec with Matchers {
 
-  private def loadFixture(name: String): String =
-    scala.io.Source
-      .fromInputStream(getClass.getResourceAsStream(s"/paraminfo/$name.json"))
-      .mkString
+  private def loadFixture(name: String): String = {
+    val stream = getClass.getResourceAsStream(s"/paraminfo/$name.json")
+    require(stream != null, s"Fixture not found: /paraminfo/$name.json")
+    val source = scala.io.Source.fromInputStream(stream)
+    try source.mkString finally source.close()
+  }
 
   private def stubFor(modulesValue: String, json: String): SyncBackendStub =
     SyncBackendStub
@@ -51,6 +53,8 @@ class ParamInfoSpec extends AnyFlatSpec with Matchers {
   }
 
   "paramInfo(Modules.CategoryMembers)" should "parse the categorymembers module" in {
+    // capturedUri is safe: this suite does not use ParallelTestExecution.
+    // stubFor helper is bypassed here because we need to capture the request URI.
     var capturedUri = ""
     val stub = SyncBackendStub
       .whenRequestMatches { req =>
