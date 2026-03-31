@@ -2,7 +2,7 @@ package ua.org.wikimedia.scalawiki
 
 import sttp.client4.{Backend, DefaultSyncBackend, UriContext}
 import sttp.shared.Identity
-import ua.org.wikimedia.scalawiki.action.{CategoryMembersModule, Modules, ParamInfoModule}
+import ua.org.wikimedia.scalawiki.action.{CategoryMembersModule, Modules, ParamInfoModule, RevisionsModule}
 
 trait Site {
 
@@ -13,7 +13,11 @@ trait Site {
 }
 
 case class Wiki[F[_]](host: String, override val backend: Backend[F])
-  extends HttpClient[F] with Site with ParamInfoModule[F] with CategoryMembersModule[F]
+  extends HttpClient[F]
+  with Site
+  with ParamInfoModule[F]
+  with CategoryMembersModule[F]
+  with RevisionsModule[F]
 
 object Wiki {
 
