@@ -172,7 +172,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
 
     val wiki = Wiki[IO]("test.wikipedia.org", stub)
     val pages = wiki.revisionsStreamByTitle(Seq("Main Page")).compile.toList.unsafeRunSync()
-    pages should not be empty
+    pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isEmpty) shouldBe true
   }
 
@@ -195,7 +195,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
 
     val wiki = Wiki[IO]("test.wikipedia.org", stub)
     val pages = wiki.revisionsStreamByTitle(Seq("Main Page"), fetchContent = true).compile.toList.unsafeRunSync()
-    pages should not be empty
+    pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isDefined) shouldBe true
   }
 }
