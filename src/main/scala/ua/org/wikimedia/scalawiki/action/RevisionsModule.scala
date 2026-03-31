@@ -26,31 +26,13 @@ trait RevisionsModule[F[_]] extends Site with HttpClient[F] {
 
   def revisionsStreamByTitle(titles: Seq[String], limit: Int = 10, fetchContent: Boolean = false)(
       implicit F: Async[F]
-  ): Stream[F, Page] = {
-    Stream.unfoldChunkEval[F, Option[Option[String]], Page](Some(None)) {
-      case None => F.pure(None)
-      case Some(token) =>
-        F.map(get[RevisionsResponse](buildUrl(titles, None, limit, token, fetchContent))) {
-          response =>
-            val chunk = Chunk.from(response.pages)
-            Some((chunk, response.continue.map(Some(_))))
-        }
-    }
-  }
+  ): Stream[F, Page] =
+    revisionsStream(token => buildUrl(titles, None, limit, token, fetchContent))
 
   def revisionsStreamById(ids: Seq[Long], limit: Int = 10, fetchContent: Boolean = false)(implicit
       F: Async[F]
-  ): Stream[F, Page] = {
-    Stream.unfoldChunkEval[F, Option[Option[String]], Page](Some(None)) {
-      case None => F.pure(None)
-      case Some(token) =>
-        F.map(get[RevisionsResponse](buildUrl(Nil, Some(ids), limit, token, fetchContent))) {
-          response =>
-            val chunk = Chunk.from(response.pages)
-            Some((chunk, response.continue.map(Some(_))))
-        }
-    }
-  }
+  ): Stream[F, Page] =
+    revisionsStream(token => buildUrl(Nil, Some(ids), limit, token, fetchContent))
 
   private def revisionsFetch(url: Option[String] => Uri): F[List[Page]] = {
     val monad = backend.monad
@@ -67,6 +49,18 @@ trait RevisionsModule[F[_]] extends Site with HttpClient[F] {
       }
     go(None, Map.empty)
   }
+
+  private def revisionsStream(url: Option[String] => Uri)(implicit
+      F: Async[F]
+  ): Stream[F, Page] =
+    Stream.unfoldChunkEval[F, Option[Option[String]], Page](Some(None)) {
+      case None => F.pure(None)
+      case Some(token) =>
+        F.map(get[RevisionsResponse](url(token))) { response =>
+          val chunk = Chunk.from(response.pages)
+          Some((chunk, response.continue.map(Some(_))))
+        }
+    }
 
   private def buildUrl(
       titles: Seq[String],
