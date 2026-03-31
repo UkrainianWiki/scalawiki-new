@@ -27,5 +27,5 @@ trait HttpClient {
 
 }
 
-abstract class HttpClientDefault(override val backend: SyncBackend = DefaultSyncBackend())
+class HttpClientDefault(override val backend: SyncBackend = DefaultSyncBackend())
     extends HttpClient

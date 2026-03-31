@@ -1,6 +1,6 @@
 package ua.org.wikimedia.scalawiki
 
-import sttp.client4.UriContext
+import sttp.client4.{DefaultSyncBackend, SyncBackend, UriContext}
 import ua.org.wikimedia.scalawiki.action.{Modules, ParamInfoModule}
 
 trait Site {
@@ -11,7 +11,8 @@ trait Site {
 
 }
 
-case class Wiki(override val host: String) extends HttpClientDefault with Site with ParamInfoModule
+case class Wiki(host: String, override val backend: SyncBackend = DefaultSyncBackend())
+    extends HttpClientDefault(backend) with Site with ParamInfoModule
 
 object Wiki {
 
