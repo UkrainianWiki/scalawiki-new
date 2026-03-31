@@ -116,12 +116,12 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
   "revisionsByTitle" should "omit content from rvprop by default" in {
     val stub = SyncBackendStub
       .whenRequestMatches(req =>
-        req.uri.params.get("rvprop").forall(!_.contains("content")) &&
+        req.uri.params.get("rvprop").exists(!_.contains("content")) &&
           req.uri.params.get("rvcontinue").isEmpty
       )
       .thenRespondAdjust(page1NoContentJson)
       .whenRequestMatches(req =>
-        req.uri.params.get("rvprop").forall(!_.contains("content")) &&
+        req.uri.params.get("rvprop").exists(!_.contains("content")) &&
           req.uri.params.get("rvcontinue").contains("20231027145510|1182154321")
       )
       .thenRespondAdjust(page2NoContentJson)
@@ -160,12 +160,12 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
 
     val stub = sttp.client4.testing.BackendStub[IO](new CatsMonadAsyncError[IO])
       .whenRequestMatches(req =>
-        req.uri.params.get("rvprop").forall(!_.contains("content")) &&
+        req.uri.params.get("rvprop").exists(!_.contains("content")) &&
           req.uri.params.get("rvcontinue").isEmpty
       )
       .thenRespondAdjust(page1NoContentJson)
       .whenRequestMatches(req =>
-        req.uri.params.get("rvprop").forall(!_.contains("content")) &&
+        req.uri.params.get("rvprop").exists(!_.contains("content")) &&
           req.uri.params.get("rvcontinue").contains("20231027145510|1182154321")
       )
       .thenRespondAdjust(page2NoContentJson)
@@ -202,12 +202,12 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
   "revisionsById" should "omit content from rvprop by default" in {
     val stub = SyncBackendStub
       .whenRequestMatches(req =>
-        req.uri.params.get("rvprop").forall(!_.contains("content")) &&
+        req.uri.params.get("rvprop").exists(!_.contains("content")) &&
           req.uri.params.get("rvcontinue").isEmpty
       )
       .thenRespondAdjust(page1NoContentJson)
       .whenRequestMatches(req =>
-        req.uri.params.get("rvprop").forall(!_.contains("content")) &&
+        req.uri.params.get("rvprop").exists(!_.contains("content")) &&
           req.uri.params.get("rvcontinue").contains("20231027145510|1182154321")
       )
       .thenRespondAdjust(page2NoContentJson)
@@ -246,12 +246,12 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
 
     val stub = sttp.client4.testing.BackendStub[IO](new CatsMonadAsyncError[IO])
       .whenRequestMatches(req =>
-        req.uri.params.get("rvprop").forall(!_.contains("content")) &&
+        req.uri.params.get("rvprop").exists(!_.contains("content")) &&
           req.uri.params.get("rvcontinue").isEmpty
       )
       .thenRespondAdjust(page1NoContentJson)
       .whenRequestMatches(req =>
-        req.uri.params.get("rvprop").forall(!_.contains("content")) &&
+        req.uri.params.get("rvprop").exists(!_.contains("content")) &&
           req.uri.params.get("rvcontinue").contains("20231027145510|1182154321")
       )
       .thenRespondAdjust(page2NoContentJson)
