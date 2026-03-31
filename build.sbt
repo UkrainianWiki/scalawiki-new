@@ -2,16 +2,21 @@ ThisBuild / version := "0.1.0-SNAPSHOT"
 
 ThisBuild / scalaVersion := "2.13.18"
 
-val SttpVersion = "4.0.21"
-val ScalaTestVersion = "3.2.20"
+val SttpVersion        = "4.0.21"
+val ScalaTestVersion   = "3.2.20"
+val CatsEffectVersion  = "3.5.7"
+val Fs2Version         = "3.11.0"
 
 lazy val root = (project in file("."))
   .settings(
     name := "scalawiki-new",
     libraryDependencies ++= Seq(
-      "com.softwaremill.sttp.client4" %% "core" % SttpVersion,
-      "com.softwaremill.sttp.client4" %% "upickle" % SttpVersion,
-      "org.scalatest" %% "scalatest" % ScalaTestVersion % Test
+      "com.softwaremill.sttp.client4" %% "core"         % SttpVersion,
+      "com.softwaremill.sttp.client4" %% "upickle"      % SttpVersion,
+      "com.softwaremill.sttp.client4" %% "cats"         % SttpVersion,
+      "org.typelevel"                 %% "cats-effect"  % CatsEffectVersion,
+      "co.fs2"                        %% "fs2-core"     % Fs2Version,
+      "org.scalatest"                 %% "scalatest"    % ScalaTestVersion % Test
     )
   )
 
@@ -42,4 +47,3 @@ extractDepSources := {
   }
   outDir
 }
-
