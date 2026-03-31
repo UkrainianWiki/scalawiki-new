@@ -18,6 +18,8 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
 
   private val page1Json = loadFixture("page1")
   private val page2Json = loadFixture("page2")
+  private val page1NoContentJson = loadFixture("page1_no_content")
+  private val page2NoContentJson = loadFixture("page2_no_content")
 
   "Revision" should "parse from JSON with slots/main/content" in {
     val json = """{
@@ -109,5 +111,91 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     pages should have size 2
     pages.map(_.pageid) shouldBe List(15580374L, 15580374L)
     pages.flatMap(_.revisions).map(_.revid) shouldBe List(1182154321L, 1182154000L)
+  }
+
+  "revisionsByTitle" should "omit content from rvprop by default" in {
+    val stub = SyncBackendStub
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").forall(!_.contains("content")) &&
+          req.uri.params.get("rvcontinue").isEmpty
+      )
+      .thenRespondAdjust(page1NoContentJson)
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").forall(!_.contains("content")) &&
+          req.uri.params.get("rvcontinue").contains("20231027145510|1182154321")
+      )
+      .thenRespondAdjust(page2NoContentJson)
+
+    val wiki = Wiki("test.wikipedia.org", stub)
+    val pages = wiki.revisionsByTitle(Seq("Main Page"))
+    pages should have size 1
+    pages.head.revisions should have size 2
+    pages.head.revisions.forall(_.content.isEmpty) shouldBe true
+  }
+
+  "revisionsByTitle" should "include content in rvprop when fetchContent = true" in {
+    val stub = SyncBackendStub
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").exists(_.contains("content")) &&
+          req.uri.params.get("rvcontinue").isEmpty
+      )
+      .thenRespondAdjust(page1Json)
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").exists(_.contains("content")) &&
+          req.uri.params.get("rvcontinue").contains("20231027145510|1182154321")
+      )
+      .thenRespondAdjust(page2Json)
+
+    val wiki = Wiki("test.wikipedia.org", stub)
+    val pages = wiki.revisionsByTitle(Seq("Main Page"), fetchContent = true)
+    pages should have size 1
+    pages.head.revisions should have size 2
+    pages.head.revisions.forall(_.content.isDefined) shouldBe true
+  }
+
+  "revisionsStreamByTitle" should "omit content from rvprop by default" in {
+    import cats.effect.IO
+    import cats.effect.unsafe.implicits.global
+    import sttp.client4.impl.cats.CatsMonadAsyncError
+
+    val stub = sttp.client4.testing.BackendStub[IO](new CatsMonadAsyncError[IO])
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").forall(!_.contains("content")) &&
+          req.uri.params.get("rvcontinue").isEmpty
+      )
+      .thenRespondAdjust(page1NoContentJson)
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").forall(!_.contains("content")) &&
+          req.uri.params.get("rvcontinue").contains("20231027145510|1182154321")
+      )
+      .thenRespondAdjust(page2NoContentJson)
+
+    val wiki = Wiki[IO]("test.wikipedia.org", stub)
+    val pages = wiki.revisionsStreamByTitle(Seq("Main Page")).compile.toList.unsafeRunSync()
+    pages should not be empty
+    pages.flatMap(_.revisions).forall(_.content.isEmpty) shouldBe true
+  }
+
+  "revisionsStreamByTitle" should "include content in rvprop when fetchContent = true" in {
+    import cats.effect.IO
+    import cats.effect.unsafe.implicits.global
+    import sttp.client4.impl.cats.CatsMonadAsyncError
+
+    val stub = sttp.client4.testing.BackendStub[IO](new CatsMonadAsyncError[IO])
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").exists(_.contains("content")) &&
+          req.uri.params.get("rvcontinue").isEmpty
+      )
+      .thenRespondAdjust(page1Json)
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").exists(_.contains("content")) &&
+          req.uri.params.get("rvcontinue").contains("20231027145510|1182154321")
+      )
+      .thenRespondAdjust(page2Json)
+
+    val wiki = Wiki[IO]("test.wikipedia.org", stub)
+    val pages = wiki.revisionsStreamByTitle(Seq("Main Page"), fetchContent = true).compile.toList.unsafeRunSync()
+    pages should not be empty
+    pages.flatMap(_.revisions).forall(_.content.isDefined) shouldBe true
   }
 }
