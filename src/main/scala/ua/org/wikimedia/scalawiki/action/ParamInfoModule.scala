@@ -6,9 +6,9 @@ import ua.org.wikimedia.scalawiki.model.ParamInfo
 /**
  * https://www.mediawiki.org/wiki/API:Parameter_information
  */
-trait ParamInfoModule extends Site with HttpClient {
+trait ParamInfoModule[F[_]] extends Site with HttpClient[F] {
 
-  def paramInfo(module: Module): ParamInfo = {
+  def paramInfo(module: Module): F[ParamInfo] = {
     val url = baseUrl.withParams(
       "action" -> "paraminfo",
       "format" -> "json",
