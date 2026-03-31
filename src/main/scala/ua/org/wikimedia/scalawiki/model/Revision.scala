@@ -2,13 +2,13 @@ package ua.org.wikimedia.scalawiki.model
 import upickle.default._
 
 case class Revision(
-  revid: Long,
-  parentid: Option[Long] = None,
-  user: String = "",
-  userid: Long = 0,
-  timestamp: String = "",
-  comment: String = "",
-  content: Option[String] = None
+    revid: Long,
+    parentid: Option[Long] = None,
+    user: String = "",
+    userid: Long = 0,
+    timestamp: String = "",
+    comment: String = "",
+    content: Option[String] = None
 )
 
 object Revision {

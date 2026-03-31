@@ -16,7 +16,8 @@ class CategoryMembersSpec extends AnyFlatSpec with Matchers {
     val stream = getClass.getResourceAsStream(s"/categorymembers/$name.json")
     require(stream != null, s"Fixture not found: /categorymembers/$name.json")
     val source = scala.io.Source.fromInputStream(stream)
-    try source.mkString finally source.close()
+    try source.mkString
+    finally source.close()
   }
 
   private val page1Json = loadFixture("page1")
@@ -27,7 +28,7 @@ class CategoryMembersSpec extends AnyFlatSpec with Matchers {
   // ---------------------------------------------------------------------------
 
   "CategoryMember" should "parse from a JSON object" in {
-    val json   = """{"pageid": 42, "ns": 0, "title": "TestPage"}"""
+    val json = """{"pageid": 42, "ns": 0, "title": "TestPage"}"""
     val result = read[CategoryMember](json)
     result shouldBe CategoryMember(42, 0, "TestPage")
   }
@@ -60,16 +61,19 @@ class CategoryMembersSpec extends AnyFlatSpec with Matchers {
       .thenRespondAdjust(page2Json)
 
   "categoryMembers" should "auto-paginate and collect all members from both pages" in {
-    val wiki   = Wiki("test.wikipedia.org", syncStub)
+    val wiki = Wiki("test.wikipedia.org", syncStub)
     val result = wiki.categoryMembers("Category:Test")
     result should have size 4
     result.map(_.title) shouldBe List(
-      "Article One", "Article Two", "Article Three", "Category:Subcategory"
+      "Article One",
+      "Article Two",
+      "Article Three",
+      "Category:Subcategory"
     )
   }
 
   it should "preserve member order across page boundaries" in {
-    val wiki   = Wiki("test.wikipedia.org", syncStub)
+    val wiki = Wiki("test.wikipedia.org", syncStub)
     val result = wiki.categoryMembers("Category:Test")
     result.map(_.pageid) shouldBe List(1, 2, 3, 4)
   }
@@ -93,7 +97,10 @@ class CategoryMembersSpec extends AnyFlatSpec with Matchers {
     val result = wikiIO.categoryMembersStream("Category:Test").compile.toList.unsafeRunSync()
     result should have size 4
     result.map(_.title) shouldBe List(
-      "Article One", "Article Two", "Article Three", "Category:Subcategory"
+      "Article One",
+      "Article Two",
+      "Article Three",
+      "Category:Subcategory"
     )
   }
 
@@ -109,7 +116,7 @@ class CategoryMembersSpec extends AnyFlatSpec with Matchers {
       BackendStub[IO](new CatsMonadAsyncError[IO]())
         .whenRequestMatches(_.uri.params.get("cmcontinue").isEmpty)
         .thenRespondAdjust(page1Json)
-    val wiki2  = Wiki[IO]("test.wikipedia.org", singlePageStub)
+    val wiki2 = Wiki[IO]("test.wikipedia.org", singlePageStub)
     val result = wiki2.categoryMembersStream("Category:Test").take(2).compile.toList.unsafeRunSync()
     result should have size 2
     result.map(_.title) shouldBe List("Article One", "Article Two")

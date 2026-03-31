@@ -6,9 +6,8 @@ import sttp.model.Uri
 import ua.org.wikimedia.scalawiki.{HttpClient, Site}
 import ua.org.wikimedia.scalawiki.model.{Page, RevisionsResponse}
 
-/**
- * https://www.mediawiki.org/wiki/API:Revisions
- */
+/** https://www.mediawiki.org/wiki/API:Revisions
+  */
 trait RevisionsModule[F[_]] extends Site with HttpClient[F] {
   def revisionsByTitle(
       titles: Seq[String],

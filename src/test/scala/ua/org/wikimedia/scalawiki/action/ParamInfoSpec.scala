@@ -11,7 +11,8 @@ class ParamInfoSpec extends AnyFlatSpec with Matchers {
     val stream = getClass.getResourceAsStream(s"/paraminfo/$name.json")
     require(stream != null, s"Fixture not found: /paraminfo/$name.json")
     val source = scala.io.Source.fromInputStream(stream)
-    try source.mkString finally source.close()
+    try source.mkString
+    finally source.close()
   }
 
   private def stubFor(modulesValue: String, json: String): SyncBackendStub =

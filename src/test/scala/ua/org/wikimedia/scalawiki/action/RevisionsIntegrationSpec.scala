@@ -28,10 +28,13 @@ class RevisionsIntegrationSpec extends AnyFlatSpec with Matchers {
   }
 
   "revisionsStreamByTitle" should "emit revisions lazily" in {
-    val pages = HttpClientCatsBackend.resource[IO]().use { backend =>
-      val wiki = Wiki[IO](host, backend)
-      wiki.revisionsStreamByTitle(Seq(title), limit = 2).take(1).compile.toList
-    }.unsafeRunSync()
+    val pages = HttpClientCatsBackend
+      .resource[IO]()
+      .use { backend =>
+        val wiki = Wiki[IO](host, backend)
+        wiki.revisionsStreamByTitle(Seq(title), limit = 2).take(1).compile.toList
+      }
+      .unsafeRunSync()
 
     pages should not be empty
     val page = pages.head

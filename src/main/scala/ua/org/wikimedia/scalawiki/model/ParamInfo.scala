@@ -12,8 +12,8 @@ object ParamInfo {
   val paraminfoFieldR: Reader[ParamInfo] = macroR[ParamInfo]
 
   implicit val paraminfoR: Reader[ParamInfo] =
-    reader[ujson.Value].map[ParamInfo] {
-      case Obj(obj) => obj("paraminfo").transform(paraminfoFieldR)
+    reader[ujson.Value].map[ParamInfo] { case Obj(obj) =>
+      obj("paraminfo").transform(paraminfoFieldR)
     }
 }
 

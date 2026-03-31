@@ -25,10 +25,13 @@ class CategoryMembersIntegrationSpec extends AnyFlatSpec with Matchers {
   }
 
   "categoryMembersStream" should "emit members lazily and support early termination" in {
-    val result = HttpClientCatsBackend.resource[IO]().use { backend =>
-      val wiki = Wiki[IO](host, backend)
-      wiki.categoryMembersStream(category).take(1000).compile.toList
-    }.unsafeRunSync()
+    val result = HttpClientCatsBackend
+      .resource[IO]()
+      .use { backend =>
+        val wiki = Wiki[IO](host, backend)
+        wiki.categoryMembersStream(category).take(1000).compile.toList
+      }
+      .unsafeRunSync()
 
     result should have size 1000
     result.foreach { m =>

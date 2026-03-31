@@ -13,7 +13,8 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     val stream = getClass.getResourceAsStream(s"/revisions/$name.json")
     require(stream != null, s"Fixture not found: /revisions/$name.json")
     val source = scala.io.Source.fromInputStream(stream)
-    try source.mkString finally source.close()
+    try source.mkString
+    finally source.close()
   }
 
   private val page1Json = loadFixture("page1")
@@ -50,7 +51,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
 
     val wiki = Wiki("test.wikipedia.org", stub)
     val pages = wiki.revisionsByTitle(Seq("Main Page"))
-    
+
     pages should have size 1
     val page = pages.head
     page.title shouldBe "Main Page"
@@ -67,7 +68,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
 
     val wiki = Wiki("test.wikipedia.org", stub)
     val pages = wiki.revisionsById(Seq(15580374L))
-    
+
     pages should have size 1
     val page = pages.head
     page.pageid shouldBe 15580374L
@@ -80,7 +81,8 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     import cats.effect.unsafe.implicits.global
     import sttp.client4.impl.cats.CatsMonadAsyncError
 
-    val stub = sttp.client4.testing.BackendStub[IO](new CatsMonadAsyncError[IO])
+    val stub = sttp.client4.testing
+      .BackendStub[IO](new CatsMonadAsyncError[IO])
       .whenRequestMatches(_.uri.params.get("rvcontinue").isEmpty)
       .thenRespondAdjust(page1Json)
       .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
@@ -99,7 +101,8 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     import cats.effect.unsafe.implicits.global
     import sttp.client4.impl.cats.CatsMonadAsyncError
 
-    val stub = sttp.client4.testing.BackendStub[IO](new CatsMonadAsyncError[IO])
+    val stub = sttp.client4.testing
+      .BackendStub[IO](new CatsMonadAsyncError[IO])
       .whenRequestMatches(_.uri.params.get("rvcontinue").isEmpty)
       .thenRespondAdjust(page1Json)
       .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
@@ -158,7 +161,8 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     import cats.effect.unsafe.implicits.global
     import sttp.client4.impl.cats.CatsMonadAsyncError
 
-    val stub = sttp.client4.testing.BackendStub[IO](new CatsMonadAsyncError[IO])
+    val stub = sttp.client4.testing
+      .BackendStub[IO](new CatsMonadAsyncError[IO])
       .whenRequestMatches(req =>
         req.uri.params.get("rvprop").exists(!_.contains("content")) &&
           req.uri.params.get("rvcontinue").isEmpty
@@ -181,7 +185,8 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     import cats.effect.unsafe.implicits.global
     import sttp.client4.impl.cats.CatsMonadAsyncError
 
-    val stub = sttp.client4.testing.BackendStub[IO](new CatsMonadAsyncError[IO])
+    val stub = sttp.client4.testing
+      .BackendStub[IO](new CatsMonadAsyncError[IO])
       .whenRequestMatches(req =>
         req.uri.params.get("rvprop").exists(_.contains("content")) &&
           req.uri.params.get("rvcontinue").isEmpty
@@ -194,7 +199,11 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
       .thenRespondAdjust(page2Json)
 
     val wiki = Wiki[IO]("test.wikipedia.org", stub)
-    val pages = wiki.revisionsStreamByTitle(Seq("Main Page"), fetchContent = true).compile.toList.unsafeRunSync()
+    val pages = wiki
+      .revisionsStreamByTitle(Seq("Main Page"), fetchContent = true)
+      .compile
+      .toList
+      .unsafeRunSync()
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isDefined) shouldBe true
   }
@@ -244,7 +253,8 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     import cats.effect.unsafe.implicits.global
     import sttp.client4.impl.cats.CatsMonadAsyncError
 
-    val stub = sttp.client4.testing.BackendStub[IO](new CatsMonadAsyncError[IO])
+    val stub = sttp.client4.testing
+      .BackendStub[IO](new CatsMonadAsyncError[IO])
       .whenRequestMatches(req =>
         req.uri.params.get("rvprop").exists(!_.contains("content")) &&
           req.uri.params.get("rvcontinue").isEmpty
@@ -267,7 +277,8 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     import cats.effect.unsafe.implicits.global
     import sttp.client4.impl.cats.CatsMonadAsyncError
 
-    val stub = sttp.client4.testing.BackendStub[IO](new CatsMonadAsyncError[IO])
+    val stub = sttp.client4.testing
+      .BackendStub[IO](new CatsMonadAsyncError[IO])
       .whenRequestMatches(req =>
         req.uri.params.get("rvprop").exists(_.contains("content")) &&
           req.uri.params.get("rvcontinue").isEmpty
@@ -280,7 +291,8 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
       .thenRespondAdjust(page2Json)
 
     val wiki = Wiki[IO]("test.wikipedia.org", stub)
-    val pages = wiki.revisionsStreamById(Seq(15580374L), fetchContent = true).compile.toList.unsafeRunSync()
+    val pages =
+      wiki.revisionsStreamById(Seq(15580374L), fetchContent = true).compile.toList.unsafeRunSync()
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isDefined) shouldBe true
   }

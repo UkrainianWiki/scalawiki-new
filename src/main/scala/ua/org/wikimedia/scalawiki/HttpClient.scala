@@ -20,7 +20,10 @@ trait HttpClient[F[_]] {
   def get[T: upickleApi.Reader: IsOption](url: Uri): F[T] =
     backend.monad.map(
       basicRequest
-        .header("User-Agent", s"ScalaWiki/1.0 (https://github.com/intracer/scalawiki-new; ${Email.author})")
+        .header(
+          "User-Agent",
+          s"ScalaWiki/1.0 (https://github.com/intracer/scalawiki-new; ${Email.author})"
+        )
         .get(url)
         .response(asJsonOrFail[T])
         .send(backend)
@@ -29,4 +32,4 @@ trait HttpClient[F[_]] {
 }
 
 class HttpClientDefault(override val backend: SyncBackend = DefaultSyncBackend())
-  extends HttpClient[Identity]
+    extends HttpClient[Identity]

@@ -10,7 +10,8 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     val stream = getClass.getResourceAsStream(s"/revisions/$name.json")
     require(stream != null, s"Fixture not found: /revisions/$name.json")
     val source = scala.io.Source.fromInputStream(stream)
-    try source.mkString finally source.close()
+    try source.mkString
+    finally source.close()
   }
 
   "RevisionsResponse" should "parse a single page with revisions and continuation" in {
