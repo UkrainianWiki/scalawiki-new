@@ -60,4 +60,24 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     rev.comment shouldBe "Comment"
     rev.content shouldBe Some("Content")
   }
+
+  it should "parse from JSON with slots/main/content" in {
+    val json = """{
+      "revid": 1182154321,
+      "parentid": 1182154000,
+      "user": "ExampleUser",
+      "userid": 12345,
+      "timestamp": "2023-10-27T14:55:10Z",
+      "comment": "Fixed a typo",
+      "slots": {
+        "main": {
+          "content": "This is the content of the page..."
+        }
+      }
+    }"""
+    val result = read[Revision](json)
+    result.revid shouldBe 1182154321L
+    result.user shouldBe "ExampleUser"
+    result.content shouldBe Some("This is the content of the page...")
+  }
 }

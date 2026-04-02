@@ -5,7 +5,7 @@ import org.scalatest.matchers.should.Matchers
 import sttp.client4.testing.SyncBackendStub
 import ua.org.wikimedia.scalawiki.Wiki
 
-class ParamInfoSpec extends AnyFlatSpec with Matchers {
+class ParamInfoActionSpec extends AnyFlatSpec with Matchers {
 
   private def loadFixture(name: String): String = {
     val stream = getClass.getResourceAsStream(s"/paraminfo/$name.json")
@@ -20,7 +20,7 @@ class ParamInfoSpec extends AnyFlatSpec with Matchers {
       .whenRequestMatches(_.uri.params.get("modules").contains(modulesValue))
       .thenRespondAdjust(json)
 
-  "paramInfo(Modules.Main)" should "parse the main module" in {
+  "paramInfo(Modules.Main)" should "fetch and parse the main module" in {
     val wiki = Wiki("test.wikipedia.org", stubFor("main", loadFixture("main")))
     val result = wiki.paramInfo(Modules.Main)
     result.helpformat shouldBe "none"
@@ -31,7 +31,7 @@ class ParamInfoSpec extends AnyFlatSpec with Matchers {
     m.parameters.map(_.name) should contain("action")
   }
 
-  "paramInfo(Modules.ParamInfo)" should "parse the paraminfo module" in {
+  "paramInfo(Modules.ParamInfo)" should "fetch and parse the paraminfo module" in {
     val wiki = Wiki("test.wikipedia.org", stubFor("paraminfo", loadFixture("paraminfo")))
     val result = wiki.paramInfo(Modules.ParamInfo)
     result.helpformat shouldBe "none"
@@ -42,7 +42,7 @@ class ParamInfoSpec extends AnyFlatSpec with Matchers {
     m.parameters.map(_.name) should contain("modules")
   }
 
-  "paramInfo(Modules.Query)" should "parse the query module" in {
+  "paramInfo(Modules.Query)" should "fetch and parse the query module" in {
     val wiki = Wiki("test.wikipedia.org", stubFor("query", loadFixture("query")))
     val result = wiki.paramInfo(Modules.Query)
     result.helpformat shouldBe "none"
@@ -53,7 +53,7 @@ class ParamInfoSpec extends AnyFlatSpec with Matchers {
     m.parameters.map(_.name) should contain("list")
   }
 
-  "paramInfo(Modules.CategoryMembers)" should "parse the categorymembers module" in {
+  "paramInfo(Modules.CategoryMembers)" should "fetch and parse the categorymembers module" in {
     // capturedUri is safe: this suite does not use ParallelTestExecution.
     // stubFor helper is bypassed here because we need to capture the request URI.
     var capturedUri = ""

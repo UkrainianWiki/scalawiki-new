@@ -4,8 +4,6 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import sttp.client4.testing.SyncBackendStub
 import ua.org.wikimedia.scalawiki.Wiki
-import ua.org.wikimedia.scalawiki.model.{Page, Revision}
-import upickle.default._
 
 class RevisionsSpec extends AnyFlatSpec with Matchers {
 
@@ -21,26 +19,6 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
   private val page2Json = loadFixture("page2")
   private val page1NoContentJson = loadFixture("page1_no_content")
   private val page2NoContentJson = loadFixture("page2_no_content")
-
-  "Revision" should "parse from JSON with slots/main/content" in {
-    val json = """{
-      "revid": 1182154321,
-      "parentid": 1182154000,
-      "user": "ExampleUser",
-      "userid": 12345,
-      "timestamp": "2023-10-27T14:55:10Z",
-      "comment": "Fixed a typo",
-      "slots": {
-        "main": {
-          "content": "This is the content of the page..."
-        }
-      }
-    }"""
-    val result = read[Revision](json)
-    result.revid shouldBe 1182154321L
-    result.user shouldBe "ExampleUser"
-    result.content shouldBe Some("This is the content of the page...")
-  }
 
   "revisionsByTitle" should "auto-paginate and collect revisions" in {
     val stub = SyncBackendStub
@@ -78,8 +56,8 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
 
   "revisionsStreamByTitle" should "stream pages and handle continuation" in {
     import cats.effect.IO
-    import cats.effect.unsafe.implicits.global
-    import sttp.client4.impl.cats.CatsMonadAsyncError
+      import cats.effect.unsafe.implicits.global
+      import sttp.client4.impl.cats.CatsMonadAsyncError
 
     val stub = sttp.client4.testing
       .BackendStub[IO](new CatsMonadAsyncError[IO])
@@ -98,8 +76,8 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
 
   "revisionsStreamById" should "stream pages and handle continuation" in {
     import cats.effect.IO
-    import cats.effect.unsafe.implicits.global
-    import sttp.client4.impl.cats.CatsMonadAsyncError
+      import cats.effect.unsafe.implicits.global
+      import sttp.client4.impl.cats.CatsMonadAsyncError
 
     val stub = sttp.client4.testing
       .BackendStub[IO](new CatsMonadAsyncError[IO])
@@ -158,8 +136,8 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
 
   "revisionsStreamByTitle" should "omit content from rvprop by default" in {
     import cats.effect.IO
-    import cats.effect.unsafe.implicits.global
-    import sttp.client4.impl.cats.CatsMonadAsyncError
+      import cats.effect.unsafe.implicits.global
+      import sttp.client4.impl.cats.CatsMonadAsyncError
 
     val stub = sttp.client4.testing
       .BackendStub[IO](new CatsMonadAsyncError[IO])
@@ -182,8 +160,8 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
 
   "revisionsStreamByTitle" should "include content in rvprop when fetchContent = true" in {
     import cats.effect.IO
-    import cats.effect.unsafe.implicits.global
-    import sttp.client4.impl.cats.CatsMonadAsyncError
+      import cats.effect.unsafe.implicits.global
+      import sttp.client4.impl.cats.CatsMonadAsyncError
 
     val stub = sttp.client4.testing
       .BackendStub[IO](new CatsMonadAsyncError[IO])
@@ -250,8 +228,8 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
 
   "revisionsStreamById" should "omit content from rvprop by default" in {
     import cats.effect.IO
-    import cats.effect.unsafe.implicits.global
-    import sttp.client4.impl.cats.CatsMonadAsyncError
+      import cats.effect.unsafe.implicits.global
+      import sttp.client4.impl.cats.CatsMonadAsyncError
 
     val stub = sttp.client4.testing
       .BackendStub[IO](new CatsMonadAsyncError[IO])
@@ -274,8 +252,8 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
 
   "revisionsStreamById" should "include content in rvprop when fetchContent = true" in {
     import cats.effect.IO
-    import cats.effect.unsafe.implicits.global
-    import sttp.client4.impl.cats.CatsMonadAsyncError
+      import cats.effect.unsafe.implicits.global
+      import sttp.client4.impl.cats.CatsMonadAsyncError
 
     val stub = sttp.client4.testing
       .BackendStub[IO](new CatsMonadAsyncError[IO])
