@@ -1,19 +1,15 @@
 package ua.org.wikimedia.scalawiki.action
 
+import cats.effect.IO
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import sttp.client4.testing.SyncBackendStub
-import ua.org.wikimedia.scalawiki.Wiki
+import ua.org.wikimedia.scalawiki.{CatsEffectTestHelpers, TestFixtures, Wiki}
 
-class RevisionsSpec extends AnyFlatSpec with Matchers {
+class RevisionsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHelpers {
 
-  private def loadFixture(name: String): String = {
-    val stream = getClass.getResourceAsStream(s"/revisions/$name.json")
-    require(stream != null, s"Fixture not found: /revisions/$name.json")
-    val source = scala.io.Source.fromInputStream(stream)
-    try source.mkString
-    finally source.close()
-  }
+  private def loadFixture(name: String): String =
+    TestFixtures.loadFixture("/revisions", name)
 
   private val page1Json = loadFixture("page1")
   private val page2Json = loadFixture("page2")
@@ -55,12 +51,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
   }
 
   "revisionsStreamByTitle" should "stream pages and handle continuation" in {
-    import cats.effect.IO
-      import cats.effect.unsafe.implicits.global
-      import sttp.client4.impl.cats.CatsMonadAsyncError
-
-    val stub = sttp.client4.testing
-      .BackendStub[IO](new CatsMonadAsyncError[IO])
+    val stub = ioStub
       .whenRequestMatches(_.uri.params.get("rvcontinue").isEmpty)
       .thenRespondAdjust(page1Json)
       .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
@@ -75,12 +66,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
   }
 
   "revisionsStreamById" should "stream pages and handle continuation" in {
-    import cats.effect.IO
-      import cats.effect.unsafe.implicits.global
-      import sttp.client4.impl.cats.CatsMonadAsyncError
-
-    val stub = sttp.client4.testing
-      .BackendStub[IO](new CatsMonadAsyncError[IO])
+    val stub = ioStub
       .whenRequestMatches(_.uri.params.get("rvcontinue").isEmpty)
       .thenRespondAdjust(page1Json)
       .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
@@ -135,12 +121,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
   }
 
   "revisionsStreamByTitle" should "omit content from rvprop by default" in {
-    import cats.effect.IO
-      import cats.effect.unsafe.implicits.global
-      import sttp.client4.impl.cats.CatsMonadAsyncError
-
-    val stub = sttp.client4.testing
-      .BackendStub[IO](new CatsMonadAsyncError[IO])
+    val stub = ioStub
       .whenRequestMatches(req =>
         req.uri.params.get("rvprop").exists(!_.contains("content")) &&
           req.uri.params.get("rvcontinue").isEmpty
@@ -159,12 +140,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
   }
 
   "revisionsStreamByTitle" should "include content in rvprop when fetchContent = true" in {
-    import cats.effect.IO
-      import cats.effect.unsafe.implicits.global
-      import sttp.client4.impl.cats.CatsMonadAsyncError
-
-    val stub = sttp.client4.testing
-      .BackendStub[IO](new CatsMonadAsyncError[IO])
+    val stub = ioStub
       .whenRequestMatches(req =>
         req.uri.params.get("rvprop").exists(_.contains("content")) &&
           req.uri.params.get("rvcontinue").isEmpty
@@ -227,12 +203,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
   }
 
   "revisionsStreamById" should "omit content from rvprop by default" in {
-    import cats.effect.IO
-      import cats.effect.unsafe.implicits.global
-      import sttp.client4.impl.cats.CatsMonadAsyncError
-
-    val stub = sttp.client4.testing
-      .BackendStub[IO](new CatsMonadAsyncError[IO])
+    val stub = ioStub
       .whenRequestMatches(req =>
         req.uri.params.get("rvprop").exists(!_.contains("content")) &&
           req.uri.params.get("rvcontinue").isEmpty
@@ -251,12 +222,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
   }
 
   "revisionsStreamById" should "include content in rvprop when fetchContent = true" in {
-    import cats.effect.IO
-      import cats.effect.unsafe.implicits.global
-      import sttp.client4.impl.cats.CatsMonadAsyncError
-
-    val stub = sttp.client4.testing
-      .BackendStub[IO](new CatsMonadAsyncError[IO])
+    val stub = ioStub
       .whenRequestMatches(req =>
         req.uri.params.get("rvprop").exists(_.contains("content")) &&
           req.uri.params.get("rvcontinue").isEmpty

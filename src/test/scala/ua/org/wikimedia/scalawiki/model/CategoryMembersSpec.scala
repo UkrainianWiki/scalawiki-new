@@ -3,16 +3,12 @@ package ua.org.wikimedia.scalawiki.model
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import upickle.default._
+import ua.org.wikimedia.scalawiki.TestFixtures
 
 class CategoryMembersSpec extends AnyFlatSpec with Matchers {
 
-  private def loadFixture(name: String): String = {
-    val stream = getClass.getResourceAsStream(s"/categorymembers/$name.json")
-    require(stream != null, s"Fixture not found: /categorymembers/$name.json")
-    val source = scala.io.Source.fromInputStream(stream)
-    try source.mkString
-    finally source.close()
-  }
+  private def loadFixture(name: String): String =
+    TestFixtures.loadFixture("/categorymembers", name)
 
   private val page1Json = loadFixture("page1")
   private val page2Json = loadFixture("page2")

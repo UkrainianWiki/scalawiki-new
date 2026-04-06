@@ -3,16 +3,12 @@ package ua.org.wikimedia.scalawiki.model
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import upickle.default._
+import ua.org.wikimedia.scalawiki.TestFixtures
 
 class RevisionsSpec extends AnyFlatSpec with Matchers {
 
-  private def loadFixture(name: String): String = {
-    val stream = getClass.getResourceAsStream(s"/revisions/$name.json")
-    require(stream != null, s"Fixture not found: /revisions/$name.json")
-    val source = scala.io.Source.fromInputStream(stream)
-    try source.mkString
-    finally source.close()
-  }
+  private def loadFixture(name: String): String =
+    TestFixtures.loadFixture("/revisions", name)
 
   "RevisionsResponse" should "parse a single page with revisions and continuation" in {
     val json = loadFixture("page1")

@@ -1,22 +1,15 @@
 package ua.org.wikimedia.scalawiki.action
 
 import cats.effect.IO
-import cats.effect.unsafe.implicits.global
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
-import sttp.client4.impl.cats.CatsMonadAsyncError
 import sttp.client4.testing.{BackendStub, SyncBackendStub}
-import ua.org.wikimedia.scalawiki.Wiki
+import ua.org.wikimedia.scalawiki.{CatsEffectTestHelpers, TestFixtures, Wiki}
 
-class CategoryMembersSpec extends AnyFlatSpec with Matchers {
+class CategoryMembersSpec extends AnyFlatSpec with Matchers with CatsEffectTestHelpers {
 
-  private def loadFixture(name: String): String = {
-    val stream = getClass.getResourceAsStream(s"/categorymembers/$name.json")
-    require(stream != null, s"Fixture not found: /categorymembers/$name.json")
-    val source = scala.io.Source.fromInputStream(stream)
-    try source.mkString
-    finally source.close()
-  }
+  private def loadFixture(name: String): String =
+    TestFixtures.loadFixture("/categorymembers", name)
 
   private val page1Json = loadFixture("page1")
   private val page2Json = loadFixture("page2")
@@ -56,14 +49,13 @@ class CategoryMembersSpec extends AnyFlatSpec with Matchers {
 
   // BackendStub[IO] needs a sttp.monad.MonadError[IO] — CatsMonadAsyncError bridges
   // cats-effect's Async[IO] to sttp's MonadError interface.
-  private val ioStub =
-    BackendStub[IO](new CatsMonadAsyncError[IO]())
+  private val ioStubInstance = ioStub
       .whenRequestMatches(_.uri.params.get("cmcontinue").isEmpty)
       .thenRespondAdjust(page1Json)
       .whenRequestMatches(_.uri.params.get("cmcontinue").contains("page|TOKEN123|456"))
       .thenRespondAdjust(page2Json)
 
-  private val wikiIO = Wiki[IO]("test.wikipedia.org", ioStub)
+  private val wikiIO = Wiki[IO]("test.wikipedia.org", ioStubInstance)
 
   "categoryMembersStream" should "emit all members from both pages" in {
     val result = wikiIO.categoryMembersStream("Category:Test").compile.toList.unsafeRunSync()
@@ -84,8 +76,7 @@ class CategoryMembersSpec extends AnyFlatSpec with Matchers {
   it should "respect the take limit without fetching unnecessary pages" in {
     // Taking only 2 members (first page has 2) should not trigger a second HTTP request.
     // The stub would throw if an unexpected request arrived, so this verifies laziness.
-    val singlePageStub =
-      BackendStub[IO](new CatsMonadAsyncError[IO]())
+    val singlePageStub = ioStub
         .whenRequestMatches(_.uri.params.get("cmcontinue").isEmpty)
         .thenRespondAdjust(page1Json)
     val wiki2 = Wiki[IO]("test.wikipedia.org", singlePageStub)

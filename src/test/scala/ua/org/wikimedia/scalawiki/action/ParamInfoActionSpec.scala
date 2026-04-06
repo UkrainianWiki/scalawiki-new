@@ -3,17 +3,12 @@ package ua.org.wikimedia.scalawiki.action
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import sttp.client4.testing.SyncBackendStub
-import ua.org.wikimedia.scalawiki.Wiki
+import ua.org.wikimedia.scalawiki.{TestFixtures, Wiki}
 
 class ParamInfoActionSpec extends AnyFlatSpec with Matchers {
 
-  private def loadFixture(name: String): String = {
-    val stream = getClass.getResourceAsStream(s"/paraminfo/$name.json")
-    require(stream != null, s"Fixture not found: /paraminfo/$name.json")
-    val source = scala.io.Source.fromInputStream(stream)
-    try source.mkString
-    finally source.close()
-  }
+  private def loadFixture(name: String): String =
+    TestFixtures.loadFixture("/paraminfo", name)
 
   private def stubFor(modulesValue: String, json: String): SyncBackendStub =
     SyncBackendStub
