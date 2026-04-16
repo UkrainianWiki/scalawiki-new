@@ -1,0 +1,64 @@
+package ua.org.wikimedia.scalawiki.action
+
+import sttp.model.Uri
+import ua.org.wikimedia.scalawiki.{HttpClient, Site}
+import ua.org.wikimedia.scalawiki.model.{Page, RevisionsResponse}
+
+/** https://www.mediawiki.org/wiki/API:Revisions
+  */
+trait RevisionsModule[F[_]] extends Site with HttpClient[F] {
+
+  def revisionsByTitle(
+      titles: Seq[String],
+      limit: Int = 10,
+      fetchContent: Boolean = false
+  ): F[List[Page]] =
+    revisionsFetch(token => buildUrl(titles, None, limit, token, fetchContent))
+
+  def revisionsById(
+      ids: Seq[Long],
+      limit: Int = 10,
+      fetchContent: Boolean = false
+  ): F[List[Page]] =
+    revisionsFetch(token => buildUrl(Nil, Some(ids), limit, token, fetchContent))
+
+  private def revisionsFetch(url: Option[String] => Uri): F[List[Page]] = {
+    val monad = backend.monad
+    def go(token: Option[String], acc: Map[Long, Page]): F[List[Page]] =
+      monad.flatMap(get[RevisionsResponse](url(token))) { response =>
+        val updatedAcc = response.pages.foldLeft(acc) { (m, page) =>
+          val existing = m.getOrElse(page.pageid, page.copy(revisions = Nil))
+          m.updated(page.pageid, existing.copy(revisions = existing.revisions ++ page.revisions))
+        }
+        response.continue match {
+          case Some(next) => go(Some(next), updatedAcc)
+          case None       => monad.unit(updatedAcc.values.toList)
+        }
+      }
+    go(None, Map.empty)
+  }
+
+  private[scalawiki] def buildUrl(
+      titles: Seq[String],
+      ids: Option[Seq[Long]],
+      limit: Int,
+      rvcontinue: Option[String],
+      fetchContent: Boolean
+  ): Uri = {
+    val rvprop =
+      if (fetchContent) "ids|timestamp|user|userid|comment|content"
+      else "ids|timestamp|user|userid|comment"
+    val base = baseUrl.withParams(
+      "action"        -> "query",
+      "prop"          -> "revisions",
+      "rvprop"        -> rvprop,
+      "rvlimit"       -> limit.toString,
+      "format"        -> "json",
+      "formatversion" -> "2"
+    )
+    val withTargets =
+      if (titles.nonEmpty) base.addParam("titles", titles.mkString("|"))
+      else base.addParam("pageids", ids.get.mkString("|"))
+    withTargets.addParam("rvcontinue", rvcontinue)
+  }
+}
