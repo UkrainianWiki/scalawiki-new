@@ -2,11 +2,11 @@ ThisBuild / version := "0.1.0-SNAPSHOT"
 
 ThisBuild / scalaVersion := "2.13.18"
 
-val SttpVersion       = "4.0.21"
+val SttpVersion       = "4.0.22"
 val ScalaTestVersion  = "3.2.20"
 val CatsEffectVersion = "3.7.0"
 val Fs2Version        = "3.13.0"
-val ZioVersion        = "2.1.17"
+val ZioVersion        = "2.1.25"
 
 lazy val core = project
   .in(file("core"))
