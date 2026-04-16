@@ -39,6 +39,8 @@ class CategoryMembersZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTes
   }
 
   it should "respect the take limit without fetching unnecessary pages" in {
+    // Taking only 2 members (first page has 2) should not trigger a second HTTP request.
+    // The stub would throw if an unexpected request arrived, so this verifies laziness.
     val singlePageStub = zioStub
       .whenRequestMatches(_.uri.params.get("cmcontinue").isEmpty)
       .thenRespondAdjust(page1Json)

@@ -2,7 +2,7 @@ package ua.org.wikimedia.scalawiki
 
 import sttp.client4.impl.zio.RIOMonadAsyncError
 import sttp.client4.testing.BackendStub
-import _root_.zio.{Runtime, Task, Unsafe, ZEnvironment}
+import _root_.zio.{Runtime, Task, Unsafe}
 import _root_.zio.stream.ZStream
 
 trait ZioEffectTestHelpers {
