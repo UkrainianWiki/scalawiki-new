@@ -2,7 +2,6 @@ package ua.org.wikimedia.scalawiki.cats
 
 import cats.effect.Async
 import fs2.{Chunk, Stream}
-import sttp.client4.upicklejson.default._
 import sttp.model.Uri
 import ua.org.wikimedia.scalawiki.Wiki
 import ua.org.wikimedia.scalawiki.model.{CategoryMember, CategoryMembersResponse, Page, RevisionsResponse}
@@ -30,7 +29,7 @@ final class WikiCatsSyntax[F[_]](private val wiki: Wiki[F]) {
       case Some(url) =>
         F.map(wiki.get[CategoryMembersResponse](url)) { response =>
           val chunk   = Chunk.from(response.members)
-          val nextUrl = response.continue.map(_ => wiki.buildUrl(title, limit, response.continue))
+          val nextUrl = response.continue.map(token => wiki.buildUrl(title, limit, Some(token)))
           Some((chunk, nextUrl))
         }
     }
