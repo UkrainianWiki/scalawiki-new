@@ -7,7 +7,6 @@ val ScalaTestVersion  = "3.2.20"
 val CatsEffectVersion = "3.7.0"
 val Fs2Version        = "3.13.0"
 val ZioVersion        = "2.1.17"
-val ZioStreamsVersion  = "2.1.17"
 
 lazy val core = project
   .in(file("core"))
@@ -41,7 +40,7 @@ lazy val zio = project
     libraryDependencies ++= Seq(
       "com.softwaremill.sttp.client4" %% "zio"         % SttpVersion,
       "dev.zio"                       %% "zio"         % ZioVersion,
-      "dev.zio"                       %% "zio-streams" % ZioStreamsVersion,
+      "dev.zio"                       %% "zio-streams" % ZioVersion,
       "org.scalatest"                 %% "scalatest"   % ScalaTestVersion % Test
     )
   )
@@ -49,16 +48,22 @@ lazy val zio = project
 lazy val root = project
   .in(file("."))
   .aggregate(core, cats, zio)
+  .settings(publish / skip := true)
 
 // Extract dependency source jars to target/dep-sources/ as plain .scala/.java files.
 lazy val extractDepSources = taskKey[File]("Extract dependency source jars to target/dep-sources")
 
 extractDepSources := {
-  val report = (Test / updateClassifiers).value
-  val outDir  = target.value / "dep-sources"
-  val log     = streams.value.log
+  val reports = Seq(
+    (core / Test / updateClassifiers).value,
+    (cats / Test / updateClassifiers).value,
+    (zio  / Test / updateClassifiers).value
+  )
+  val outDir = target.value / "dep-sources"
+  val log    = streams.value.log
   IO.createDirectory(outDir)
   for {
+    report      <- reports
     config      <- report.configurations
     module      <- config.modules
     (art, file) <- module.artifacts
