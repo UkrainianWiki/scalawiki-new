@@ -1,0 +1,22 @@
+{
+  "continue": { "rvcontinue": "20231027145510|1182154321", "continue": "||" },
+  "query": {
+    "pages": [
+      {
+        "pageid": 15580374,
+        "ns": 0,
+        "title": "Main Page",
+        "revisions": [
+          {
+            "revid": 1182154321,
+            "parentid": 1182154000,
+            "user": "ExampleUser",
+            "userid": 12345,
+            "timestamp": "2023-10-27T14:55:10Z",
+            "comment": "Fixed a typo"
+          }
+        ]
+      }
+    ]
+  }
+}

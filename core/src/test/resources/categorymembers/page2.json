@@ -1,0 +1,9 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "categorymembers": [
+      {"pageid": 3, "ns": 0, "title": "Article Three"},
+      {"pageid": 4, "ns": 14, "title": "Category:Subcategory"}
+    ]
+  }
+}
