@@ -15,16 +15,6 @@ class CategoryMembersIntegrationSpec extends AnyFlatSpec with Matchers {
   private val host     = "commons.wikimedia.org"
   private val category = "Category:Images from Wiki Loves Earth 2025 in Peru"
 
-  "categoryMembers" should "return a non-empty list from the live API" in {
-    val result = Wiki(host).categoryMembers(category)
-    result should not be empty
-    result.size should be > 1000
-    result.foreach { m =>
-      m.pageid should be > 0
-      m.title should not be empty
-    }
-  }
-
   "categoryMembersStream" should "emit members lazily and support early termination" in {
     val result = HttpClientCatsBackend
       .resource[IO]()

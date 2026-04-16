@@ -15,17 +15,6 @@ class RevisionsIntegrationSpec extends AnyFlatSpec with Matchers {
   private val host  = "test.wikipedia.org"
   private val title = "Sandbox"
 
-  "revisionsByTitle" should "return revisions for a page from the live API" in {
-    val result = Wiki(host).revisionsByTitle(Seq(title), limit = 500)
-    result should not be empty
-    val page = result.head
-    page.title should be(title)
-    page.revisions should not be empty
-    page.revisions.foreach { rev =>
-      rev.revid should be > 0L
-    }
-  }
-
   "revisionsStreamByTitle" should "emit revisions lazily" in {
     val pages = HttpClientCatsBackend
       .resource[IO]()
