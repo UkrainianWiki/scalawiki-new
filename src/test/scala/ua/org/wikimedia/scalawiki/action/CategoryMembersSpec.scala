@@ -50,10 +50,10 @@ class CategoryMembersSpec extends AnyFlatSpec with Matchers with CatsEffectTestH
   // BackendStub[IO] needs a sttp.monad.MonadError[IO] — CatsMonadAsyncError bridges
   // cats-effect's Async[IO] to sttp's MonadError interface.
   private val ioStubInstance = ioStub
-      .whenRequestMatches(_.uri.params.get("cmcontinue").isEmpty)
-      .thenRespondAdjust(page1Json)
-      .whenRequestMatches(_.uri.params.get("cmcontinue").contains("page|TOKEN123|456"))
-      .thenRespondAdjust(page2Json)
+    .whenRequestMatches(_.uri.params.get("cmcontinue").isEmpty)
+    .thenRespondAdjust(page1Json)
+    .whenRequestMatches(_.uri.params.get("cmcontinue").contains("page|TOKEN123|456"))
+    .thenRespondAdjust(page2Json)
 
   private val wikiIO = Wiki[IO]("test.wikipedia.org", ioStubInstance)
 
@@ -77,8 +77,8 @@ class CategoryMembersSpec extends AnyFlatSpec with Matchers with CatsEffectTestH
     // Taking only 2 members (first page has 2) should not trigger a second HTTP request.
     // The stub would throw if an unexpected request arrived, so this verifies laziness.
     val singlePageStub = ioStub
-        .whenRequestMatches(_.uri.params.get("cmcontinue").isEmpty)
-        .thenRespondAdjust(page1Json)
+      .whenRequestMatches(_.uri.params.get("cmcontinue").isEmpty)
+      .thenRespondAdjust(page1Json)
     val wiki2 = Wiki[IO]("test.wikipedia.org", singlePageStub)
     val result = wiki2.categoryMembersStream("Category:Test").take(2).compile.toList.unsafeRunSync()
     result should have size 2

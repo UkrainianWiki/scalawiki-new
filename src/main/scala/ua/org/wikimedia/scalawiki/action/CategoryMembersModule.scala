@@ -5,6 +5,8 @@ import fs2.{Chunk, Stream}
 import sttp.model.Uri
 import ua.org.wikimedia.scalawiki.{HttpClient, Site}
 import ua.org.wikimedia.scalawiki.model.{CategoryMember, CategoryMembersResponse}
+import zio.{Chunk => ZChunk, ZIO}
+import zio.stream.ZStream
 
 /** https://www.mediawiki.org/wiki/API:Categorymembers
   */
@@ -44,6 +46,36 @@ trait CategoryMembersModule[F[_]] extends Site with HttpClient[F] {
         F.map(get[CategoryMembersResponse](url)) { response =>
           val chunk = Chunk.from(response.members)
           val nextUrl = response.continue.map(_ => buildUrl(title, limit, response.continue))
+          Some((chunk, nextUrl))
+        }
+    }
+  }
+
+  /** Stream category members lazily using ZIO Streams, one API page per chunk.
+    *
+    * Returns a ZStream that lazily fetches pages as needed. The next HTTP request is only issued
+    * when the stream consumer exhausts the current chunk.
+    *
+    * Note: This method is only available when F = Task (ZIO backend).
+    */
+  def categoryMembersStreamZIO(
+      title: String,
+      limit: Int = 500
+  )(implicit
+      ev: F[CategoryMembersResponse] <:< ZIO[Any, Throwable, CategoryMembersResponse]
+  ): ZStream[Any, Throwable, CategoryMember] = {
+    val getResponse: Uri => ZIO[Any, Throwable, CategoryMembersResponse] = url =>
+      ev(get[CategoryMembersResponse](url))
+    val startUrl = buildUrl(title, limit)
+
+    ZStream.unfoldChunkZIO(Some(startUrl): Option[Uri]) {
+      case None =>
+        ZIO.succeed(Option.empty[(ZChunk[CategoryMember], Option[Uri])])
+      case Some(url) =>
+        getResponse(url).map { response =>
+          val chunk = ZChunk.from(response.members)
+          val nextUrl: Option[Uri] =
+            response.continue.map(_ => buildUrl(title, limit, response.continue))
           Some((chunk, nextUrl))
         }
     }
