@@ -2,21 +2,21 @@ ThisBuild / version := "0.1.0-SNAPSHOT"
 
 ThisBuild / scalaVersion := "2.13.18"
 
-val SttpVersion       = "4.0.22"
-val ScalaTestVersion  = "3.2.20"
+val SttpVersion = "4.0.22"
+val ScalaTestVersion = "3.2.20"
 val CatsEffectVersion = "3.7.0"
-val Fs2Version        = "3.13.0"
-val ZioVersion        = "2.1.25"
-val PekkoVersion      = "1.1.3"
+val Fs2Version = "3.13.0"
+val ZioVersion = "2.1.25"
+val PekkoVersion = "1.1.3"
 
 lazy val core = project
   .in(file("core"))
   .settings(
     name := "scalawiki-core",
     libraryDependencies ++= Seq(
-      "com.softwaremill.sttp.client4" %% "core"      % SttpVersion,
-      "com.softwaremill.sttp.client4" %% "upickle"   % SttpVersion,
-      "org.scalatest"                 %% "scalatest" % ScalaTestVersion % Test
+      "com.softwaremill.sttp.client4" %% "core" % SttpVersion,
+      "com.softwaremill.sttp.client4" %% "upickle" % SttpVersion,
+      "org.scalatest" %% "scalatest" % ScalaTestVersion % Test
     )
   )
 
@@ -26,10 +26,10 @@ lazy val cats = project
   .settings(
     name := "scalawiki-cats",
     libraryDependencies ++= Seq(
-      "com.softwaremill.sttp.client4" %% "cats"        % SttpVersion,
-      "org.typelevel"                 %% "cats-effect" % CatsEffectVersion,
-      "co.fs2"                        %% "fs2-core"    % Fs2Version,
-      "org.scalatest"                 %% "scalatest"   % ScalaTestVersion % Test
+      "com.softwaremill.sttp.client4" %% "cats" % SttpVersion,
+      "org.typelevel" %% "cats-effect" % CatsEffectVersion,
+      "co.fs2" %% "fs2-core" % Fs2Version,
+      "org.scalatest" %% "scalatest" % ScalaTestVersion % Test
     )
   )
 
@@ -39,10 +39,10 @@ lazy val zio = project
   .settings(
     name := "scalawiki-zio",
     libraryDependencies ++= Seq(
-      "com.softwaremill.sttp.client4" %% "zio"         % SttpVersion,
-      "dev.zio"                       %% "zio"         % ZioVersion,
-      "dev.zio"                       %% "zio-streams" % ZioVersion,
-      "org.scalatest"                 %% "scalatest"   % ScalaTestVersion % Test
+      "com.softwaremill.sttp.client4" %% "zio" % SttpVersion,
+      "dev.zio" %% "zio" % ZioVersion,
+      "dev.zio" %% "zio-streams" % ZioVersion,
+      "org.scalatest" %% "scalatest" % ScalaTestVersion % Test
     )
   )
 
@@ -53,8 +53,8 @@ lazy val pekko = project
     name := "scalawiki-pekko",
     libraryDependencies ++= Seq(
       "com.softwaremill.sttp.client4" %% "pekko-http-backend" % SttpVersion,
-      "org.apache.pekko"              %% "pekko-stream"        % PekkoVersion,
-      "org.scalatest"                 %% "scalatest"           % ScalaTestVersion % Test
+      "org.apache.pekko" %% "pekko-stream" % PekkoVersion,
+      "org.scalatest" %% "scalatest" % ScalaTestVersion % Test
     )
   )
 
@@ -70,20 +70,20 @@ extractDepSources := {
   val reports = Seq(
     (core / Test / updateClassifiers).value,
     (cats / Test / updateClassifiers).value,
-    (zio  / Test / updateClassifiers).value,
+    (zio / Test / updateClassifiers).value,
     (pekko / Test / updateClassifiers).value
   )
   val outDir = target.value / "dep-sources"
-  val log    = streams.value.log
+  val log = streams.value.log
   IO.createDirectory(outDir)
   for {
-    report      <- reports
-    config      <- report.configurations
-    module      <- config.modules
+    report <- reports
+    config <- report.configurations
+    module <- config.modules
     (art, file) <- module.artifacts
     if art.classifier.contains("sources") && file.exists()
   } {
-    val m    = module.module
+    val m = module.module
     val dest = outDir / m.organization / s"${m.name}-${m.revision}"
     if (!dest.exists()) {
       IO.createDirectory(dest)
