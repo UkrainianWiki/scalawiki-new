@@ -7,6 +7,7 @@ val ScalaTestVersion  = "3.2.20"
 val CatsEffectVersion = "3.7.0"
 val Fs2Version        = "3.13.0"
 val ZioVersion        = "2.1.25"
+val PekkoVersion      = "1.1.3"
 
 lazy val core = project
   .in(file("core"))
@@ -45,9 +46,21 @@ lazy val zio = project
     )
   )
 
+lazy val pekko = project
+  .in(file("pekko"))
+  .dependsOn(core % "compile->compile;test->test")
+  .settings(
+    name := "scalawiki-pekko",
+    libraryDependencies ++= Seq(
+      "com.softwaremill.sttp.client4" %% "pekko-http-backend" % SttpVersion,
+      "org.apache.pekko"              %% "pekko-stream"        % PekkoVersion,
+      "org.scalatest"                 %% "scalatest"           % ScalaTestVersion % Test
+    )
+  )
+
 lazy val root = project
   .in(file("."))
-  .aggregate(core, cats, zio)
+  .aggregate(core, cats, zio, pekko)
   .settings(publish / skip := true)
 
 // Extract dependency source jars to target/dep-sources/ as plain .scala/.java files.
@@ -57,7 +70,8 @@ extractDepSources := {
   val reports = Seq(
     (core / Test / updateClassifiers).value,
     (cats / Test / updateClassifiers).value,
-    (zio  / Test / updateClassifiers).value
+    (zio  / Test / updateClassifiers).value,
+    (pekko / Test / updateClassifiers).value
   )
   val outDir = target.value / "dep-sources"
   val log    = streams.value.log
