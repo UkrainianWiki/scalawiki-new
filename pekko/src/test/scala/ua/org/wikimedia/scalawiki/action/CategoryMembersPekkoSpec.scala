@@ -43,7 +43,7 @@ class CategoryMembersPekkoSpec extends AnyFlatSpec with Matchers with PekkoTestH
     val singlePageStub = pekkoStub
       .whenRequestMatches(_.uri.params.get("cmcontinue").isEmpty)
       .thenRespondAdjust(page1Json)
-    val wiki2  = Wiki[Future]("test.wikipedia.org", singlePageStub)
+    val wiki2 = Wiki[Future]("test.wikipedia.org", singlePageStub)
     val result = runSource(wiki2.categoryMembersStream("Category:Test").take(2))
     result should have size 2
     result.map(_.title) shouldBe List("Article One", "Article Two")
