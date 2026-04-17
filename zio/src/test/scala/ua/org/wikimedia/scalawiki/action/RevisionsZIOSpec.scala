@@ -11,8 +11,8 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
   private def loadFixture(name: String): String =
     TestFixtures.loadFixture("/revisions", name)
 
-  private val page1Json          = loadFixture("page1")
-  private val page2Json          = loadFixture("page2")
+  private val page1Json = loadFixture("page1")
+  private val page2Json = loadFixture("page2")
   private val page1NoContentJson = loadFixture("page1_no_content")
   private val page2NoContentJson = loadFixture("page2_no_content")
 
@@ -23,7 +23,7 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
       .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
       .thenRespondAdjust(page2Json)
 
-    val wiki  = Wiki[Task]("test.wikipedia.org", stub)
+    val wiki = Wiki[Task]("test.wikipedia.org", stub)
     val pages = runZStream(wiki.revisionsStreamByTitle(Seq("Main Page")))
 
     pages should have size 2
@@ -38,7 +38,7 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
       .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
       .thenRespondAdjust(page2Json)
 
-    val wiki  = Wiki[Task]("test.wikipedia.org", stub)
+    val wiki = Wiki[Task]("test.wikipedia.org", stub)
     val pages = runZStream(wiki.revisionsStreamById(Seq(15580374L)))
 
     pages should have size 2
@@ -59,7 +59,7 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
       )
       .thenRespondAdjust(page2NoContentJson)
 
-    val wiki  = Wiki[Task]("test.wikipedia.org", stub)
+    val wiki = Wiki[Task]("test.wikipedia.org", stub)
     val pages = runZStream(wiki.revisionsStreamByTitle(Seq("Main Page")))
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isEmpty) shouldBe true
@@ -78,7 +78,7 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
       )
       .thenRespondAdjust(page2Json)
 
-    val wiki  = Wiki[Task]("test.wikipedia.org", stub)
+    val wiki = Wiki[Task]("test.wikipedia.org", stub)
     val pages = runZStream(wiki.revisionsStreamByTitle(Seq("Main Page"), fetchContent = true))
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isDefined) shouldBe true
@@ -97,7 +97,7 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
       )
       .thenRespondAdjust(page2NoContentJson)
 
-    val wiki  = Wiki[Task]("test.wikipedia.org", stub)
+    val wiki = Wiki[Task]("test.wikipedia.org", stub)
     val pages = runZStream(wiki.revisionsStreamById(Seq(15580374L)))
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isEmpty) shouldBe true
@@ -116,7 +116,7 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
       )
       .thenRespondAdjust(page2Json)
 
-    val wiki  = Wiki[Task]("test.wikipedia.org", stub)
+    val wiki = Wiki[Task]("test.wikipedia.org", stub)
     val pages = runZStream(wiki.revisionsStreamById(Seq(15580374L), fetchContent = true))
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isDefined) shouldBe true

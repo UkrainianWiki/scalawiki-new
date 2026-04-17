@@ -44,7 +44,7 @@ class CategoryMembersZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTes
     val singlePageStub = zioStub
       .whenRequestMatches(_.uri.params.get("cmcontinue").isEmpty)
       .thenRespondAdjust(page1Json)
-    val wiki2  = Wiki[Task]("test.wikipedia.org", singlePageStub)
+    val wiki2 = Wiki[Task]("test.wikipedia.org", singlePageStub)
     val result = runZStream(wiki2.categoryMembersStream("Category:Test").take(2))
     result should have size 2
     result.map(_.title) shouldBe List("Article One", "Article Two")
