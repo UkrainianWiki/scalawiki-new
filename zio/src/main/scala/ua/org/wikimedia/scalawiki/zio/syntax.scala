@@ -2,14 +2,11 @@ package ua.org.wikimedia.scalawiki.zio
 
 import sttp.model.Uri
 import ua.org.wikimedia.scalawiki.Wiki
-import ua.org.wikimedia.scalawiki.model.{
-  CategoryMember,
-  CategoryMembersResponse,
-  Page,
-  RevisionsResponse
-}
-import zio.{Chunk => ZChunk, ZIO}
+import ua.org.wikimedia.scalawiki.model.{CategoryMember, CategoryMembersResponse, Page, RevisionsResponse}
+import zio.{ZIO, Chunk => ZChunk}
 import zio.stream.ZStream
+
+import scala.language.implicitConversions
 
 object syntax extends ZioSyntax
 

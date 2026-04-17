@@ -6,6 +6,8 @@ import sttp.model.Uri
 import ua.org.wikimedia.scalawiki.Wiki
 import ua.org.wikimedia.scalawiki.model.{CategoryMember, CategoryMembersResponse, Page, RevisionsResponse}
 
+import scala.language.implicitConversions
+
 object syntax extends CatsSyntax
 
 trait CatsSyntax {
