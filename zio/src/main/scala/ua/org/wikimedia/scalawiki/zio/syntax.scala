@@ -25,7 +25,7 @@ final class WikiZioSyntax[F[_]](private val wiki: Wiki[F]) {
     * Only callable when F = Task (or any RIO). The next HTTP request is only issued when the stream
     * consumer exhausts the current chunk.
     */
-  def categoryMembersStreamZIO(
+  def categoryMembersStream(
       title: String,
       limit: Int = 500
   )(implicit
@@ -48,7 +48,7 @@ final class WikiZioSyntax[F[_]](private val wiki: Wiki[F]) {
   }
 
   /** Stream revisions lazily by page title using ZIO Streams. */
-  def revisionsStreamByTitleZIO(
+  def revisionsStreamByTitle(
       titles: Seq[String],
       limit: Int = 10,
       fetchContent: Boolean = false
@@ -58,7 +58,7 @@ final class WikiZioSyntax[F[_]](private val wiki: Wiki[F]) {
     revisionsStreamZIO(token => wiki.buildUrl(titles, None, limit, token, fetchContent))
 
   /** Stream revisions lazily by page ID using ZIO Streams. */
-  def revisionsStreamByIdZIO(
+  def revisionsStreamById(
       ids: Seq[Long],
       limit: Int = 10,
       fetchContent: Boolean = false

@@ -22,8 +22,8 @@ class CategoryMembersZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTes
 
   private val wikiTask = Wiki[Task]("test.wikipedia.org", taskStub)
 
-  "categoryMembersStreamZIO" should "emit all members from both pages" in {
-    val result = runZStream(wikiTask.categoryMembersStreamZIO("Category:Test"))
+  "categoryMembersStream" should "emit all members from both pages" in {
+    val result = runZStream(wikiTask.categoryMembersStream("Category:Test"))
     result should have size 4
     result.map(_.title) shouldBe List(
       "Article One",
@@ -34,7 +34,7 @@ class CategoryMembersZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTes
   }
 
   it should "emit members in order across page boundaries" in {
-    val result = runZStream(wikiTask.categoryMembersStreamZIO("Category:Test"))
+    val result = runZStream(wikiTask.categoryMembersStream("Category:Test"))
     result.map(_.pageid) shouldBe List(1, 2, 3, 4)
   }
 
@@ -45,7 +45,7 @@ class CategoryMembersZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTes
       .whenRequestMatches(_.uri.params.get("cmcontinue").isEmpty)
       .thenRespondAdjust(page1Json)
     val wiki2  = Wiki[Task]("test.wikipedia.org", singlePageStub)
-    val result = runZStream(wiki2.categoryMembersStreamZIO("Category:Test").take(2))
+    val result = runZStream(wiki2.categoryMembersStream("Category:Test").take(2))
     result should have size 2
     result.map(_.title) shouldBe List("Article One", "Article Two")
   }

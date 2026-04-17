@@ -16,7 +16,7 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
   private val page1NoContentJson = loadFixture("page1_no_content")
   private val page2NoContentJson = loadFixture("page2_no_content")
 
-  "revisionsStreamByTitleZIO" should "stream pages and handle continuation" in {
+  "revisionsStreamByTitle" should "stream pages and handle continuation" in {
     val stub = zioStub
       .whenRequestMatches(_.uri.params.get("rvcontinue").isEmpty)
       .thenRespondAdjust(page1Json)
@@ -24,14 +24,14 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
       .thenRespondAdjust(page2Json)
 
     val wiki  = Wiki[Task]("test.wikipedia.org", stub)
-    val pages = runZStream(wiki.revisionsStreamByTitleZIO(Seq("Main Page")))
+    val pages = runZStream(wiki.revisionsStreamByTitle(Seq("Main Page")))
 
     pages should have size 2
     pages.map(_.title) shouldBe List("Main Page", "Main Page")
     pages.flatMap(_.revisions).map(_.revid) shouldBe List(1182154321L, 1182154000L)
   }
 
-  "revisionsStreamByIdZIO" should "stream pages and handle continuation" in {
+  "revisionsStreamById" should "stream pages and handle continuation" in {
     val stub = zioStub
       .whenRequestMatches(_.uri.params.get("rvcontinue").isEmpty)
       .thenRespondAdjust(page1Json)
@@ -39,14 +39,14 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
       .thenRespondAdjust(page2Json)
 
     val wiki  = Wiki[Task]("test.wikipedia.org", stub)
-    val pages = runZStream(wiki.revisionsStreamByIdZIO(Seq(15580374L)))
+    val pages = runZStream(wiki.revisionsStreamById(Seq(15580374L)))
 
     pages should have size 2
     pages.map(_.pageid) shouldBe List(15580374L, 15580374L)
     pages.flatMap(_.revisions).map(_.revid) shouldBe List(1182154321L, 1182154000L)
   }
 
-  "revisionsStreamByTitleZIO" should "omit content from rvprop by default" in {
+  "revisionsStreamByTitle" should "omit content from rvprop by default" in {
     val stub = zioStub
       .whenRequestMatches(req =>
         req.uri.params.get("rvprop").exists(!_.contains("content")) &&
@@ -60,12 +60,12 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
       .thenRespondAdjust(page2NoContentJson)
 
     val wiki  = Wiki[Task]("test.wikipedia.org", stub)
-    val pages = runZStream(wiki.revisionsStreamByTitleZIO(Seq("Main Page")))
+    val pages = runZStream(wiki.revisionsStreamByTitle(Seq("Main Page")))
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isEmpty) shouldBe true
   }
 
-  "revisionsStreamByTitleZIO" should "include content in rvprop when fetchContent = true" in {
+  "revisionsStreamByTitle" should "include content in rvprop when fetchContent = true" in {
     val stub = zioStub
       .whenRequestMatches(req =>
         req.uri.params.get("rvprop").exists(_.contains("content")) &&
@@ -79,12 +79,12 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
       .thenRespondAdjust(page2Json)
 
     val wiki  = Wiki[Task]("test.wikipedia.org", stub)
-    val pages = runZStream(wiki.revisionsStreamByTitleZIO(Seq("Main Page"), fetchContent = true))
+    val pages = runZStream(wiki.revisionsStreamByTitle(Seq("Main Page"), fetchContent = true))
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isDefined) shouldBe true
   }
 
-  "revisionsStreamByIdZIO" should "omit content from rvprop by default" in {
+  "revisionsStreamById" should "omit content from rvprop by default" in {
     val stub = zioStub
       .whenRequestMatches(req =>
         req.uri.params.get("rvprop").exists(!_.contains("content")) &&
@@ -98,12 +98,12 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
       .thenRespondAdjust(page2NoContentJson)
 
     val wiki  = Wiki[Task]("test.wikipedia.org", stub)
-    val pages = runZStream(wiki.revisionsStreamByIdZIO(Seq(15580374L)))
+    val pages = runZStream(wiki.revisionsStreamById(Seq(15580374L)))
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isEmpty) shouldBe true
   }
 
-  "revisionsStreamByIdZIO" should "include content in rvprop when fetchContent = true" in {
+  "revisionsStreamById" should "include content in rvprop when fetchContent = true" in {
     val stub = zioStub
       .whenRequestMatches(req =>
         req.uri.params.get("rvprop").exists(_.contains("content")) &&
@@ -117,7 +117,7 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
       .thenRespondAdjust(page2Json)
 
     val wiki  = Wiki[Task]("test.wikipedia.org", stub)
-    val pages = runZStream(wiki.revisionsStreamByIdZIO(Seq(15580374L), fetchContent = true))
+    val pages = runZStream(wiki.revisionsStreamById(Seq(15580374L), fetchContent = true))
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isDefined) shouldBe true
   }
