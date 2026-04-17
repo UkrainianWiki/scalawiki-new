@@ -3,6 +3,7 @@ package ua.org.wikimedia.scalawiki.pekko
 import org.apache.pekko.NotUsed
 import org.apache.pekko.stream.scaladsl.Source
 import scala.concurrent.{ExecutionContext, Future}
+import scala.language.implicitConversions
 import sttp.model.Uri
 import ua.org.wikimedia.scalawiki.Wiki
 import ua.org.wikimedia.scalawiki.model.{

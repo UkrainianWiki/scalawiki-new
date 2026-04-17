@@ -2,7 +2,12 @@ package ua.org.wikimedia.scalawiki.zio
 
 import sttp.model.Uri
 import ua.org.wikimedia.scalawiki.Wiki
-import ua.org.wikimedia.scalawiki.model.{CategoryMember, CategoryMembersResponse, Page, RevisionsResponse}
+import ua.org.wikimedia.scalawiki.model.{
+  CategoryMember,
+  CategoryMembersResponse,
+  Page,
+  RevisionsResponse
+}
 import zio.{ZIO, Chunk => ZChunk}
 import zio.stream.ZStream
 
@@ -37,7 +42,7 @@ final class WikiZioSyntax[F[_]](private val wiki: Wiki[F]) {
         ZIO.succeed(Option.empty[(ZChunk[CategoryMember], Option[Uri])])
       case Some(url) =>
         getResponse(url).map { response =>
-          val chunk   = ZChunk.from(response.members)
+          val chunk = ZChunk.from(response.members)
           val nextUrl = response.continue.map(token => wiki.buildUrl(title, limit, Some(token)))
           Some((chunk, nextUrl))
         }
@@ -52,7 +57,7 @@ final class WikiZioSyntax[F[_]](private val wiki: Wiki[F]) {
   )(implicit
       ev: F[RevisionsResponse] <:< ZIO[Any, Throwable, RevisionsResponse]
   ): ZStream[Any, Throwable, Page] =
-    revisionsStreamZIO(token => wiki.buildUrl(titles, None, limit, token, fetchContent))
+    revisionsStream(token => wiki.buildUrl(titles, None, limit, token, fetchContent))
 
   /** Stream revisions lazily by page ID using ZIO Streams. */
   def revisionsStreamById(
@@ -62,9 +67,9 @@ final class WikiZioSyntax[F[_]](private val wiki: Wiki[F]) {
   )(implicit
       ev: F[RevisionsResponse] <:< ZIO[Any, Throwable, RevisionsResponse]
   ): ZStream[Any, Throwable, Page] =
-    revisionsStreamZIO(token => wiki.buildUrl(Nil, Some(ids), limit, token, fetchContent))
+    revisionsStream(token => wiki.buildUrl(Nil, Some(ids), limit, token, fetchContent))
 
-  private def revisionsStreamZIO(
+  private def revisionsStream(
       url: Option[String] => Uri
   )(implicit
       ev: F[RevisionsResponse] <:< ZIO[Any, Throwable, RevisionsResponse]
@@ -77,7 +82,7 @@ final class WikiZioSyntax[F[_]](private val wiki: Wiki[F]) {
         ZIO.succeed(Option.empty[(ZChunk[Page], Option[Option[String]])])
       case Some(token) =>
         getResponse(url(token)).map { response =>
-          val chunk     = ZChunk.from(response.pages)
+          val chunk = ZChunk.from(response.pages)
           val nextToken = response.continue.map(Some(_))
           Some((chunk, nextToken))
         }
