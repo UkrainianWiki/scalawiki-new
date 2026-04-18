@@ -1,6 +1,6 @@
 ThisBuild / version := "0.1.0-SNAPSHOT"
 
-ThisBuild / scalaVersion := "2.13.18"
+ThisBuild / scalaVersion := "3.8.3"
 
 val SttpVersion = "4.0.22"
 val ScalaTestVersion = "3.2.20"
