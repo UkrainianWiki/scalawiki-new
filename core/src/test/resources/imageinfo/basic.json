@@ -1,0 +1,40 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "pages": [
+      {
+        "pageid": 289,
+        "ns": 6,
+        "title": "File:Albert Einstein Head.jpg",
+        "imageinfo": [
+          {
+            "timestamp": "2014-06-17T00:42:23Z",
+            "user": "Dcoetzee",
+            "userid": 20293,
+            "comment": "Transferred from en.wikipedia",
+            "parsedcomment": "Transferred from en.wikipedia",
+            "canonicaltitle": "File:Albert Einstein Head.jpg",
+            "url": "https://upload.wikimedia.org/wikipedia/commons/d/d3/Albert_Einstein_Head.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Albert_Einstein_Head.jpg",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=289",
+            "size": 46928,
+            "width": 255,
+            "height": 320,
+            "sha1": "9b4e8c80b8d16d2a1bafdfa809b8a5d1e5c6c1b",
+            "mime": "image/jpeg",
+            "thumbmime": "image/jpeg",
+            "mediatype": "BITMAP",
+            "bitdepth": 8,
+            "archivename": null,
+            "uploadwarning": "",
+            "metadata": [{"name": "Make", "value": "Leica"}],
+            "commonmetadata": [],
+            "extmetadata": {
+              "DateTime": {"value": "2014-06-17 00:42:23", "source": "mediawiki-metadata"}
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
