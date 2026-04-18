@@ -8,13 +8,13 @@ import ua.org.wikimedia.scalawiki.action.imageinfo.{buildImageInfoUrl, extractIm
 
 trait ImageInfoModule[F[_]] extends Site with HttpClient[F]:
 
-  def imageInfo[Fields <: AnyNamedTuple](
-    titles: Seq[String],
-    props:  Props[Fields],
-    limit:  Int = 50
-  ): F[List[ImageInfo[Fields]]] =
+  def imageInfo[ImageInfo <: AnyNamedTuple](
+      titles: Seq[String],
+      props: Props[ImageInfo],
+      limit: Int = 50
+  ): F[List[ImageInfo]] =
     val iiReader = ImageInfo.reader(props)
-    given Reader[List[ImageInfo[Fields]]] = reader[ujson.Value].map { v =>
+    given Reader[List[ImageInfo]] = reader[ujson.Value].map { v =>
       extractImageInfos(v).map(_.transform(iiReader))
     }
-    get[List[ImageInfo[Fields]]](buildImageInfoUrl(this, titles, props.iipropStr, limit))
+    get[List[ImageInfo]](buildImageInfoUrl(this, titles, props.iipropStr, limit))

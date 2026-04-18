@@ -17,20 +17,20 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
 
   private val basicJson = TestFixtures.loadFixture("/imageinfo", "basic")
 
-  "imageInfo" should "expose requested fields via named tuple data field" in {
+  "imageInfo" should "expose requested fields via named tuple" in {
     val stub = SyncBackendStub.whenAnyRequest.thenRespondAdjust(basicJson)
     val wiki = WikiC("commons.wikimedia.org", stub)
 
     val props = Props.url ++ Props.user ++ Props.timestamp
     val info  = wiki.imageInfo(Seq("File:Albert_Einstein_Head.jpg"), props).head
 
-    val u: String  = info.data.user
+    val u: String  = info.user
     u shouldBe "Dcoetzee"
 
-    val ts: String = info.data.timestamp
+    val ts: String = info.timestamp
     ts shouldBe "2014-06-17T00:42:23Z"
 
-    val url: UrlInfo = info.data.urlInfo
+    val url: UrlInfo = info.urlInfo
     url.url should include("Albert_Einstein_Head.jpg")
   }
 
@@ -41,13 +41,13 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
     val props = Props.userid ++ Props.bitdepth ++ Props.size
     val info  = wiki.imageInfo(Seq("File:Albert_Einstein_Head.jpg"), props).head
 
-    val uid: Long    = info.data.userid
+    val uid: Long    = info.userid
     uid shouldBe 20293L
 
-    val bd: Int      = info.data.bitDepth
+    val bd: Int      = info.bitDepth
     bd shouldBe 8
 
-    val sz: SizeInfo = info.data.sizeInfo
+    val sz: SizeInfo = info.sizeInfo
     sz.width shouldBe 255
   }
 
@@ -56,7 +56,7 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
     val wiki = WikiC("commons.wikimedia.org", stub)
 
     val info = wiki.imageInfo(Seq("File:Albert_Einstein_Head.jpg"), Props.metadata).head
-    val md: List[MetadataItem] = info.data.metadata
+    val md: List[MetadataItem] = info.metadata
     md should have size 1
     md.head.name shouldBe "Make"
   }
