@@ -1,4 +1,4 @@
-package ua.org.wikimedia.scalawiki.action.imageinfo.b
+package ua.org.wikimedia.scalawiki.action.imageinfo
 
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
@@ -6,48 +6,58 @@ import sttp.client4.Backend
 import sttp.client4.testing.SyncBackendStub
 import ua.org.wikimedia.scalawiki.{HttpClient, Site, TestFixtures}
 import ua.org.wikimedia.scalawiki.model.imageinfo.*
-import ua.org.wikimedia.scalawiki.model.imageinfo.b.{Props, HasProp, UserTag, UrlTag, SizeTag, TimestampTag, Sha1Tag, UserIdTag, BitDepthTag, MetadataTag}
 
 class ImageInfoSpec extends AnyFlatSpec with Matchers:
 
-  private class WikiB[F[_]](override val host: String, override val backend: Backend[F])
+  private class TestWiki[F[_]](override val host: String, override val backend: Backend[F])
       extends HttpClient[F]
       with Site
       with ImageInfoModule[F]
 
   private val basicJson = TestFixtures.loadFixture("/imageinfo", "basic")
 
-  "imageInfo" should "give evidence-gated access to requested props" in {
+  "imageInfo" should "expose requested fields via named tuple" in {
     val stub = SyncBackendStub.whenAnyRequest.thenRespondAdjust(basicJson)
-    val wiki = WikiB("commons.wikimedia.org", stub)
+    val wiki = TestWiki("commons.wikimedia.org", stub)
 
-    val props = Props.url ++ Props.user ++ Props.timestamp ++ Props.size
+    val props = Props.url ++ Props.user ++ Props.timestamp
     val info  = wiki.imageInfo(Seq("File:Albert_Einstein_Head.jpg"), props).head
 
-    info.user shouldBe "Dcoetzee"
-    info.timestamp shouldBe "2014-06-17T00:42:23Z"
-    info.urlInfo.url should include("Albert_Einstein_Head.jpg")
-    info.sizeInfo.width shouldBe 255
+    val u: String  = info.user
+    u shouldBe "Dcoetzee"
+
+    val ts: String = info.timestamp
+    ts shouldBe "2014-06-17T00:42:23Z"
+
+    val url: UrlInfo = info.urlInfo
+    url.url should include("Albert_Einstein_Head.jpg")
   }
 
-  "imageInfo" should "parse userid (Long) and bitdepth (Int)" in {
+  "imageInfo" should "support combined props with numeric types" in {
     val stub = SyncBackendStub.whenAnyRequest.thenRespondAdjust(basicJson)
-    val wiki = WikiB("commons.wikimedia.org", stub)
+    val wiki = TestWiki("commons.wikimedia.org", stub)
 
-    val props = Props.userid ++ Props.bitdepth
+    val props = Props.userid ++ Props.bitdepth ++ Props.size
     val info  = wiki.imageInfo(Seq("File:Albert_Einstein_Head.jpg"), props).head
 
-    info.userid shouldBe 20293L
-    info.bitDepth shouldBe 8
+    val uid: Long    = info.userid
+    uid shouldBe 20293L
+
+    val bd: Int      = info.bitDepth
+    bd shouldBe 8
+
+    val sz: SizeInfo = info.sizeInfo
+    sz.width shouldBe 255
   }
 
   "imageInfo" should "parse metadata list" in {
     val stub = SyncBackendStub.whenAnyRequest.thenRespondAdjust(basicJson)
-    val wiki = WikiB("commons.wikimedia.org", stub)
+    val wiki = TestWiki("commons.wikimedia.org", stub)
 
     val info = wiki.imageInfo(Seq("File:Albert_Einstein_Head.jpg"), Props.metadata).head
-    info.metadata should have size 1
-    info.metadata.head.name shouldBe "Make"
+    val md: List[MetadataItem] = info.metadata
+    md should have size 1
+    md.head.name shouldBe "Make"
   }
 
   "imageInfo" should "include iiprop string in request URL" in {
@@ -55,10 +65,8 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
     val stub = SyncBackendStub
       .whenRequestMatches { req => capturedUrl = req.uri.toString; true }
       .thenRespondAdjust(basicJson)
-    val wiki = WikiB("commons.wikimedia.org", stub)
+    val wiki = TestWiki("commons.wikimedia.org", stub)
 
     wiki.imageInfo(Seq("File:Albert_Einstein_Head.jpg"), Props.url ++ Props.sha1)
-    capturedUrl should include("iiprop=")
-    capturedUrl should include("url")
-    capturedUrl should include("sha1")
+    capturedUrl should include("iiprop=sha1%7Curl")
   }

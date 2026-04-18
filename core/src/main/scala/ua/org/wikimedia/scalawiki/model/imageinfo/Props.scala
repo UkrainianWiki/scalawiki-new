@@ -1,8 +1,7 @@
-package ua.org.wikimedia.scalawiki.model.imageinfo.c
+package ua.org.wikimedia.scalawiki.model.imageinfo
 
 import scala.NamedTuple.*
 import scala.collection.immutable.Map as IMap
-import ua.org.wikimedia.scalawiki.model.imageinfo.*
 
 case class Props[Fields <: AnyNamedTuple](
   iipropParts: Set[String],

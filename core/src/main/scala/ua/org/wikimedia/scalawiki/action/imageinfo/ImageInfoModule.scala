@@ -1,10 +1,9 @@
-package ua.org.wikimedia.scalawiki.action.imageinfo.c
+package ua.org.wikimedia.scalawiki.action.imageinfo
 
 import scala.NamedTuple.*
 import upickle.default.*
 import ua.org.wikimedia.scalawiki.{HttpClient, Site}
-import ua.org.wikimedia.scalawiki.model.imageinfo.c.*
-import ua.org.wikimedia.scalawiki.action.imageinfo.{buildImageInfoUrl, extractImageInfos}
+import ua.org.wikimedia.scalawiki.model.imageinfo.Props
 
 trait ImageInfoModule[F[_]] extends Site with HttpClient[F]:
 
@@ -13,7 +12,7 @@ trait ImageInfoModule[F[_]] extends Site with HttpClient[F]:
       props: Props[ImageInfo],
       limit: Int = 50
   ): F[List[ImageInfo]] =
-    val iiReader = ImageInfo.reader(props)
+    val iiReader = reader[ujson.Value].map(v => props.build(v))
     given Reader[List[ImageInfo]] = reader[ujson.Value].map { v =>
       extractImageInfos(v).map(_.transform(iiReader))
     }

@@ -8,6 +8,7 @@ import ua.org.wikimedia.scalawiki.action.{
   ParamInfoModule,
   RevisionsModule
 }
+import ua.org.wikimedia.scalawiki.action.imageinfo.ImageInfoModule
 
 trait Site {
 
@@ -23,6 +24,7 @@ case class Wiki[F[_]](host: String, override val backend: Backend[F])
     with ParamInfoModule[F]
     with CategoryMembersModule[F]
     with RevisionsModule[F]
+    with ImageInfoModule[F]
 
 object Wiki {
 
