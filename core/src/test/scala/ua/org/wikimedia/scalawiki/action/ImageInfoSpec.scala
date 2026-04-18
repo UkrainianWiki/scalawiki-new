@@ -1,11 +1,11 @@
-package ua.org.wikimedia.scalawiki.action.imageinfo
+package ua.org.wikimedia.scalawiki.action
 
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import sttp.client4.Backend
 import sttp.client4.testing.SyncBackendStub
-import ua.org.wikimedia.scalawiki.{HttpClient, Site, TestFixtures}
 import ua.org.wikimedia.scalawiki.model.imageinfo.*
+import ua.org.wikimedia.scalawiki.{HttpClient, Site, TestFixtures}
 
 class ImageInfoSpec extends AnyFlatSpec with Matchers:
 
