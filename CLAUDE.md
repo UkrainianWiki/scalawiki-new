@@ -18,7 +18,7 @@ sbt scalafmtAll      # Format all sources
 
 ## Architecture
 
-**ScalaWiki-New** is a Scala 2.13 library for interacting with the MediaWiki API, using sttp4 for HTTP and upickle for JSON.
+**ScalaWiki-New** is a Scala 3 library for interacting with the MediaWiki API, using sttp4 for HTTP and upickle for JSON.
 
 ### Layering
 
