@@ -17,7 +17,7 @@ trait HttpClient[F[_]] {
 
   def backend: Backend[F]
 
-  def get[T: upickleApi.Reader: IsOption](url: Uri): F[T] =
+  def get[T: {upickleApi.Reader, IsOption}](url: Uri): F[T] =
     backend.monad.map(
       basicRequest
         .header(
