@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - **No personal data or local paths in the repository:** files, commit messages and identities carry no names of people, account names, personal email addresses, home folders or local paths of a checkout or worktree. Write repository-relative paths and `{placeholder}` names. This covers docs, plans and specs too.
 - **Neutral test data:** fixtures and examples use made-up accounts (`ExampleUser`, `ExampleBot`, `example.org`) with synthetic ids and dates; a response recorded from a live wiki gets its account names and ids replaced.
-- **No contact in code:** the HTTP User-Agent names only the project page (`HttpClient.DefaultUserAgent`); an operator's contact comes from `SCALAWIKI_USER_AGENT`. Credentials, if ever needed, come from the environment, never from code, config or tests.
+- **No contact in code:** the HTTP User-Agent names only the project page (`HttpClient.DefaultUserAgent`); an operator's contact comes from `MEDIAWIKI4S_USER_AGENT`. Credentials, if ever needed, come from the environment, never from code, config or tests.
 - **Enforced:** the hooks (`git config core.hooksPath .githooks`) and CI's `private-strings` job run `scripts/check-private-strings.py` against a list kept outside the repository. A hit is fixed, never bypassed (no `--no-verify`), and its matched text is never printed or quoted. The list doesn't cover every name, so review for others too ([CONTRIBUTING.md](CONTRIBUTING.md#private-strings)).
 
 ## Build & Development Commands
@@ -14,9 +14,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```bash
 sbt compile          # Compile all modules
 sbt test             # Run all tests (offline; live-API tests are skipped)
-sbt "core/testOnly ua.org.wikimedia.scalawiki.action.ParamInfoSpec"  # Run a single test class
+sbt "core/testOnly ua.org.wikimedia.mediawiki4s.action.ParamInfoSpec"  # Run a single test class
 sbt clean            # Clean build artifacts
-SCALAWIKI_INTEGRATION=1 sbt test   # Also run the live-API tests (tagged Integration)
+MEDIAWIKI4S_INTEGRATION=1 sbt test   # Also run the live-API tests (tagged Integration)
 ```
 
 Code formatting uses Scalafmt 3.11.5 (max column 100, `scala3` dialect):
@@ -27,24 +27,24 @@ sbt scalafmtCheckAll  # Check formatting (must pass)
 
 ## Architecture
 
-**ScalaWiki-New** is a Scala 3 (3.8.3) library for interacting with the MediaWiki API, using sttp4 for HTTP and upickle for JSON.
+**mediawiki4s** is a Scala 3 (3.8.3) library for interacting with the MediaWiki API, using sttp4 for HTTP and upickle for JSON.
 
 ### Modules
 
 - `core`: `Wiki`, `HttpClient`, the action modules and models. Effect-polymorphic in `F[_]` via the sttp `Backend[F]`.
-- `cats`: `import ua.org.wikimedia.scalawiki.cats.syntax.*` adds fs2 stream methods to `Wiki[F]`; needs only `cats.Functor[F]`.
-- `zio`: the same for `ZStream` (`ua.org.wikimedia.scalawiki.zio.syntax.*`).
-- `pekko`: the same for pekko-stream `Source` (`ua.org.wikimedia.scalawiki.pekko.syntax.*`).
+- `cats`: `import ua.org.wikimedia.mediawiki4s.cats.syntax.*` adds fs2 stream methods to `Wiki[F]`; needs only `cats.Functor[F]`.
+- `zio`: the same for `ZStream` (`ua.org.wikimedia.mediawiki4s.zio.syntax.*`).
+- `pekko`: the same for pekko-stream `Source` (`ua.org.wikimedia.mediawiki4s.pekko.syntax.*`).
 
 The syntax modules add `categoryMembersStream`, `revisionsStreamByTitle` and `revisionsStreamByPageId`. Revision streams emit one `Page` fragment per API response.
 
 ### Layering
 
-1. **HTTP layer** (`HttpClient.scala`): `HttpClient[F]` trait holding a sttp `Backend[F]` and a generic `get[T]`, which deserializes with upickle. It fails in `F` with `ApiError(code, info)` when MediaWiki returns an error body. The User-Agent is `HttpClient.DefaultUserAgent`, overridden by the `SCALAWIKI_USER_AGENT` environment variable.
+1. **HTTP layer** (`HttpClient.scala`): `HttpClient[F]` trait holding a sttp `Backend[F]` and a generic `get[T]`, which deserializes with upickle. It fails in `F` with `ApiError(code, info)` when MediaWiki returns an error body. The User-Agent is `HttpClient.DefaultUserAgent`, overridden by the `MEDIAWIKI4S_USER_AGENT` environment variable.
 
 2. **Site abstraction** (`Wiki.scala`): `Site` trait holds the wiki hostname and derives the API base URL (`https://{host}/w/api.php`). `Wiki[F](host, backend)` is a case class mixing in `HttpClient[F]`, `Site` and the action modules; it is the primary entry point. `Wiki(host)` gives a `Wiki[Identity]` on `DefaultSyncBackend`.
 
-3. **Action modules** (`action/`): Traits that add API-call methods to `Wiki` via mixin composition: `ParamInfoModule`, `CategoryMembersModule`, `RevisionsModule`, `ImageInfoModule`. `RevisionsModule` and `ImageInfoModule` share the `private[scalawiki] PagesByTitle[F]` trait, which follows continuation and merges pages by title. New API actions should follow this pattern.
+3. **Action modules** (`action/`): Traits that add API-call methods to `Wiki` via mixin composition: `ParamInfoModule`, `CategoryMembersModule`, `RevisionsModule`, `ImageInfoModule`. `RevisionsModule` and `ImageInfoModule` share the `private[mediawiki4s] PagesByTitle[F]` trait, which follows continuation and merges pages by title. New API actions should follow this pattern.
 
 4. **Models** (`model/`): upickle readers used as the deserialization target for API responses. `imageinfo/` holds the named-tuple `Props` design (see `docs/superpowers/specs/2026-04-18-imageinfo-props-design.md`): `imageInfo(titles, props, limit)` returns `F[List[ImageInfoPage[I]]]`; props combine with `++` and duplicates are rejected.
 
@@ -58,7 +58,7 @@ The syntax modules add `categoryMembersStream`, `revisionsStreamByTitle` and `re
 ### Testing
 
 - `scalatest` (FlatSpec style). Offline tests load fixtures from `core/src/test/resources/<module>/` with `TestFixtures.loadFixture`.
-- Live tests are tagged `Integration` and run only with `SCALAWIKI_INTEGRATION=1`.
+- Live tests are tagged `Integration` and run only with `MEDIAWIKI4S_INTEGRATION=1`.
 
 ### Known gaps
 

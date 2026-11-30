@@ -9,13 +9,13 @@ val Fs2Version = "3.13.0"
 val ZioVersion = "2.1.25"
 val PekkoVersion = "1.1.3"
 
-// Live-API tests are tagged Integration and only run with SCALAWIKI_INTEGRATION=1.
+// Live-API tests are tagged Integration and only run with MEDIAWIKI4S_INTEGRATION=1.
 lazy val integrationSettings = Seq(
   Test / testOptions ++= {
-    if (sys.env.get("SCALAWIKI_INTEGRATION").contains("1")) Nil
+    if (sys.env.get("MEDIAWIKI4S_INTEGRATION").contains("1")) Nil
     else
       Seq(
-        Tests.Argument(TestFrameworks.ScalaTest, "-l", "ua.org.wikimedia.scalawiki.Integration")
+        Tests.Argument(TestFrameworks.ScalaTest, "-l", "ua.org.wikimedia.mediawiki4s.Integration")
       )
   }
 )
@@ -24,7 +24,7 @@ lazy val core = project
   .in(file("core"))
   .settings(
     integrationSettings,
-    name := "scalawiki-core",
+    name := "mediawiki4s-core",
     libraryDependencies ++= Seq(
       "com.softwaremill.sttp.client4" %% "core" % SttpVersion,
       "com.softwaremill.sttp.client4" %% "upickle" % SttpVersion,
@@ -37,7 +37,7 @@ lazy val cats = project
   .dependsOn(core % "compile->compile;test->test")
   .settings(
     integrationSettings,
-    name := "scalawiki-cats",
+    name := "mediawiki4s-cats",
     libraryDependencies ++= Seq(
       "com.softwaremill.sttp.client4" %% "cats" % SttpVersion,
       "org.typelevel" %% "cats-effect" % CatsEffectVersion,
@@ -51,7 +51,7 @@ lazy val zio = project
   .dependsOn(core % "compile->compile;test->test")
   .settings(
     integrationSettings,
-    name := "scalawiki-zio",
+    name := "mediawiki4s-zio",
     libraryDependencies ++= Seq(
       "com.softwaremill.sttp.client4" %% "zio" % SttpVersion,
       "dev.zio" %% "zio" % ZioVersion,
@@ -65,7 +65,7 @@ lazy val pekko = project
   .dependsOn(core % "compile->compile;test->test")
   .settings(
     integrationSettings,
-    name := "scalawiki-pekko",
+    name := "mediawiki4s-pekko",
     libraryDependencies ++= Seq(
       "com.softwaremill.sttp.client4" %% "pekko-http-backend" % SttpVersion,
       "org.apache.pekko" %% "pekko-stream" % PekkoVersion,
