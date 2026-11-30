@@ -791,6 +791,25 @@ Expected: no line for a name of the two `enumsAsString` lists; every listed valu
 - [ ] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
 - [ ] **Step 5:** Commit: `git add ext-wikimedia && git commit -m "feat: fixed-tier globaluserinfo, globalusage, pageimages and extracts in the Wikimedia pack"`.
 
+### Task 10a: Global accounts as records
+
+**Files:**
+- Modify: `WM/GlobalUserInfo.scala` and its spec under `ext-wikimedia/src/test/`
+
+**Interfaces:**
+- Consumes: `wikimedia.model.GlobalUser` (Task 10); `record.AccountRecord` (the spec's "Shared model").
+- Produces:
+  ```scala
+  object GlobalUserInfo:
+    /** The global account: `globalId` is the CentralAuth id; `localId` is not known from this module. */
+    def toRecord(user: GlobalUser): AccountRecord
+  ```
+- Rule: `AccountRecord(user.name, localId = None, globalId = Some(user.id), registered = user.registration, editCount = user.editCount)`. An account id inside a `Contributor` is always local, so a caller who needs to match a contributor with a signed-in user compares names, or looks the name up here.
+
+- [ ] **Step 1: Write the failing test** `"GlobalUserInfo.toRecord" should "carry the global id and leave the local id open"`: `GlobalUserInfo.toRecord(GlobalUser(7001L, "ExampleUser", None, Some(Instant.parse("2020-01-02T03:04:05Z")), locked = false, None, None, None, None, Some(420L))) shouldBe AccountRecord("ExampleUser", None, Some(7001L), Some(Instant.parse("2020-01-02T03:04:05Z")), Some(420L))`.
+- [ ] **Step 2:** Run the pack's test task for that spec. Expected: does not compile. Implement. Run again. Expected: PASS.
+- [ ] **Step 3:** Commit: `git add -A ext-wikimedia && git commit -m "feat: global accounts as account records"`.
+
 ### Task 11: `ext-wikibase` response sides
 
 **Files:**

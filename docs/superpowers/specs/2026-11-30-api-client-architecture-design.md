@@ -130,6 +130,7 @@ the TASTy contract, and IDE support is weaker than for plain code.
 | 19 | No wikitext parser of our own is planned; markup support starts from MediaWiki's own parsing (`parse`, `expandtemplates`, Parsoid HTML) and from the Sweble parser wrapped as an optional module, as legacy scalawiki already uses it | owner, 2026-11-30 |
 | 20 | Object-layer handles belong to a source that lists the relations it can follow; one result type serves all sources; continuations can be stored and resumed; sources are addressed by site id | call, from the addendum |
 | 21 | The shared records hold a `Title` without prefix, a `Sha1` with one canonical encoding, five kinds of contributor and a `Visibility` | call, from the addendum's field mapping |
+| 22 | The shared model has a `FileSummary` (name, page id, file id, first and latest version, version count) and an `AccountRecord` with separate local and global ids | owner, 2026-11-30 |
 
 ## Architecture
 
@@ -173,7 +174,7 @@ Base package `ua.org.wikimedia.scalawiki`, all under `core/src/main/scala/ua/org
 | `modules/generated/` | generated parameter builders, enums, `ModuleRegistry` (package `…modules.generated`; each binding file re-exports its class with `export generated.{Module}Params`) | 4 |
 | `modules/ModuleMeta.scala` | `WireValue`, `ModuleGroup`, `ParamMeta`, `ModuleMeta`, `ModuleSet` | 4 |
 | `model/` | fixed-shape result models of API modules (existing models move or stay here) | all |
-| `record/` | source-independent records: `PageRecord`, `RevisionRecord`, `FileVersionRecord`, `Contributor`; part of the shared model | 2 |
+| `record/` | source-independent records: `PageRecord`, `RevisionRecord`, `FileVersionRecord`, `FileSummary`, `AccountRecord`, `Contributor`, `Sha1`, `Visibility`; part of the shared model | 2 |
 
 Other sbt projects: `testkit` (published, project 1), `codegen` (unpublished, project 4),
 `ext-wikibase` and `ext-wikimedia` (project 5). `cats`, `zio`, `pekko` keep one adapter file each.
@@ -534,7 +535,31 @@ final case class FileVersionRecord(file: Title, timestamp: Option[Instant],
     contributor: Option[Contributor], comment: Option[String], bytes: Option[Long],
     width: Option[Int], height: Option[Int], sha1: Option[Sha1], mime: Option[String],
     url: Option[String], archiveName: Option[String], visibility: Visibility = Visibility())
+
+/** A file as a whole, as opposed to one of its versions. */
+final case class FileSummary(file: Title, pageId: Option[Long] = None, fileId: Option[Long] = None,
+    first: Option[FileVersionRecord] = None, latest: Option[FileVersionRecord] = None,
+    versions: Option[Int] = None)
+object FileSummary:
+  /** From every version of one file, in any order; None for an empty list. */
+  def fromVersions(file: Title, versions: Seq[FileVersionRecord], pageId: Option[Long] = None): Option[FileSummary]
+
+/** An account. `localId` belongs to one wiki; `globalId` is the same on all wikis that share accounts. */
+final case class AccountRecord(name: String, localId: Option[Long] = None, globalId: Option[Long] = None,
+    registered: Option[Instant] = None, editCount: Option[Long] = None)
 ```
+
+A file has three identities and `FileSummary` holds all of them: its name, its page id, and the
+file id of the newer database tables, which the API does not expose. `first` is what every
+consumer means by "the original uploader"; from the API it costs reading every version of the
+file, from a database one query.
+
+An account id inside a `Contributor` is always the local one. The global id comes from other
+places: the profile of an OAuth sign-in, `meta=globaluserinfo` and `list=globalallusers`
+(CentralAuth, in the Wikimedia pack), and the CentralAuth tables of a database. Whether
+`list=users` can return it and whether the replicas expose those tables is to be verified when the
+conversions are built. Conversions: `FileSummary.fromVersions` (project 2), `Users.toRecord`
+(project 4), `GlobalUserInfo.toRecord` (project 5).
 
 Records hold a `Title(ns, text)` without the namespace prefix, because every source can give that
 without a namespace table; `Title.fromPrefixed(ns, prefixed)` cuts the prefix of an API or XML
@@ -660,7 +685,8 @@ drop down at any point.
 - **Cursors can be stored.** A continuation survives being written down and handed to a fresh
   pager, so a job can do one step per run.
 - **Reading** returns an effect: `page.text`, `page.info`, `page.exists`, `file.versions`,
-  `user.info`.
+  `file.summary` (first and latest upload), `user.account` (local and, where the source knows it,
+  global id).
 - **Relations** return a `Pager` of handles: `page.categories`, `page.links`, `page.backlinks`,
   `page.transclusions`, `page.langlinks`, `page.revisions`, `category.members`,
   `category.subcategories`, `category.files`, `file.usage`, `user.contributions`. Relations served

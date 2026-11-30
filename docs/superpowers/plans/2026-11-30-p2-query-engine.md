@@ -71,7 +71,7 @@ Roots: `MAIN` = `core/src/main/scala/ua/org/wikimedia/scalawiki`, `TEST` = `core
 | `MAIN/model/RevisionSlot.scala`, `Protection.scala`, `CategoryInfo.scala`, `EmbeddedInPage.scala` | create | fixed-tier parts with upickle readers |
 | `MAIN/model/imageinfo/package.scala` | modify | keeps `MetadataItem`, `ExtMetadataValue` (with `Option`); loses `UrlInfo`, `SizeInfo`, `ImageInfoPage` |
 | `MAIN/model/imageinfo/Props.scala`, `MAIN/model/Page.scala`, `MAIN/model/Revision.scala` | delete | replaced by `Fields` rows and `PageResult` |
-| `MAIN/record/Sha1.scala`, `Contributor.scala`, `Visibility.scala`, `PageRecord.scala`, `RevisionRecord.scala`, `FileVersionRecord.scala` | create (Task 14a) | the source-independent records of the shared model |
+| `MAIN/record/Sha1.scala`, `Contributor.scala`, `Visibility.scala`, `PageRecord.scala`, `RevisionRecord.scala`, `FileVersionRecord.scala`, `FileSummary.scala`, `AccountRecord.scala` | create (Task 14a) | the source-independent records of the shared model |
 | `MAIN/PageOps.scala`, `MAIN/SiteOps.scala` | create | `PageOps` (read half), `PageText`, `PageRevision`; `SiteOps` |
 | `MAIN/Wiki.scala` | modify | `query`, `site`, `pages`, `multiValueLimit`, `monad`, `runtime` |
 | `KIT/ParamInfoOracle.scala` | modify | `generatorViolations` |
@@ -1059,13 +1059,13 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
 ### Task 14a: Source-independent records
 
 **Files:**
-- Create: `MAIN/record/Sha1.scala`, `MAIN/record/Contributor.scala`, `MAIN/record/Visibility.scala`, `MAIN/record/PageRecord.scala`, `MAIN/record/RevisionRecord.scala`, `MAIN/record/FileVersionRecord.scala`
+- Create: `MAIN/record/Sha1.scala`, `MAIN/record/Contributor.scala`, `MAIN/record/Visibility.scala`, `MAIN/record/PageRecord.scala`, `MAIN/record/RevisionRecord.scala`, `MAIN/record/FileVersionRecord.scala`, `MAIN/record/FileSummary.scala`, `MAIN/record/AccountRecord.scala`
 - Modify: `MAIN/modules/Revisions.scala`, `MAIN/modules/Info.scala`, `MAIN/modules/ImageInfo.scala`, `MAIN/title/Title.scala`, `MAIN/title/TitleCodec.scala`
 - Test: `TEST/record/Sha1Spec.scala`, `TEST/record/RecordsSpec.scala`, `TEST/record/SharedModelPuritySpec.scala`; cases added to `TEST/title/TitleCodecSpec.scala`
 
 **Interfaces:**
 - Consumes: the field vals of `Revisions` (Task 7), `ImageInfo` (Task 8) and `Info.default` (Task 9); `Title`, `TitleCodec(site)` and `Namespace` (Tasks 12 and 13).
-- Produces, in package `ua.org.wikimedia.scalawiki.record`, verbatim from the spec's "Shared model": `Sha1`, `Contributor` (with `Contributor.from`), `Visibility`, `PageRecord`, `RevisionRecord`, `FileVersionRecord`. And:
+- Produces, in package `ua.org.wikimedia.scalawiki.record`, verbatim from the spec's "Shared model": `Sha1`, `Contributor` (with `Contributor.from`), `Visibility`, `PageRecord`, `RevisionRecord`, `FileVersionRecord`, `FileSummary` (with `FileSummary.fromVersions`) and `AccountRecord`. `AccountRecord` gets its conversions in Projects 4 and 5; here it is only defined. And:
   ```scala
   object Title:
     /** For an API or XML title: when ns != 0 the text after the first ':'; underscores become spaces. */
@@ -1098,6 +1098,7 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   - A revision's `visibility` is `Visibility(contentHidden = sha1hidden || the main slot's texthidden, commentHidden = commenthidden, contributorHidden = userhidden)`; from `toRecord`, which has no slots, `contentHidden = sha1hidden`. A file version's is `Visibility(contentHidden = filehidden, commentHidden = commenthidden, contributorHidden = userhidden)`.
   - `RevisionRecord.sha1` is `Sha1.fromHex` of the API's value. `contentModel` is the main slot's `contentmodel` and `content` its text; both are `None` from `toRecord`.
   - `PageRecord.title` is `Title.fromPrefixed(ns, title)`; `redirect` is `Some` of the info row's flag; `redirectTarget` is `None` from the API; `length` widens to `Long`.
+  - `FileSummary.fromVersions(file, versions, pageId)`: `None` for an empty list; otherwise `first` is the version with the earliest timestamp and `latest` the one with the newest, chosen among the versions that have a timestamp (both `None` when none has); `versions` is `Some(versions.size)`; `fileId` is `None`.
   - The two conversions of `Revisions` have different names because both row types erase to tuples and cannot be overloads.
   - The shared model is the packages `title` and `record`. Their sources import nothing whose path starts with `sttp.` or with `ua.org.wikimedia.scalawiki.` followed by `api`, `query`, `session`, `modules` or `model`.
 
@@ -1116,6 +1117,7 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   - `"Info.toRecord" should "convert an info row"`: `Info.toRecord(7L, 4, "Project:Example page", Info.default.decode(ujson.read("""{"contentmodel":"wikitext","touched":"2026-01-02T03:04:05Z","lastrevid":501,"length":42}""").obj)) shouldBe PageRecord(7L, Title(4, "Example page"), Some(false), None, Some(501L), Some(42L), Some("wikitext"), Some(ts))`.
   - `"ImageInfo.toRecord" should "convert a file version"`: from `{"timestamp":"2026-01-02T03:04:05Z","user":"ExampleUploader","userid":1002,"comment":"upload","size":2048,"width":640,"height":480,"sha1":"{hex}","mime":"image/png","url":"https://example.org/Example.png"}` and `Title(6, "Example.png")` the result is `FileVersionRecord(Title(6, "Example.png"), Some(ts), Some(Contributor.Named(1002L, "ExampleUploader")), Some("upload"), Some(2048L), Some(640), Some(480), Sha1.fromHex(hex), Some("image/png"), Some("https://example.org/Example.png"), None, Visibility())`.
   - `it should "report a hidden file version"`: from `{"timestamp":"2026-01-02T03:04:05Z","user":"ExampleUploader","userid":1002,"size":2048,"width":640,"height":480,"filehidden":true}`: `url shouldBe None`, `sha1 shouldBe None`, `visibility.contentHidden shouldBe true`.
+  - `"FileSummary.fromVersions" should "find the first and the latest upload"`: with `v(t, archive)` standing for `FileVersionRecord(Title(6, "Example.png"), Some(Instant.parse(t)), None, None, None, None, None, None, None, None, archive)`: `FileSummary.fromVersions(Title(6, "Example.png"), Seq(v("2026-03-01T00:00:00Z", None), v("2026-01-01T00:00:00Z", Some("20260201000000!Example.png")), v("2026-02-01T00:00:00Z", Some("20260301000000!Example.png"))), pageId = Some(9L))` is `Some` of a summary whose `first.get.timestamp` is `Some(Instant.parse("2026-01-01T00:00:00Z"))`, whose `latest.get.timestamp` is `Some(Instant.parse("2026-03-01T00:00:00Z"))`, with `versions == Some(3)`, `pageId == Some(9L)` and `fileId == None`; a single version is both `first` and `latest`; `fromVersions(Title(6, "Example.png"), Nil) shouldBe None`.
   - `"A record selection" should "request exactly what its record needs"`: `Revisions.recordFields.values shouldBe Set("ids", "timestamp", "user", "userid", "comment", "size", "sha1", "flags")`; `Revisions.recordFieldsWithContent.values shouldBe Revisions.recordFields.values + "content"`; `ImageInfo.recordFields.values shouldBe Set("timestamp", "user", "userid", "comment", "size", "sha1", "mime", "url", "archivename")`.
 
   `TitleCodecSpec`, two more cases:
@@ -1125,7 +1127,7 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   `SharedModelPuritySpec`:
   - `"The shared model" should "import nothing from HTTP, the API layers or the API models"`: locate `core/src/main/scala/ua/org/wikimedia/scalawiki` under `sys.props("user.dir")`, falling back to `src/main/scala/ua/org/wikimedia/scalawiki`; for every `.scala` file under its `title` and `record` folders, no line matches `^\s*import\s+(sttp\.|ua\.org\.wikimedia\.scalawiki\.(api|query|session|modules|model)\b)`; the test fails naming the file and line number, and fails if it finds no source file at all.
 - [ ] **Step 2:** Run `sbt "core/testOnly *Sha1Spec *RecordsSpec *SharedModelPuritySpec *TitleCodecSpec"`. Expected: `Sha1Spec`, `RecordsSpec` and the new `TitleCodecSpec` cases do not compile (`record` does not exist).
-- [ ] **Step 3:** Implement the six record files, the flags added to `Revisions` and `ImageInfo`, the record selections and conversions, `Title.fromPrefixed` and the `TitleCodec` constructor from parts. If `SiteInfo.scala` or `TitleCodec.scala` from Tasks 12 and 13 trip the purity test, move the offending decoder into `MAIN/modules/SiteInfo.scala`.
+- [ ] **Step 3:** Implement the eight record files, the flags added to `Revisions` and `ImageInfo`, the record selections and conversions, `Title.fromPrefixed` and the `TitleCodec` constructor from parts. If `SiteInfo.scala` or `TitleCodec.scala` from Tasks 12 and 13 trip the purity test, move the offending decoder into `MAIN/modules/SiteInfo.scala`.
 - [ ] **Step 4:** Run the command of Step 2, then `sbt -Dsbt.color=false test`. Expected: all pass.
 - [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: source-independent records and record selections for revisions, info and imageinfo"`.
 

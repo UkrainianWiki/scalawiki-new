@@ -936,6 +936,26 @@ Sanitise both files by hand, keeping every key and the structure: the existing p
 - [ ] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS; the integration cases are skipped.
 - [ ] **Step 6:** Commit: `git add core && git commit -m "feat: fixed-tier users, allusers and usercontribs"`.
 
+### Task 12a: Accounts as records
+
+**Files:**
+- Modify: `MAIN/modules/Users.scala`, `TEST/modules/UserModulesSpec.scala`
+
+**Interfaces:**
+- Consumes: `model.User` (Task 12); `record.AccountRecord` (Project 2, Task 14a; the spec's "Shared model").
+- Produces:
+  ```scala
+  object Users:
+    /** The local account: `localId` is this wiki's user id; `globalId` is not known from this module. */
+    def toRecord(user: model.User): AccountRecord
+  ```
+- Rule: `AccountRecord(user.name, localId = Some(user.userId), globalId = None, registered = user.registration, editCount = user.editCount)`. Whether `list=users` can also return the global id (a `centralids` property) is checked against the snapshot in Step 1; if it can, add the generated prop to the lookup, read the id into `globalId`, and extend the test, otherwise leave `globalId` to `GlobalUserInfo.toRecord` of Project 5.
+
+- [ ] **Step 1:** Run `grep -c centralids snapshots/core/modules/query+users.json`. Expected: a number; `0` means the stock wiki's `usprop` has no such value and `globalId` stays `None` here.
+- [ ] **Step 2: Write the failing test** `"Users.toRecord" should "carry the local id and leave the global id open"`: `Users.toRecord(User(1001L, "ExampleUser", Some(42L), Some(Instant.parse("2020-01-02T03:04:05Z")), None, None, None, None, None, None, None)) shouldBe AccountRecord("ExampleUser", Some(1001L), None, Some(Instant.parse("2020-01-02T03:04:05Z")), Some(42L))`.
+- [ ] **Step 3:** Run `sbt "core/testOnly *UserModulesSpec"`. Expected: does not compile. Implement. Run again. Expected: PASS.
+- [ ] **Step 4:** Commit: `git add -A core && git commit -m "feat: users as account records"`.
+
 ### Task 13: CI: regenerate-and-diff, and the scheduled refresh
 
 **Files:**

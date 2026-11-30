@@ -266,7 +266,7 @@ What Montage adds to these decisions:
 - **A file has three identities**: its name, its page id and, in the new schema, a file id that
   the API does not expose. A contributor's account id is local to one wiki, and the global account
   id is a different number from a different source. Records keep the local id; a global id needs
-  its own lookup (open question 5).
+  its own lookup; the design's `AccountRecord` keeps the two apart.
 - **Working practice for replicas**: a connection per lookup, value lists of 500, credentials
   from the platform's configuration file, hosts overridable, a stream in bounded chunks.
 
@@ -449,9 +449,11 @@ Not changed, and why:
    run publishes it was not established.
 4. **The revision-wide hash from a database** for revisions with several slots: the rule above
    returns nothing; whether to compute it was not decided.
-5. **Files and accounts as records of their own.** A file summary (name, page id, file id, first
-   and latest version, version count) and a global account id are wanted by the consumers and are
-   not in the shared model yet. They are left for the object-layer and `db` designs.
+5. **Files and accounts as records of their own.** Settled after this addendum was first written:
+   the shared model now has `FileSummary` (name, page id, file id, first and latest version,
+   version count) and `AccountRecord` with separate local and global ids (decision 22 of the
+   design). Still open there: whether `list=users` can return the global id, and whether the
+   replicas expose the CentralAuth tables.
 6. **Which file tables to read.** Montage reads `file` and `filerevision` on the Commons replica
    and treats the migration as done; the schema research found the old tables still being the
    ones read on Commons. One of the two is out of date; this has to be settled against the
