@@ -3,12 +3,24 @@ package ua.org.wikimedia.mediawiki4s.api
 import java.net.URLEncoder
 import java.time.Instant
 import java.nio.charset.StandardCharsets
+import scala.concurrent.duration.*
 import scala.util.Try
+import sttp.client4.{
+  asStringAlways,
+  basicRequest,
+  multipart,
+  Backend,
+  Request,
+  Response,
+  SttpClientException
+}
+import sttp.monad.MonadError
 import ua.org.wikimedia.mediawiki4s.{
   ApiError,
   ApiMessage,
   DecodeError,
   HttpError,
+  RetriesExhausted,
   WikiConfig,
   WikiError
 }
@@ -124,3 +136,147 @@ private[mediawiki4s] object Pipeline:
             json.value.get("batchcomplete").contains(ujson.True)
           )
         )
+
+  /** Codes by which the server refused a request; retried for reads and writes alike. */
+  val RefusedCodes: Set[String] = Set("maxlag", "readonly", "ratelimited")
+
+  /** The wait before the next attempt, or `None` when the failure is final. A write is retried only
+    * when the server refused it or the connection was never made, because any other failure may
+    * have reached the wiki.
+    */
+  def retryDelay(
+      policy: RetryPolicy,
+      write: Boolean,
+      failure: Throwable,
+      retryAfter: Option[FiniteDuration],
+      failedAttempts: Int
+  ): Option[FiniteDuration] =
+    val retryable = failure match
+      case HttpError(429, _, _)                    => true
+      case e: ApiError if RefusedCodes(e.code)     => true
+      case _: SttpClientException.ConnectException => true
+      case _ if write                              => false
+      case HttpError(status, _, _)                 => status >= 500 && status <= 599
+      case _: SttpClientException                  => true
+      case _: DecodeError                          => true
+      case e: ApiError                             => e.code.startsWith("internal_api_error_DB")
+      case _                                       => false
+    Option.when(retryable) {
+      val wait = retryAfter.fold(policy.backoff(failedAttempts))(_ min policy.maxDelay)
+      failure match
+        case e: ApiError if e.code == "maxlag" => wait max policy.lagFloor
+        case _                                 => wait
+    }
+
+  /** The warning given once when a Wikimedia wiki is asked without an operator contact. */
+  val ContactWarning: ApiMessage = ApiMessage(
+    "mediawiki4s-user-agent-contact",
+    "The User-Agent names no operator contact, which the Wikimedia User-Agent policy asks for; " +
+      "set MEDIAWIKI4S_USER_AGENT to a text with a bot page or an address.",
+    None,
+    ujson.Null
+  )
+
+/** Sends requests of one wiki: one attempt after another until a response, a final failure or
+  * `RetriesExhausted`, all inside a permit of the wiki's limiter; writes are also spaced by
+  * `writeInterval`. Construction only allocates.
+  */
+private[mediawiki4s] final class Pipeline[F[_]](
+    config: WikiConfig,
+    backend: Backend[F],
+    runtime: ApiRuntime[F]
+):
+  import Pipeline.*
+
+  /** A failed attempt and the `Retry-After` its response carried. */
+  private type Failure = (Throwable, Option[FiniteDuration])
+
+  private val monad: MonadError[F] = backend.monad
+  private val limiter: Limiter[F] = runtime.unsafeLimiter(config.maxConcurrent)
+  private val writeLimiter: Limiter[F] = runtime.unsafeLimiter(1)
+  private val lastWrite: Cell[F, Option[FiniteDuration]] = runtime.unsafeCell(None)
+  private val contactWarningDue: Cell[F, Boolean] = runtime.unsafeCell(
+    config.endpoint.host.exists(WikiConfig.isWikimediaHost) && !config.userAgent.hasContact
+  )
+
+  def run(request: ApiRequest): F[ApiResponse] =
+    monad.suspend {
+      val http = httpRequest(request, encode(request, config))
+      monad.flatMap(warnAboutContact) { _ =>
+        limiter.withPermit {
+          val response =
+            if request.write then writeLimiter.withPermit(paced(attempts(http, write = true)))
+            else attempts(http, write = false)
+          monad.map(response) { r =>
+            r.warnings.foreach(config.onWarning)
+            r
+          }
+        }
+      }
+    }
+
+  private def warnAboutContact: F[Unit] =
+    monad.flatMap(contactWarningDue.modify(due => (false, due))) { due =>
+      if due then monad.eval(config.onWarning(ContactWarning)) else monad.unit(())
+    }
+
+  private def httpRequest(
+      request: ApiRequest,
+      encoded: Vector[(String, String)]
+  ): Request[String] =
+    val base = basicRequest.header("User-Agent", config.userAgent.value).response(asStringAlways)
+    val post =
+      if request.write then base else base.header("Promise-Non-Write-API-Action", "true")
+    transport(request, encoded) match
+      case Transport.Get           => base.get(config.endpoint.addParams(encoded*))
+      case Transport.PostForm      => post.body(encoded, "utf-8").post(config.endpoint)
+      case Transport.PostMultipart =>
+        val text = encoded.map((name, value) => multipart(name, value))
+        val files = request.files.map { f =>
+          multipart(f.name, f.bytes).fileName(f.fileName).contentType(f.contentType)
+        }
+        post.multipartBody(text ++ files).post(config.endpoint)
+
+  /** Waits until `writeInterval` has passed since the previous write finished, then writes. */
+  private def paced(write: => F[ApiResponse]): F[ApiResponse] =
+    monad.flatMap(runtime.monotonic) { now =>
+      monad.flatMap(lastWrite.get) { last =>
+        val wait = last.fold(Duration.Zero)(_ + config.writeInterval - now)
+        val waited = if wait > Duration.Zero then runtime.sleep(wait) else monad.unit(())
+        monad.flatMap(waited) { _ =>
+          monad.ensure2(
+            write,
+            monad.flatMap(runtime.monotonic)(end => lastWrite.modify(_ => (Some(end), ())))
+          )
+        }
+      }
+    }
+
+  private def attempts(http: Request[String], write: Boolean): F[ApiResponse] =
+    val policy = config.retry
+    runtime.loop(1) { attempt =>
+      monad.flatMap(once(http)) {
+        case Right(response)             => monad.unit(Right(response))
+        case Left((failure, retryAfter)) =>
+          retryDelay(policy, write, failure, retryAfter, attempt) match
+            case None                                     => monad.error(failure)
+            case Some(_) if attempt >= policy.maxAttempts =>
+              monad.error(RetriesExhausted(policy.maxAttempts, failure))
+            case Some(wait) => monad.map(runtime.sleep(wait))(_ => Left(attempt + 1))
+      }
+    }
+
+  /** One send. A failure of the transport or of the answer is returned for classification; an
+    * `Error` (such as a test's script mismatch) is not caught.
+    */
+  private def once(http: Request[String]): F[Either[Failure, ApiResponse]] =
+    monad.handleError(monad.map(backend.send(http))(outcome)) { case e: Exception =>
+      monad.unit(Left((e, None)))
+    }
+
+  private def outcome(response: Response[String]): Either[Failure, ApiResponse] =
+    val now = Instant.now()
+    val retryAfter = response.header("Retry-After")
+    decode(response.code.code, retryAfter, response.body, now).left.map { error =>
+      (error, retryAfter.flatMap(HttpError.parseRetryAfter(_, now)))
+    }
