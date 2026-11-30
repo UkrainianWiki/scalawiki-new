@@ -23,7 +23,7 @@ email addresses, home folders, local paths of a checkout or a worktree, worktree
   `PRIVATE_STRINGS`; without the secret the job fails;
 - a PR from a fork gets no secrets, so for it the job skips the list checks with a notice. Before
   merging a fork's PR, a maintainer checks out its branch and runs
-  `python3 scripts/check-private-strings.py --range origin/main-1..HEAD` with the list.
+  `python3 scripts/check-private-strings.py --range origin/main..HEAD` with the list.
 
 The list has one rule per line, `CATEGORY<TAB>REGEX`: a category of lowercase letters, digits and
 `-` (`^[a-z][a-z0-9-]{0,30}$`), a tab, and a Python regex; `#` starts a comment line. Two

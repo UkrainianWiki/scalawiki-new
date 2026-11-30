@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Get `lazy-core` green, fix the correctness bugs found in review, make the modules consistent, and merge everything into the default branch `main-1`.
+**Goal:** Get `lazy-core` green, fix the correctness bugs found in review, make the modules consistent, and merge everything into the default branch `main` (named `main-1` until 2026-11-30).
 
 **Architecture:** No new layers. Fixes stay inside the existing `HttpClient` → action-module → model structure in `core`, and the `cats`/`zio`/`pekko` syntax modules follow the core changes. Work happens on `lazy-core`, which already holds every other branch's commits.
 
@@ -19,8 +19,8 @@
 All branches lie on **one linear chain**. Each is an ancestor of the next:
 
 ```
-main-1 (dd46f73, default, "Initial commit")
-  └─ main (6235c25, ParamInfo tests plan)            — Scala 2.13
+main-1 (dd46f73, default, "Initial commit"; renamed to main on 2026-11-30)
+  └─ old main (6235c25, ParamInfo tests plan)        — Scala 2.13; deleted, contained in lazy-core
        └─ revisions (c80394d, "update to scala 3")   — + revisions, multi-module, zio/cats/pekko
             └─ imageinfo (ce5c896)                    — + OptionalModel experiment, ImageInfo (Approach C)
                  └─ lazy-core (b9c1d00, HEAD)         — + context-bound syntax change ("warning")
@@ -290,7 +290,7 @@ So no merge conflicts are possible (`main-1` now also has the privacy commit, al
 ### Task 11: Merge
 
 - [ ] **Step 1:** Run the full verification: `sbt clean compile test scalafmtCheckAll`, then `SCALAWIKI_INTEGRATION=1 sbt test`. Expected: all green.
-- [ ] **Step 2:** Run `python3 scripts/check-private-strings.py --all` and `--range origin/main-1..HEAD`. Expected: no file or message hits. Identity hits on the older commits remain: the history is kept. Add the repository secret `PRIVATE_STRINGS` (the list without its comment lines) so CI's `private-strings` job can run. Then run `git push origin lazy-core`.
-- [ ] **Step 3:** Open a PR `lazy-core` → `main-1` (needs `gh auth login` first). The PR body should list Tasks 1–10 and the branch topology above. Merge with **squash**, as the organization identity, and give the squash commit a message with no private strings. The PR is clean before it merges: the old personal identities stay only on `lazy-core`, never on `main-1`. CI's PR range check reports those identities, so the maintainer runs `python3 scripts/check-private-strings.py --range <squash>^..<squash>` on the squash commit and checks that it passes before pushing.
-- [ ] **Step 4:** After the squash, `git diff origin/main-1 lazy-core` is empty. Keep `lazy-core`: after a squash it holds the commit history. Confirm `git merge-base --is-ancestor origin/<b> origin/lazy-core` for `b` in `main revisions imageinfo`, then delete those three remote branches (each deletion confirmed with the owner).
-- [ ] **Step 5:** Decide what happens to `main` versus `main-1` (see open questions). If `main` should become the default branch, push `main-1` to `main` and switch the GitHub default branch.
+- [ ] **Step 2:** Run `python3 scripts/check-private-strings.py --all` and `--range origin/main..HEAD`. Expected: no file or message hits. Identity hits on the older commits remain: the history is kept. Add the repository secret `PRIVATE_STRINGS` (the list without its comment lines) so CI's `private-strings` job can run. Then run `git push origin lazy-core`.
+- [ ] **Step 3:** Open a PR `lazy-core` → `main`. The PR body should list Tasks 1–10 and the branch topology above. Merge with **squash**, as the organization identity, and give the squash commit a message with no private strings. The PR is clean before it merges: the old personal identities stay only on `lazy-core`, never on `main`. CI's PR range check reports those identities, so the maintainer runs `python3 scripts/check-private-strings.py --range <squash>^..<squash>` on the squash commit and checks that it passes before pushing.
+- [ ] **Step 4:** After the squash, `git diff origin/main lazy-core` is empty. Keep `lazy-core`: after a squash it holds the commit history. Confirm `git merge-base --is-ancestor origin/<b> origin/lazy-core` for `b` in `revisions imageinfo`, then delete those remote branches (each deletion confirmed with the owner).
+- [x] **Step 5:** Default branch: the old `main` was deleted (contained in `lazy-core`) and `main-1` was renamed to `main` on GitHub, before the merge.
