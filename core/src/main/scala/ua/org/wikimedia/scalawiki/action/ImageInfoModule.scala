@@ -11,10 +11,13 @@ import scala.NamedTuple.AnyNamedTuple
   */
 trait ImageInfoModule[F[_]] extends Site with HttpClient[F] with PagesByTitle[F]:
 
-  /** Image info of the given files (at most 50), one entry per file in first-seen order. Each file
-    * gets up to `limit` versions, latest first; the default `1` returns only the latest version.
-    * Missing files come back with `missing = true` and no infos; a file from a shared repository
-    * (such as Commons, queried from another wiki) is not missing and carries its infos.
+  /** Image info of the given files (at most 50), one entry per file. Each file gets up to `limit`
+    * versions, latest first; the default `1` returns only the latest version. Missing files come
+    * back with `missing = true` and no infos; a file from a shared repository (such as Commons,
+    * queried from another wiki) is not missing and carries its infos.
+    *
+    * Results carry the API's normalized title (e.g. `File:Example_image.jpg` comes back as
+    * `File:Example image.jpg`) and come in the API's response order, not in input order.
     */
   def imageInfo[I <: AnyNamedTuple](
       titles: Seq[String],

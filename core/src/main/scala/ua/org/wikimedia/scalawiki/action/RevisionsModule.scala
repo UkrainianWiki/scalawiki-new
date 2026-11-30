@@ -11,6 +11,9 @@ trait RevisionsModule[F[_]] extends Site with HttpClient[F] with PagesByTitle[F]
   /** Revisions of the given pages (at most 50). With a single title, up to `limit` revisions are
     * returned, latest first, following `rvcontinue` only until `limit` is reached; with several,
     * the API returns only the latest revision of each page and ignores `limit`.
+    *
+    * Results carry the API's normalized title (e.g. `Main_Page` comes back as `Main Page`) and come
+    * in the API's response order, not in input order.
     */
   def revisionsByTitle(
       titles: Seq[String],
@@ -26,6 +29,9 @@ trait RevisionsModule[F[_]] extends Site with HttpClient[F] with PagesByTitle[F]
   /** Revisions of the given pages (at most 50). With a single id, up to `limit` revisions are
     * returned, latest first, following `rvcontinue` only until `limit` is reached; with several,
     * the API returns only the latest revision of each page and ignores `limit`.
+    *
+    * Results carry the API's normalized title (e.g. `Main_Page` comes back as `Main Page`) and come
+    * in the API's response order, not in input order.
     */
   def revisionsByPageId(
       pageIds: Seq[Long],
