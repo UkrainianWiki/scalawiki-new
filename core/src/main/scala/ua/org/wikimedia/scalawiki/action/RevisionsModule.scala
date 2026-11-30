@@ -8,6 +8,10 @@ import ua.org.wikimedia.scalawiki.model.{Page, RevisionsResponse}
   */
 trait RevisionsModule[F[_]] extends Site with HttpClient[F] {
 
+  /** Revisions of the given pages (at most 50). With a single title, up to `limit` revisions are
+    * returned; with several, the API returns only the latest revision of each page and ignores
+    * `limit`.
+    */
   def revisionsByTitle(
       titles: Seq[String],
       limit: Int = 10,
@@ -15,6 +19,10 @@ trait RevisionsModule[F[_]] extends Site with HttpClient[F] {
   ): F[List[Page]] =
     revisionsFetch(token => revisionsUrl(titles, Nil, limit, token, fetchContent))
 
+  /** Revisions of the given pages (at most 50). With a single id, up to `limit` revisions are
+    * returned; with several, the API returns only the latest revision of each page and ignores
+    * `limit`.
+    */
   def revisionsByPageId(
       pageIds: Seq[Long],
       limit: Int = 10,
@@ -45,17 +53,22 @@ trait RevisionsModule[F[_]] extends Site with HttpClient[F] {
       rvcontinue: Option[String],
       fetchContent: Boolean
   ): Uri = {
+    require(titles.isEmpty != pageIds.isEmpty, "exactly one of titles or pageIds must be non-empty")
+    val targetCount = titles.size + pageIds.size
+    require(targetCount <= 50, s"at most 50 pages per request, got $targetCount")
     val rvprop =
       if (fetchContent) "ids|timestamp|user|userid|comment|content"
       else "ids|timestamp|user|userid|comment"
-    val base = baseUrl.withParams(
-      "action" -> "query",
-      "prop" -> "revisions",
-      "rvprop" -> rvprop,
-      "rvlimit" -> limit.toString,
-      "format" -> "json",
-      "formatversion" -> "2"
-    )
+    val base = baseUrl
+      .withParams(
+        "action" -> "query",
+        "prop" -> "revisions",
+        "rvprop" -> rvprop,
+        "format" -> "json",
+        "formatversion" -> "2"
+      )
+      .addParam("rvslots", if (fetchContent) Some("main") else None)
+      .addParam("rvlimit", if (targetCount == 1) Some(limit.toString) else None)
     val withTargets =
       if (titles.nonEmpty) base.addParam("titles", titles.mkString("|"))
       else base.addParam("pageids", pageIds.mkString("|"))

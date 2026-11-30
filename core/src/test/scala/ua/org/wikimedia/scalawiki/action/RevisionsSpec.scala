@@ -128,4 +128,53 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     pages.head.revisions should have size 2
     pages.head.revisions.forall(_.content.isDefined) shouldBe true
   }
+
+  private def capturedParams(call: Wiki[sttp.shared.Identity] => Any): Map[String, String] = {
+    var seen = Map.empty[String, String]
+    val stub = SyncBackendStub
+      .whenRequestMatches { req =>
+        seen = req.uri.params.toMap
+        true
+      }
+      .thenRespondAdjust(page2NoContentJson)
+    call(Wiki("test.wikipedia.org", stub))
+    seen
+  }
+
+  "revisionsByTitle" should "send rvslots=main when fetchContent = true" in {
+    val params = capturedParams(_.revisionsByTitle(Seq("A"), fetchContent = true))
+    params.get("rvslots") shouldBe Some("main")
+  }
+
+  "revisionsByTitle" should "not send rvslots when fetchContent = false" in {
+    val params = capturedParams(_.revisionsByTitle(Seq("A")))
+    params should not contain key("rvslots")
+  }
+
+  "revisionsByTitle" should "omit rvlimit for multiple titles" in {
+    val params = capturedParams(_.revisionsByTitle(Seq("A", "B")))
+    params should not contain key("rvlimit")
+  }
+
+  "revisionsByTitle" should "send rvlimit for a single title" in {
+    val params = capturedParams(_.revisionsByTitle(Seq("A"), limit = 7))
+    params.get("rvlimit") shouldBe Some("7")
+  }
+
+  "revisionsByTitle" should "reject an empty target" in {
+    val wiki = Wiki(
+      "test.wikipedia.org",
+      SyncBackendStub.whenAnyRequest.thenRespondAdjust(page2NoContentJson)
+    )
+    an[IllegalArgumentException] should be thrownBy wiki.revisionsByTitle(Nil)
+  }
+
+  "revisionsByTitle" should "reject more than 50 titles" in {
+    val wiki = Wiki(
+      "test.wikipedia.org",
+      SyncBackendStub.whenAnyRequest.thenRespondAdjust(page2NoContentJson)
+    )
+    an[IllegalArgumentException] should be thrownBy
+      wiki.revisionsByTitle((1 to 51).map(_.toString))
+  }
 }
