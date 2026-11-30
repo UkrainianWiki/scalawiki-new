@@ -223,6 +223,27 @@ class PipelineSpec extends AnyFlatSpec with Matchers:
     backend.assertExhausted()
   }
 
+  it should "refuse a write on a dry-run configuration before a permit, sending nothing" in {
+    val backend = ScriptedBackend.sync(qStep(ok))
+    val time = VirtualTime[Identity]
+    val runtime = new CountingRuntime(time)
+    val pipeline = new Pipeline(TestWiki.config.copy(dryRun = true), backend, runtime)
+    val e = intercept[IllegalStateException](pipeline.run(ApiRequest("purge", write = true)))
+    e.getMessage should include("not sent")
+    (backend.sent, time.slept, runtime.permitsTaken) shouldBe (Vector.empty, Vector.empty, 0)
+    pipeline.run(q).batchComplete shouldBe true
+    backend.assertExhausted()
+  }
+
+  it should "fail a dry-run write inside Future, not when called" in {
+    given ExecutionContext = ExecutionContext.global
+    val backend = ScriptedBackend.future()
+    val pipeline = new Pipeline(TestWiki.config.copy(dryRun = true), backend, VirtualTime[Future])
+    val result = pipeline.run(ApiRequest("purge", write = true))
+    intercept[IllegalStateException](Await.result(result, 5.seconds))
+    backend.sent shouldBe empty
+  }
+
   "retryDelay" should "retry only what the rules name, and never an Error such as a mismatch" in {
     val policy = RetryPolicy()
     val dbError = ApiError("internal_api_error_DBQueryError", "")

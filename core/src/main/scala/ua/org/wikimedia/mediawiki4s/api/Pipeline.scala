@@ -214,20 +214,31 @@ private[mediawiki4s] final class Pipeline[F[_]](
     config.endpoint.host.exists(WikiConfig.isWikimediaHost) && !config.userAgent.hasContact
   )
 
+  /** Sends the request. On a `dryRun` configuration a write fails with `IllegalStateException`
+    * before a permit is taken and nothing is sent, until Project 3 implements dry run.
+    */
   def run(request: ApiRequest): F[ApiResponse] =
     monad.suspend {
-      val http = httpRequest(request, encode(request, config))
-      monad.flatMap(warnAboutContact) { _ =>
-        limiter.withPermit {
-          val response =
-            if request.write then writeLimiter.withPermit(paced(attempts(http, write = true)))
-            else attempts(http, write = false)
-          monad.map(response) { r =>
-            r.warnings.foreach(config.onWarning)
-            r
+      if request.write && config.dryRun then
+        monad.error(
+          new IllegalStateException(
+            s"dry run: the '${request.action}' write was NOT sent; writes are not sent before " +
+              "Project 3 implements the dry-run interpreter"
+          )
+        )
+      else
+        val http = httpRequest(request, encode(request, config))
+        monad.flatMap(warnAboutContact) { _ =>
+          limiter.withPermit {
+            val response =
+              if request.write then writeLimiter.withPermit(paced(attempts(http, write = true)))
+              else attempts(http, write = false)
+            monad.map(response) { r =>
+              r.warnings.foreach(config.onWarning)
+              r
+            }
           }
         }
-      }
     }
 
   private def warnAboutContact: F[Unit] =

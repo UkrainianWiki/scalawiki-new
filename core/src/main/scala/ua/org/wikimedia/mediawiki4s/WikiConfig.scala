@@ -26,6 +26,12 @@ object UserAgent:
 
   def fromEnv: UserAgent = from(sys.env)
 
+/** The configuration of one wiki.
+  *
+  * @param dryRun
+  *   until Project 3 implements dry run, a write on such a configuration fails with
+  *   `IllegalStateException` and is not sent; reads are sent as usual.
+  */
 final case class WikiConfig(
     endpoint: Uri,
     userAgent: UserAgent = UserAgent.fromEnv,

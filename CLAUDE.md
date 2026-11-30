@@ -89,7 +89,7 @@ plan in the same commit.
 ### Known gaps
 
 - No session, tokens or cookies (Project 3). A request with `token = Some(_)` and no `token` parameter fails in `F`.
-- `WikiConfig.dryRun` is carried but not acted on.
+- `WikiConfig.dryRun` is not implemented yet (Project 3): a write on a dry-run configuration fails in `F` with `IllegalStateException` and is not sent; reads are sent.
 - `Revision` and the imageinfo `Props` use `""` and `0` for absent data until Project 2.
 - No batching beyond 50 targets: `Revisions` and `ImageInfo` reject more.
 - `ImageInfoPage` has no flag for invalid titles (closed by project 2).
