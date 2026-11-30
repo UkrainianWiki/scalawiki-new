@@ -2,7 +2,7 @@ package ua.org.wikimedia.mediawiki4s.action
 
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
-import ua.org.wikimedia.mediawiki4s.{PekkoTestHelpers, TestFixtures, Wiki}
+import ua.org.wikimedia.mediawiki4s.{PekkoTestHelpers, TestFixtures, LegacyWiki}
 import ua.org.wikimedia.mediawiki4s.pekko.syntax._
 
 import scala.concurrent.Future
@@ -21,7 +21,7 @@ class CategoryMembersPekkoSpec extends AnyFlatSpec with Matchers with PekkoTestH
     .whenRequestMatches(_.uri.params.get("cmcontinue").contains("page|TOKEN123|456"))
     .thenRespondAdjust(page2Json)
 
-  private val wiki = Wiki[Future]("test.wikipedia.org", stub)
+  private val wiki = LegacyWiki[Future]("test.wikipedia.org", stub)
 
   "categoryMembersStream" should "emit all members from both pages" in {
     val result = runSource(wiki.categoryMembersStream("Category:Test"))
@@ -43,7 +43,7 @@ class CategoryMembersPekkoSpec extends AnyFlatSpec with Matchers with PekkoTestH
     val singlePageStub = pekkoStub
       .whenRequestMatches(_.uri.params.get("cmcontinue").isEmpty)
       .thenRespondAdjust(page1Json)
-    val wiki2 = Wiki[Future]("test.wikipedia.org", singlePageStub)
+    val wiki2 = LegacyWiki[Future]("test.wikipedia.org", singlePageStub)
     val result = runSource(wiki2.categoryMembersStream("Category:Test").take(2))
     result should have size 2
     result.map(_.title) shouldBe List("Article One", "Article Two")

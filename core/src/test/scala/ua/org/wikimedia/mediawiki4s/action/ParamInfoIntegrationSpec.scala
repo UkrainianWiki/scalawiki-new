@@ -3,12 +3,12 @@ package ua.org.wikimedia.mediawiki4s.action
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.tags.Slow
-import ua.org.wikimedia.mediawiki4s.{Integration, Wiki}
+import ua.org.wikimedia.mediawiki4s.{Integration, LegacyWiki}
 
 @Slow
 class ParamInfoIntegrationSpec extends AnyFlatSpec with Matchers {
 
-  private val wiki = Wiki("test.wikipedia.org")
+  private val wiki = LegacyWiki("test.wikipedia.org")
 
   "paramInfo(Modules.Main)" should "return the main module from the live API" taggedAs Integration in {
     val result = wiki.paramInfo(Modules.Main)

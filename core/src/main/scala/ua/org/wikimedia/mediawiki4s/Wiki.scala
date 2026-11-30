@@ -1,32 +1,70 @@
 package ua.org.wikimedia.mediawiki4s
 
-import sttp.client4.{Backend, DefaultSyncBackend, UriContext}
+import scala.util.control.NonFatal
+import sttp.client4.{Backend, DefaultSyncBackend}
+import sttp.monad.MonadError
 import sttp.shared.Identity
-import ua.org.wikimedia.mediawiki4s.action.{
-  CategoryMembersModule,
-  ImageInfoModule,
-  ParamInfoModule,
-  RevisionsModule
-}
+import ua.org.wikimedia.mediawiki4s.api.*
 
-trait Site {
+/** One wiki: a configuration and the pipeline that sends its requests. The set of methods is
+  * closed; the modules of the library are values that `request`, `call` and `pager` run.
+  *
+  * Constructing a `Wiki` sends nothing; the retry, lag and pacing state belongs to this instance.
+  */
+final class Wiki[F[_]] private (
+    val config: WikiConfig,
+    pipeline: Pipeline[F],
+    monad: MonadError[F],
+    runtime: ApiRuntime[F]
+):
 
-  def host: String
+  /** Sends the request through the pipeline and returns the raw response. */
+  def request(request: ApiRequest): F[ApiResponse] = pipeline.run(request)
 
-  def baseUrl = uri"https://$host/w/api.php"
+  /** Sends `call.request`, read inside `F`, and decodes the response. A decoder that throws
+    * anything but a [[WikiError]] fails with [[DecodeError]].
+    */
+  def call[R](call: ApiCall[R]): F[R] =
+    monad.flatMap(monad.suspend(pipeline.run(call.request))) { response =>
+      guarded(call.decode(response))
+    }
 
-}
+  /** Every response of the request, following its continuation. */
+  def pager(request: ApiRequest): Pager[F, ApiResponse] =
+    Pager.fromStep(monad, runtime) { continuation =>
+      monad.map(monad.suspend(pipeline.run(continued(request, continuation)))) { response =>
+        Batch(Vector(response), response.continuation, response.warnings)
+      }
+    }
 
-case class Wiki[F[_]](host: String, override val backend: Backend[F])
-    extends HttpClient[F]
-    with Site
-    with ParamInfoModule[F]
-    with CategoryMembersModule[F]
-    with RevisionsModule[F]
-    with ImageInfoModule[F]
+  /** The items of every response of `call.request`, which is read when a step runs. */
+  def pager[A](call: PagedCall[A]): Pager[F, A] =
+    Pager.fromStep(monad, runtime) { continuation =>
+      monad.flatMap(monad.suspend(pipeline.run(continued(call.request, continuation)))) {
+        response =>
+          monad.map(guarded(call.decodeBatch(response))) { items =>
+            Batch(items, response.continuation, response.warnings)
+          }
+      }
+    }
 
-object Wiki {
+  private def continued(request: ApiRequest, continuation: Option[Continuation]): ApiRequest =
+    continuation.fold(request)(request.continued)
 
-  /** Convenience constructor that infers F = Identity from DefaultSyncBackend. */
-  def apply(host: String): Wiki[Identity] = new Wiki(host, DefaultSyncBackend())
-}
+  private def guarded[R](decode: => R): F[R] =
+    try monad.unit(decode)
+    catch
+      case e: WikiError => monad.error(e)
+      case NonFatal(e)  => monad.error(DecodeError(String.valueOf(e.getMessage), e))
+
+object Wiki:
+
+  /** A wiki on the synchronous backend, at `https://{host}/w/api.php`. */
+  def apply(host: String): Wiki[Identity] = apply(host, DefaultSyncBackend())
+
+  def apply[F[_]: ApiRuntime](host: String, backend: Backend[F]): Wiki[F] =
+    apply(WikiConfig.forHost(host), backend)
+
+  def apply[F[_]: ApiRuntime](config: WikiConfig, backend: Backend[F]): Wiki[F] =
+    val runtime = summon[ApiRuntime[F]]
+    new Wiki(config, new Pipeline(config, backend, runtime), backend.monad, runtime)

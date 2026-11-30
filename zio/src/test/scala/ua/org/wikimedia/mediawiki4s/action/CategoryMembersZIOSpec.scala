@@ -2,7 +2,7 @@ package ua.org.wikimedia.mediawiki4s.action
 
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
-import ua.org.wikimedia.mediawiki4s.{TestFixtures, ZioEffectTestHelpers, Wiki}
+import ua.org.wikimedia.mediawiki4s.{TestFixtures, ZioEffectTestHelpers, LegacyWiki}
 import ua.org.wikimedia.mediawiki4s.zio.syntax._
 import zio.Task
 
@@ -20,7 +20,7 @@ class CategoryMembersZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTes
     .whenRequestMatches(_.uri.params.get("cmcontinue").contains("page|TOKEN123|456"))
     .thenRespondAdjust(page2Json)
 
-  private val wikiTask = Wiki[Task]("test.wikipedia.org", taskStub)
+  private val wikiTask = LegacyWiki[Task]("test.wikipedia.org", taskStub)
 
   "categoryMembersStream" should "emit all members from both pages" in {
     val result = runZStream(wikiTask.categoryMembersStream("Category:Test"))
@@ -44,7 +44,7 @@ class CategoryMembersZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTes
     val singlePageStub = zioStub
       .whenRequestMatches(_.uri.params.get("cmcontinue").isEmpty)
       .thenRespondAdjust(page1Json)
-    val wiki2 = Wiki[Task]("test.wikipedia.org", singlePageStub)
+    val wiki2 = LegacyWiki[Task]("test.wikipedia.org", singlePageStub)
     val result = runZStream(wiki2.categoryMembersStream("Category:Test").take(2))
     result should have size 2
     result.map(_.title) shouldBe List("Article One", "Article Two")

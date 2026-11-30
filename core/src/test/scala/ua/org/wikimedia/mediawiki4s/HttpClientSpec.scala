@@ -6,8 +6,8 @@ import sttp.client4.testing.SyncBackendStub
 
 class HttpClientSpec extends AnyFlatSpec with Matchers {
 
-  private def wikiFor(fixture: String): Wiki[sttp.shared.Identity] =
-    Wiki(
+  private def wikiFor(fixture: String): LegacyWiki[sttp.shared.Identity] =
+    LegacyWiki(
       "test.wikipedia.org",
       SyncBackendStub.whenAnyRequest.thenRespondAdjust(TestFixtures.loadFixture("/errors", fixture))
     )

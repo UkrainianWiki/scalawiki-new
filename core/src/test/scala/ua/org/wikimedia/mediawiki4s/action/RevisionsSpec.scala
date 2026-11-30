@@ -3,7 +3,7 @@ package ua.org.wikimedia.mediawiki4s.action
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import sttp.client4.testing.SyncBackendStub
-import ua.org.wikimedia.mediawiki4s.{TestFixtures, Wiki}
+import ua.org.wikimedia.mediawiki4s.{TestFixtures, LegacyWiki}
 import ua.org.wikimedia.mediawiki4s.model.Page
 
 class RevisionsSpec extends AnyFlatSpec with Matchers {
@@ -23,7 +23,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
       .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
       .thenRespondAdjust(page2Json)
 
-    val wiki = Wiki("test.wikipedia.org", stub)
+    val wiki = LegacyWiki("test.wikipedia.org", stub)
     val pages = wiki.revisionsByTitle(Seq("Main Page"))
 
     pages should have size 1
@@ -40,7 +40,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
       .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
       .thenRespondAdjust(page2Json)
 
-    val wiki = Wiki("test.wikipedia.org", stub)
+    val wiki = LegacyWiki("test.wikipedia.org", stub)
     val pages = wiki.revisionsByPageId(Seq(15580374L))
 
     pages should have size 1
@@ -63,7 +63,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
       )
       .thenRespondAdjust(page2NoContentJson)
 
-    val wiki = Wiki("test.wikipedia.org", stub)
+    val wiki = LegacyWiki("test.wikipedia.org", stub)
     val pages = wiki.revisionsByTitle(Seq("Main Page"))
     pages should have size 1
     pages.head.revisions should have size 2
@@ -83,7 +83,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
       )
       .thenRespondAdjust(page2Json)
 
-    val wiki = Wiki("test.wikipedia.org", stub)
+    val wiki = LegacyWiki("test.wikipedia.org", stub)
     val pages = wiki.revisionsByTitle(Seq("Main Page"), fetchContent = true)
     pages should have size 1
     pages.head.revisions should have size 2
@@ -103,7 +103,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
       )
       .thenRespondAdjust(page2NoContentJson)
 
-    val wiki = Wiki("test.wikipedia.org", stub)
+    val wiki = LegacyWiki("test.wikipedia.org", stub)
     val pages = wiki.revisionsByPageId(Seq(15580374L))
     pages should have size 1
     pages.head.revisions should have size 2
@@ -123,7 +123,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
       )
       .thenRespondAdjust(page2Json)
 
-    val wiki = Wiki("test.wikipedia.org", stub)
+    val wiki = LegacyWiki("test.wikipedia.org", stub)
     val pages = wiki.revisionsByPageId(Seq(15580374L), fetchContent = true)
     pages should have size 1
     pages.head.revisions should have size 2
@@ -135,7 +135,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     val stub = SyncBackendStub
       .whenRequestMatches { _ => requests += 1; true }
       .thenRespondAdjust(page1Json)
-    val wiki = Wiki("test.wikipedia.org", stub)
+    val wiki = LegacyWiki("test.wikipedia.org", stub)
 
     val pages = wiki.revisionsByTitle(Seq("Main Page"), limit = 1)
 
@@ -150,7 +150,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     val stub = SyncBackendStub
       .whenRequestMatches { _ => requests += 1; true }
       .thenRespondAdjust(page1Json)
-    val wiki = Wiki("test.wikipedia.org", stub)
+    val wiki = LegacyWiki("test.wikipedia.org", stub)
 
     val pages = wiki.revisionsByPageId(Seq(15580374L), limit = 3)
 
@@ -168,7 +168,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
       .thenRespondAdjust(page1Json)
       .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
       .thenRespondAdjust(page2Json)
-    val wiki = Wiki("test.wikipedia.org", stub)
+    val wiki = LegacyWiki("test.wikipedia.org", stub)
 
     val pages = wiki.revisionsByTitle(Seq("Main Page", "Other Page"), limit = 1)
 
@@ -178,7 +178,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
 
   "revisionsByTitle" should "keep response order and include missing and invalid pages" in {
     val stub = SyncBackendStub.whenAnyRequest.thenRespondAdjust(loadFixture("missing"))
-    val wiki = Wiki("test.wikipedia.org", stub)
+    val wiki = LegacyWiki("test.wikipedia.org", stub)
     val pages = wiki.revisionsByTitle(Seq("Main_Page", "NoSuchPageXyz123", "Bad<Title"))
     pages.map(_.title) shouldBe List("Main Page", "NoSuchPageXyz123", "Bad<Title")
     pages.map(_.missing) shouldBe List(false, true, false)
@@ -187,7 +187,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
 
   "revisionsByPageId" should "return a missing page id without a title" in {
     val stub = SyncBackendStub.whenAnyRequest.thenRespondAdjust(loadFixture("missing_pageid"))
-    val wiki = Wiki("test.wikipedia.org", stub)
+    val wiki = LegacyWiki("test.wikipedia.org", stub)
 
     wiki.revisionsByPageId(Seq(999999999L)) shouldBe
       List(Page(pageid = Some(999999999L), missing = true))
@@ -195,7 +195,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
 
   "revisionsByPageId" should "keep two missing page ids apart" in {
     val stub = SyncBackendStub.whenAnyRequest.thenRespondAdjust(loadFixture("missing_pageids"))
-    val wiki = Wiki("test.wikipedia.org", stub)
+    val wiki = LegacyWiki("test.wikipedia.org", stub)
 
     val pages = wiki.revisionsByPageId(Seq(999999998L, 999999999L))
 
@@ -204,7 +204,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     pages.forall(_.missing) shouldBe true
   }
 
-  private def capturedParams(call: Wiki[sttp.shared.Identity] => Any): Map[String, String] = {
+  private def capturedParams(call: LegacyWiki[sttp.shared.Identity] => Any): Map[String, String] = {
     var seen = Map.empty[String, String]
     val stub = SyncBackendStub
       .whenRequestMatches { req =>
@@ -212,7 +212,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
         true
       }
       .thenRespondAdjust(page2NoContentJson)
-    call(Wiki("test.wikipedia.org", stub))
+    call(LegacyWiki("test.wikipedia.org", stub))
     seen
   }
 
@@ -237,7 +237,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
   }
 
   "revisionsByTitle" should "reject an empty target" in {
-    val wiki = Wiki(
+    val wiki = LegacyWiki(
       "test.wikipedia.org",
       SyncBackendStub.whenAnyRequest.thenRespondAdjust(page2NoContentJson)
     )
@@ -245,7 +245,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
   }
 
   "revisionsByTitle" should "reject more than 50 titles" in {
-    val wiki = Wiki(
+    val wiki = LegacyWiki(
       "test.wikipedia.org",
       SyncBackendStub.whenAnyRequest.thenRespondAdjust(page2NoContentJson)
     )
