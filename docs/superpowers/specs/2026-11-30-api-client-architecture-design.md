@@ -76,7 +76,7 @@ Evidence this design rests on (research of 2026-11-30, written up in
 - Privacy rules of `CLAUDE.md` apply to every file, fixture, snapshot and commit: neutral accounts
   (`ExampleUser`, `ExampleBot`, `example.org`), no contact in code, credentials only from the
   environment, recorded responses sanitised before they are saved.
-- `sbt test` passes offline. Live tests stay tagged `Integration` (`SCALAWIKI_INTEGRATION=1`).
+- `sbt test` passes offline. Live tests stay tagged `Integration` (`MEDIAWIKI4S_INTEGRATION=1`).
 - `sbt scalafmtCheckAll` passes; scalafmt `maxColumn = 100`, `runner.dialect = scala3`.
 - Every request carries `format=json` and `formatversion=2`.
 - Public API breaks are allowed until the first published release (version `0.1.0-SNAPSHOT`, no
@@ -131,6 +131,7 @@ the TASTy contract, and IDE support is weaker than for plain code.
 | 20 | Object-layer handles belong to a source that lists the relations it can follow; one result type serves all sources; continuations can be stored and resumed; sources are addressed by site id | call, from the addendum |
 | 21 | The shared records hold a `Title` without prefix, a `Sha1` with one canonical encoding, five kinds of contributor and a `Visibility` | call, from the addendum's field mapping |
 | 22 | The shared model has a `FileSummary` (name, page id, file id, first and latest version, version count) and an `AccountRecord` with separate local and global ids | owner, 2026-11-30 |
+| 23 | The project is named `mediawiki4s`: package `ua.org.wikimedia.mediawiki4s`, artifacts `mediawiki4s-{module}`, environment prefix `MEDIAWIKI4S_`. The private-strings check keeps its own names. Renaming the repository is the owner's | owner, 2026-11-30 |
 
 ## Architecture
 
@@ -153,7 +154,7 @@ same values. They import nothing from sttp and nothing from `api`, `query`, `ses
 
 ### Package and file layout
 
-Base package `ua.org.wikimedia.scalawiki`, all under `core/src/main/scala/ua/org/wikimedia/scalawiki/`.
+Base package `ua.org.wikimedia.mediawiki4s`, all under `core/src/main/scala/ua/org/wikimedia/mediawiki4s/`.
 
 | Path | Contents | Project |
 |---|---|---|
@@ -180,7 +181,7 @@ Other sbt projects: `testkit` (published, project 1), `codegen` (unpublished, pr
 `ext-wikibase` and `ext-wikimedia` (project 5). `cats`, `zio`, `pekko` keep one adapter file each.
 `core`'s tests compile `testkit/src/main/scala` directly, because sbt forbids the project cycle
 `core` (test) to `testkit` to `core`. Project 5 moves the shared model into its own artifact, `model`
-(`scalawiki-model`, depending on upickle only), which `core` depends on. `paraminfo` snapshots live in `snapshots/{set}/` at the repository
+(`mediawiki4s-model`, depending on upickle only), which `core` depends on. `paraminfo` snapshots live in `snapshots/{set}/` at the repository
 root, one set per source of modules (`core` first; extension packs add their own). A set recorded
 from a live wiki lists in `enumsAsString` the parameters whose values people define on the wiki;
 they are stored as strings, so no on-wiki name enters the repository. `examples` (unpublished,
@@ -192,7 +193,7 @@ These signatures cross project boundaries. A plan may add members; it may not re
 these without updating this document and every later plan.
 
 ```scala
-package ua.org.wikimedia.scalawiki.api
+package ua.org.wikimedia.mediawiki4s.api
 
 sealed trait ParamValue
 object ParamValue:
@@ -273,7 +274,7 @@ final case class RetryPolicy(
 ```
 
 ```scala
-package ua.org.wikimedia.scalawiki
+package ua.org.wikimedia.mediawiki4s
 
 final case class ApiMessage(code: String, text: String, module: Option[String], data: ujson.Value)
 
@@ -299,7 +300,7 @@ final case class UserAgent(value: String)
 
 final case class WikiConfig(
     endpoint: Uri,                                // `WikiConfig.forHost` gives https://{host}/w/api.php
-    userAgent: UserAgent = UserAgent.fromEnv,     // SCALAWIKI_USER_AGENT, else UserAgent.Default
+    userAgent: UserAgent = UserAgent.fromEnv,     // MEDIAWIKI4S_USER_AGENT, else UserAgent.Default
     maxLag: Option[Int] = Some(5),
     retry: RetryPolicy = RetryPolicy(),
     maxConcurrent: Int = 1,
@@ -379,10 +380,10 @@ Module binding shape (layer 4), the same whether hand-written (projects 1 to 3) 
 Query engine shapes (project 2 fixes the exact members; later plans consume these names):
 
 ```scala
-package ua.org.wikimedia.scalawiki.query
+package ua.org.wikimedia.mediawiki4s.query
 
 /** A selection of response fields: the API prop values to send and how to read each field. */
-final class Fields[N <: Tuple, V <: Tuple] /* private[scalawiki] constructor */:
+final class Fields[N <: Tuple, V <: Tuple] /* private[mediawiki4s] constructor */:
   type Row = RowOf[N, V]      // RowOf[N, V] = NamedTuple.NamedTuple[N, V], defined in query/Row.scala
   def labels: Vector[String]
   def values: Set[String]
@@ -432,15 +433,15 @@ object PageResult:
 Session shapes (project 3):
 
 ```scala
-package ua.org.wikimedia.scalawiki.session
+package ua.org.wikimedia.mediawiki4s.session
 
 enum Credentials:
   case BotPassword(user: String, password: String)
   case OAuth2(accessToken: String)
   case Account(user: String, password: String)   // project 5: a main-account password, for clientlogin
 object Credentials:
-  /** SCALAWIKI_BOT_USER with SCALAWIKI_BOT_PASSWORD, else SCALAWIKI_OAUTH2_TOKEN,
-    * else SCALAWIKI_ACCOUNT_USER with SCALAWIKI_ACCOUNT_PASSWORD. */
+  /** MEDIAWIKI4S_BOT_USER with MEDIAWIKI4S_BOT_PASSWORD, else MEDIAWIKI4S_OAUTH2_TOKEN,
+    * else MEDIAWIKI4S_ACCOUNT_USER with MEDIAWIKI4S_ACCOUNT_PASSWORD. */
   def fromEnv: Option[Credentials]
   def from(env: Map[String, String]): Option[Credentials]
 // `toString` of a Credentials value never shows the secret.
@@ -457,7 +458,7 @@ trait Session[F[_]]:
 Pins between projects 2, 3 and 4:
 
 ```scala
-package ua.org.wikimedia.scalawiki
+package ua.org.wikimedia.mediawiki4s
 
 /** The current revision's text, as a read-modify-write cycle needs it. */
 final case class PageText(pageId: Long, title: String, revId: Long, timestamp: Instant, content: String)
@@ -486,7 +487,7 @@ final class SiteOps[F[_]] /* file SiteOps.scala; project 2 */:
 
 // On Wiki: how many values one multi-value parameter may carry.
 // Project 2 creates it returning 50; project 3 returns 500 when the logged-in user has `apihighlimits`.
-private[scalawiki] def multiValueLimit: F[Int]
+private[mediawiki4s] def multiValueLimit: F[Int]
 ```
 
 Shared model (project 2 creates it; project 5 moves it to its own artifact). The shapes follow from
@@ -494,7 +495,7 @@ mapping every field onto the API, XML dumps and the database; the addendum has t
 reasons:
 
 ```scala
-package ua.org.wikimedia.scalawiki.record
+package ua.org.wikimedia.mediawiki4s.record
 
 /** A SHA-1 held as 40 lower-case hexadecimal characters, whatever the source's encoding. */
 opaque type Sha1 = String
@@ -579,9 +580,9 @@ The disposable MediaWiki container is created by project 3 and reused by project
 one admin account and one bot password, both with made-up names) and
 `scripts/mediawiki-container.sh` with the subcommands `up`, `down`, `url` and `env`. Passwords are
 generated at `up`, never stored in the repository, and exported by `env` as
-`SCALAWIKI_CONTAINER_BOT_USER` and `SCALAWIKI_CONTAINER_BOT_PASSWORD`. Tests and tasks read the endpoint from
-`SCALAWIKI_CONTAINER_URL` (default `http://localhost:8080/api.php`) and run only when
-`SCALAWIKI_CONTAINER=1`.
+`MEDIAWIKI4S_CONTAINER_BOT_USER` and `MEDIAWIKI4S_CONTAINER_BOT_PASSWORD`. Tests and tasks read the endpoint from
+`MEDIAWIKI4S_CONTAINER_URL` (default `http://localhost:8080/api.php`) and run only when
+`MEDIAWIKI4S_CONTAINER=1`.
 
 Stream adapters (project 1), one per module and nothing else:
 `pager.stream: fs2.Stream[F, A]`, `pager.zstream: ZStream[Any, Throwable, A]`,
@@ -636,7 +637,7 @@ rights feeding the 50 or 500 batch size, `TokenWallet` with one retry on `badtok
 re-login on assertion failure; `Edit` with `baserevid` and a sealed `EditError`;
 `wiki.pages.save`, `wiki.pages.edit(title, summary)(transform)` with conflict retry, `addSection`; simple
 and chunked `Upload`; write pacing and dry run; tests against a disposable MediaWiki container,
-tagged `Container` and run only with `SCALAWIKI_CONTAINER=1`.
+tagged `Container` and run only with `MEDIAWIKI4S_CONTAINER=1`.
 Done when: a page is saved with conflict detection and a file uploaded against the container.
 
 ### Project 4: generation from paraminfo
@@ -664,7 +665,7 @@ modules typed.
 
 ### Project 6: object layer
 
-No plan yet. Its own artifact (`scalawiki-objects`, package `…scalawiki.objects`), built only on the
+No plan yet. Its own artifact (`mediawiki4s-objects`, package `…mediawiki4s.objects`), built only on the
 public API of layers 3 to 5; it adds no protocol code. It can start once project 4 has typed the
 link and user modules, and does not block project 5.
 

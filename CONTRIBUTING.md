@@ -48,5 +48,5 @@ folder, so review for those too.
 Write repository-relative paths, `{user}`-style placeholders and neutral sample names
 (`ExampleUser`, `ExampleBot`, `example.org`) with synthetic ids and dates. Test fixtures recorded
 from a live wiki get their account names and ids replaced. A contact for the HTTP User-Agent comes
-from the environment (`SCALAWIKI_USER_AGENT`), never from the code. A real hit is fixed, not
+from the environment (`MEDIAWIKI4S_USER_AGENT`), never from the code. A real hit is fixed, not
 bypassed (no `--no-verify`).
