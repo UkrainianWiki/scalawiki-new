@@ -10,6 +10,19 @@ git config core.hooksPath .githooks
 
 The hooks need `python3` (or `python`) 3.8+ on the `PATH`; see [Private strings](#private-strings).
 
+## CI
+
+Two jobs run on every pull request and on every push to `main`:
+
+- `private-strings` refuses personal data and local paths; see [Private strings](#private-strings).
+- `build` runs the commands a contributor runs locally, one step each, so the failing stage is
+  visible: `sbt scalafmtCheckAll scalafmtSbtCheck` (sources and build files), `sbt Test/compile`,
+  `sbt test`. It uses no secrets, so it also runs for a pull request from a fork. A newer push to a
+  pull request replaces its run; every push to `main` is verified.
+
+Tests that call a live wiki are tagged `Integration` and run only with `MEDIAWIKI4S_INTEGRATION=1`.
+No workflow sets it, so they never run in CI.
+
 ## Private strings
 
 Commits must not carry personal data or local paths: names of people, account names, personal

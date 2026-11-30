@@ -48,3 +48,6 @@ build/
 ### Claude Code ###
 .claude/settings.local.json
 __pycache__/
+
+### Local research ###
+research_notes/

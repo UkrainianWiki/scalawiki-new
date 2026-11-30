@@ -21,13 +21,13 @@ MEDIAWIKI4S_INTEGRATION=1 sbt test   # Also run the live-API tests (tagged Integ
 
 Code formatting uses Scalafmt 3.11.5 (max column 100, `scala3` dialect):
 ```bash
-sbt scalafmtAll       # Format all sources
-sbt scalafmtCheckAll  # Check formatting (must pass)
+sbt scalafmtAll scalafmtSbt            # Format all sources and the build files
+sbt scalafmtCheckAll scalafmtSbtCheck  # Check formatting (must pass; CI's build job runs it)
 ```
 
 ## Architecture
 
-**mediawiki4s** is a Scala 3 (3.8.3) library for interacting with the MediaWiki API, using sttp4 for HTTP and upickle for JSON.
+**mediawiki4s** is a Scala 3 (3.9.0, the long-term-support line) library for interacting with the MediaWiki API, using sttp4 for HTTP and upickle for JSON.
 
 ### Modules
 
@@ -60,11 +60,31 @@ The syntax modules add `categoryMembersStream`, `revisionsStreamByTitle` and `re
 - `scalatest` (FlatSpec style). Offline tests load fixtures from `core/src/test/resources/<module>/` with `TestFixtures.loadFixture`.
 - Live tests are tagged `Integration` and run only with `MEDIAWIKI4S_INTEGRATION=1`.
 
+### Roadmap
+
+The library is being restructured from one trait per API module into a single request pipeline with
+modules as values, generated request parameters and curated responses, following
+[the architecture design](docs/superpowers/specs/2026-11-30-api-client-architecture-design.md) and
+[its addendum on other sources](docs/superpowers/specs/2026-11-30-sources-and-object-layer-addendum.md).
+The sections above describe the code as it is today; each project updates them as it lands. The
+plans, in execution order:
+
+- [Project 0: guard rails](docs/superpowers/plans/2026-11-30-p0-guard-rails.md): CI, the Scala baseline, the design recorded.
+- [Project 1: request core](docs/superpowers/plans/2026-11-30-p1-request-core.md): one pipeline for every request, retry, the pager, generic stream adapters.
+- [Project 2: query engine](docs/superpowers/plans/2026-11-30-p2-query-engine.md): composed queries, typed field selection, titles, the shared records.
+- [Project 3: session and writes](docs/superpowers/plans/2026-11-30-p3-session-and-writes.md): login, tokens, guarded edits, uploads.
+- [Project 4: generation](docs/superpowers/plans/2026-11-30-p4-generation.md): request parameters generated from `paraminfo` snapshots.
+- [Project 5: breadth and publication](docs/superpowers/plans/2026-11-30-p5-breadth-and-publication.md): more typed modules, extension packs, published artifacts.
+
+A change to a signature in the design's "Cross-project contract" updates the design and every later
+plan in the same commit.
+
 ### Known gaps
 
-- No retry or maxlag handling for HTTP 429/5xx.
-- Continuation recursion is not stack-safe for the `Identity` backend on very long continuations.
-- `ImageInfoPage` has no flag for invalid titles.
+- No retry or maxlag handling for HTTP 429/5xx (closed by project 1).
+- Continuation recursion is not stack-safe for the `Identity` backend on very long continuations
+  (closed by project 1).
+- `ImageInfoPage` has no flag for invalid titles (closed by project 2).
 
 ## Looking Up Library Sources
 
