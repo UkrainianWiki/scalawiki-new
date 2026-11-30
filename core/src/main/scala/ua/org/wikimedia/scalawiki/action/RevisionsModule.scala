@@ -6,7 +6,7 @@ import ua.org.wikimedia.scalawiki.model.{Page, RevisionsResponse}
 
 /** https://www.mediawiki.org/wiki/API:Revisions
   */
-trait RevisionsModule[F[_]] extends Site with HttpClient[F] {
+trait RevisionsModule[F[_]] extends Site with HttpClient[F] with PagesByTitle[F] {
 
   /** Revisions of the given pages (at most 50). With a single title, up to `limit` revisions are
     * returned; with several, the API returns only the latest revision of each page and ignores
@@ -30,32 +30,14 @@ trait RevisionsModule[F[_]] extends Site with HttpClient[F] {
   ): F[List[Page]] =
     revisionsFetch(token => revisionsUrl(Nil, pageIds, limit, token, fetchContent))
 
-  private def revisionsFetch(url: Option[String] => Uri): F[List[Page]] = {
-    val monad = backend.monad
-    // keyed by title (unique per response after normalization); `order` is first-seen order
-    def go(token: Option[String], acc: Map[String, Page], order: Vector[String]): F[List[Page]] =
-      monad.flatMap(get[RevisionsResponse](url(token))) { response =>
-        val (updatedAcc, updatedOrder) = response.pages.foldLeft((acc, order)) {
-          case ((m, o), page) =>
-            m.get(page.title) match {
-              case Some(existing) =>
-                (
-                  m.updated(
-                    page.title,
-                    existing.copy(revisions = existing.revisions ++ page.revisions)
-                  ),
-                  o
-                )
-              case None => (m.updated(page.title, page), o :+ page.title)
-            }
-        }
-        response.continue match {
-          case Some(next) => go(Some(next), updatedAcc, updatedOrder)
-          case None       => monad.unit(updatedOrder.map(updatedAcc).toList)
-        }
-      }
-    go(None, Map.empty, Vector.empty)
-  }
+  private def revisionsFetch(url: Option[String] => Uri): F[List[Page]] =
+    fetchPagesByTitle[RevisionsResponse, Page](
+      url,
+      _.pages,
+      _.continue,
+      _.title,
+      (existing, later) => existing.copy(revisions = existing.revisions ++ later.revisions)
+    )
 
   private[scalawiki] def revisionsUrl(
       titles: Seq[String],

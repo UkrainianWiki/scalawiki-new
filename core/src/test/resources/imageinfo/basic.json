@@ -27,10 +27,15 @@
             "bitdepth": 8,
             "archivename": null,
             "uploadwarning": "",
-            "metadata": [{"name": "Make", "value": "Leica"}],
+            "metadata": [
+              {"name": "Make", "value": "Leica"},
+              {"name": "MEDIAWIKI_EXIF_VERSION", "value": 2},
+              {"name": "Nested", "value": [{"name": "a", "value": "b"}]}
+            ],
             "commonmetadata": [],
             "extmetadata": {
-              "DateTime": {"value": "2014-06-17 00:42:23", "source": "mediawiki-metadata"}
+              "DateTime": {"value": "2014-06-17 00:42:23", "source": "mediawiki-metadata"},
+              "Artist": {"value": "ExampleUploader", "source": "commons-desc-page", "hidden": ""}
             }
           }
         ]

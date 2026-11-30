@@ -18,19 +18,27 @@ object SizeInfo:
       height = v.obj.get("height").map(_.num.toInt).getOrElse(0)
     )
 
-case class MetadataItem(name: String, value: String)
+case class MetadataItem(name: String, value: ujson.Value)
 object MetadataItem:
   def listFromValue(v: ujson.Value): List[MetadataItem] =
-    v.arr.toList.map(m => MetadataItem(m("name").str, m("value").str))
+    v.arr.toList.map(m => MetadataItem(m("name").str, m.obj.getOrElse("value", ujson.Null)))
 
-case class ExtMetadataValue(value: String, source: String, hidden: Option[String] = None)
+case class ExtMetadataValue(value: String, source: String, hidden: Boolean = false)
 object ExtMetadataValue:
   def mapFromValue(v: ujson.Value): Map[String, ExtMetadataValue] =
     v.obj.toMap.view
       .mapValues(ev =>
         ExtMetadataValue(
-          ev.obj.get("value").map(_.str).getOrElse(""),
-          ev.obj.get("source").map(_.str).getOrElse("")
+          ev.obj.get("value") match
+            case Some(ujson.Str(s))      => s
+            case Some(ujson.Null) | None => ""
+            case Some(other)             => ujson.write(other),
+          ev.obj.get("source").collect { case ujson.Str(s) => s }.getOrElse(""),
+          ev.obj.contains("hidden")
         )
       )
       .toMap
+
+/** One file's image info: `infos` holds its versions, latest first; empty when `missing`. */
+type ImageInfoPage[I <: scala.NamedTuple.AnyNamedTuple] =
+  (title: String, missing: Boolean, infos: List[I])

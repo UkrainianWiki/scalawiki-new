@@ -15,13 +15,15 @@ case class Props[Fields <: AnyNamedTuple](
       .asInstanceOf[Fields]
 
   def ++[F2 <: AnyNamedTuple](other: Props[F2]): Props[Concat[Fields, F2]] =
+    val dup = iipropParts.intersect(other.iipropParts)
+    require(dup.isEmpty, s"Duplicate iiprop parts: ${dup.toList.sorted.mkString(", ")}")
     Props(iipropParts ++ other.iipropParts, builders ++ other.builders)
 
 object Props:
   private type ExtMetaMap = IMap[String, ExtMetadataValue]
 
   val timestamp: Props[(timestamp: String)] =
-    Props(Set("timestamp"), Vector(v => v.obj("timestamp").str))
+    Props(Set("timestamp"), Vector(v => v.obj.get("timestamp").map(_.str).getOrElse("")))
 
   val user: Props[(user: String)] =
     Props(Set("user"), Vector(v => v.obj.get("user").map(_.str).getOrElse("")))

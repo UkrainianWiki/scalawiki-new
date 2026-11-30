@@ -1,42 +1,70 @@
 package ua.org.wikimedia.scalawiki.action
 
 import sttp.model.Uri
-import ua.org.wikimedia.scalawiki.model.imageinfo.Props
+import ua.org.wikimedia.scalawiki.model.imageinfo.{ImageInfoPage, Props}
 import ua.org.wikimedia.scalawiki.{HttpClient, Site}
 import upickle.default.*
 
-import scala.NamedTuple.*
+import scala.NamedTuple.AnyNamedTuple
 
-trait ImageInfoModule[F[_]] extends Site with HttpClient[F]:
+/** https://www.mediawiki.org/wiki/API:Imageinfo
+  */
+trait ImageInfoModule[F[_]] extends Site with HttpClient[F] with PagesByTitle[F]:
 
-  def imageInfo[ImageInfo <: AnyNamedTuple](
+  /** Image info of the given files (at most 50), one entry per file in first-seen order. Each file
+    * gets up to `limit` versions, latest first; the default `1` returns only the latest version.
+    * Missing files come back with `missing = true` and no infos.
+    */
+  def imageInfo[I <: AnyNamedTuple](
       titles: Seq[String],
-      props: Props[ImageInfo],
-      limit: Int = 50
-  ): F[List[ImageInfo]] =
-    val iiReader = reader[ujson.Value].map(v => props.build(v))
-    given Reader[List[ImageInfo]] = reader[ujson.Value].map { v =>
-      extractImageInfos(v).map(_.transform(iiReader))
+      props: Props[I],
+      limit: Int = 1
+  ): F[List[ImageInfoPage[I]]] =
+    given Reader[ImageInfoBatch[I]] = reader[ujson.Value].map(v => parseBatch(v, props))
+    fetchPagesByTitle[ImageInfoBatch[I], ImageInfoPage[I]](
+      token => imageInfoUrl(titles, props.iipropStr, limit, token),
+      _.pages,
+      _.iicontinue,
+      _.title,
+      (existing, later) =>
+        (title = existing.title, missing = existing.missing, infos = existing.infos ++ later.infos)
+    )
+
+  private[scalawiki] def imageInfoUrl(
+      titles: Seq[String],
+      iiprop: String,
+      limit: Int,
+      iicontinue: Option[String]
+  ): Uri =
+    require(titles.nonEmpty, "titles must be non-empty")
+    require(titles.size <= 50, s"at most 50 pages per request, got ${titles.size}")
+    baseUrl
+      .withParams(
+        "action" -> "query",
+        "prop" -> "imageinfo",
+        "iiprop" -> iiprop,
+        "iilimit" -> limit.toString,
+        "titles" -> titles.mkString("|"),
+        "format" -> "json",
+        "formatversion" -> "2"
+      )
+      .addParam("iicontinue", iicontinue)
+
+private type ImageInfoBatch[I <: AnyNamedTuple] =
+  (pages: List[ImageInfoPage[I]], iicontinue: Option[String])
+
+private def parseBatch[I <: AnyNamedTuple](v: ujson.Value, props: Props[I]): ImageInfoBatch[I] =
+  val pages = v.obj
+    .get("query")
+    .flatMap(_.obj.get("pages"))
+    .map(_.arr.toList)
+    .getOrElse(Nil)
+    .map { page =>
+      (
+        title = page("title").str,
+        missing = page.obj.get("missing").exists(_.bool),
+        infos = page.obj.get("imageinfo").map(_.arr.toList.map(props.build)).getOrElse(Nil)
+      )
     }
-    get[List[ImageInfo]](buildImageInfoUrl(this, titles, props.iipropStr, limit))
-
-private def buildImageInfoUrl(
-    site: Site,
-    titles: Seq[String],
-    iipropStr: String,
-    limit: Int
-): Uri =
-  site.baseUrl.withParams(
-    "action" -> "query",
-    "prop" -> "imageinfo",
-    "iiprop" -> iipropStr,
-    "iilimit" -> limit.toString,
-    "titles" -> titles.mkString("|"),
-    "format" -> "json",
-    "formatversion" -> "2"
-  )
-
-private def extractImageInfos(v: ujson.Value): List[ujson.Value] =
-  v("query")("pages").arr.toList.flatMap { page =>
-    page.obj.get("imageinfo").map(_.arr.toList).getOrElse(Nil)
-  }
+  val iicontinue = v.obj.get("continue").flatMap(_.obj.get("iicontinue")).map(_.str)
+  (pages = pages, iicontinue = iicontinue)
