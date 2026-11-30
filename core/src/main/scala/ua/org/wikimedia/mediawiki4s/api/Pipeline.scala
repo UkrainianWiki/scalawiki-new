@@ -141,8 +141,8 @@ private[mediawiki4s] object Pipeline:
   val RefusedCodes: Set[String] = Set("maxlag", "readonly", "ratelimited")
 
   /** The wait before the next attempt, or `None` when the failure is final. A write is retried only
-    * when the server refused it or the connection was never made, because any other failure may
-    * have reached the wiki.
+    * when the server refused it or the connection was never made (judged by the transport
+    * exception's cause), because any other failure may have reached the wiki.
     */
   def retryDelay(
       policy: RetryPolicy,
@@ -152,21 +152,36 @@ private[mediawiki4s] object Pipeline:
       failedAttempts: Int
   ): Option[FiniteDuration] =
     val retryable = failure match
-      case HttpError(429, _, _)                    => true
-      case e: ApiError if RefusedCodes(e.code)     => true
-      case _: SttpClientException.ConnectException => true
-      case _ if write                              => false
-      case HttpError(status, _, _)                 => status >= 500 && status <= 599
-      case _: SttpClientException                  => true
-      case _: DecodeError                          => true
-      case e: ApiError                             => e.code.startsWith("internal_api_error_DB")
-      case _                                       => false
+      case HttpError(429, _, _)                         => true
+      case e: ApiError if RefusedCodes(e.code)          => true
+      case e: SttpClientException if failedToConnect(e) => true
+      case _ if write                                   => false
+      case HttpError(status, _, _)                      => status >= 500 && status <= 599
+      case e: SttpClientException                       => !unbuildable(e)
+      case _: DecodeError                               => true
+      case e: ApiError => e.code.startsWith("internal_api_error_DB")
+      case _           => false
     Option.when(retryable) {
       val wait = retryAfter.fold(policy.backoff(failedAttempts))(_ min policy.maxDelay)
       failure match
         case e: ApiError if e.code == "maxlag" => wait max policy.lagFloor
         case _                                 => wait
     }
+
+  /** Whether the request never left: sttp also files a protocol error, which may come after the
+    * request was sent, under `ConnectException`, so the cause decides.
+    */
+  private def failedToConnect(e: SttpClientException): Boolean = e.cause match
+    case _: java.net.ConnectException | _: java.net.UnknownHostException |
+        _: java.net.NoRouteToHostException | _: java.net.PortUnreachableException |
+        _: java.net.http.HttpConnectTimeoutException =>
+      true
+    case _ => false
+
+  /** A request sttp could not build fails the same way every time. */
+  private def unbuildable(e: SttpClientException): Boolean = e.cause match
+    case _: java.net.MalformedURLException | _: java.net.URISyntaxException => true
+    case _                                                                  => false
 
   /** The warning given once when a Wikimedia wiki is asked without an operator contact. */
   val ContactWarning: ApiMessage = ApiMessage(

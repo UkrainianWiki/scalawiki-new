@@ -242,3 +242,64 @@ class PipelineSpec extends AnyFlatSpec with Matchers:
     intercept[ScriptMismatch](pipeline.run(q))
     (backend.sent.size, time.slept) shouldBe (1, Vector.empty)
   }
+
+  it should "retry a write only after a genuine failure to connect, judged by the cause" in {
+    val policy = RetryPolicy()
+    val request = sttp.client4.basicRequest.get(TestWiki.config.endpoint)
+    def connect(cause: Exception) = new SttpClientException.ConnectException(request, cause)
+    Pipeline.retryDelay(
+      policy,
+      true,
+      connect(new java.net.ProtocolException("bad")),
+      None,
+      1
+    ) shouldBe
+      None
+    Pipeline.retryDelay(policy, true, connect(new java.net.ConnectException("x")), None, 1) shouldBe
+      Some(5.seconds)
+    Seq(
+      new java.net.UnknownHostException("x"),
+      new java.net.NoRouteToHostException("x"),
+      new java.net.PortUnreachableException("x")
+    ).foreach(cause =>
+      Pipeline.retryDelay(policy, true, connect(cause), None, 1) shouldBe Some(5.seconds)
+    )
+    val connectTimeout = new SttpClientException.TimeoutException(
+      request,
+      new java.net.http.HttpConnectTimeoutException("x")
+    )
+    Pipeline.retryDelay(policy, true, connectTimeout, None, 1) shouldBe Some(5.seconds)
+    val readTimeout =
+      new SttpClientException.TimeoutException(request, new java.net.http.HttpTimeoutException("x"))
+    Pipeline.retryDelay(policy, true, readTimeout, None, 1) shouldBe None
+  }
+
+  it should "not retry a read whose request cannot be built" in {
+    val policy = RetryPolicy()
+    val request = sttp.client4.basicRequest.get(TestWiki.config.endpoint)
+    Seq(new java.net.URISyntaxException("x", "bad"), new java.net.MalformedURLException("x"))
+      .foreach { cause =>
+        val e = new SttpClientException.ConnectException(request, cause)
+        Pipeline.retryDelay(policy, false, e, None, 1) shouldBe None
+      }
+  }
+
+  "run" should "fail a write at once on a 503" in {
+    val (pipeline, backend, time) = fixture(Step.api("action" -> "purge")(Reply.status(503)))()
+    intercept[HttpError](pipeline.run(ApiRequest("purge", write = true))).status shouldBe 503
+    (backend.sent.size, time.slept) shouldBe (1, Vector.empty)
+  }
+
+  it should "resend a write after a failure to connect" in {
+    val refused = new SttpClientException.ConnectException(
+      sttp.client4.basicRequest.get(TestWiki.config.endpoint),
+      new java.net.ConnectException("refused")
+    )
+    val (pipeline, backend, time) = fixture(
+      Step.api("action" -> "purge")(Reply.fail(refused)),
+      Step.api("action" -> "purge")(ok)
+    )()
+    pipeline.run(ApiRequest("purge", write = true)).batchComplete shouldBe true
+    backend.sent should have size 2
+    time.slept shouldBe Vector(5.seconds)
+  }
