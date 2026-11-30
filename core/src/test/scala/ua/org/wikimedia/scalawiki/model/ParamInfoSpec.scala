@@ -61,4 +61,8 @@ class ParamInfoSpec extends AnyFlatSpec with Matchers {
     prop.`type`.values should contain("ids")
     prop.`type`.values should not contain ("\"ids\"")
   }
+
+  "ParameterType" should "keep non-string array elements as rendered JSON" in {
+    read[ParameterType](loadFixture("type_mixed")).values shouldBe List("first", "2", "null")
+  }
 }

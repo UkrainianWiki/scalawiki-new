@@ -90,4 +90,10 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     result.user shouldBe "ExampleUser"
     result.content shouldBe Some("This is the content of the page...")
   }
+
+  it should "parse a response without query as no pages" in {
+    val response = read[RevisionsResponse](loadFixture("no_query"))
+    response.pages shouldBe Nil
+    response.continue shouldBe None
+  }
 }
