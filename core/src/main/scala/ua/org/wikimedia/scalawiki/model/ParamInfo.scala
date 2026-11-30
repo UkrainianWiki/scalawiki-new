@@ -56,8 +56,8 @@ case class ParameterType(values: List[String])
 object ParameterType {
   implicit val parameterTypeReader: Reader[ParameterType] =
     reader[ujson.Value].map[ParameterType] {
-      case Arr(arr) => ParameterType(arr.map(_.toString).toList)
+      case Arr(arr) => ParameterType(arr.map(_.str).toList)
       case Str(str) => ParameterType(List(str))
-      case other    => throw new IllegalArgumentException(s"Unexpected parameter type: $other")
+      case other    => ParameterType(List(other.render()))
     }
 }
