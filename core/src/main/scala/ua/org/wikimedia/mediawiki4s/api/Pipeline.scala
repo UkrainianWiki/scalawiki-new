@@ -1,8 +1,17 @@
 package ua.org.wikimedia.mediawiki4s.api
 
 import java.net.URLEncoder
+import java.time.Instant
 import java.nio.charset.StandardCharsets
-import ua.org.wikimedia.mediawiki4s.WikiConfig
+import scala.util.Try
+import ua.org.wikimedia.mediawiki4s.{
+  ApiError,
+  ApiMessage,
+  DecodeError,
+  HttpError,
+  WikiConfig,
+  WikiError
+}
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.*
 
 private[mediawiki4s] object Pipeline:
@@ -63,3 +72,55 @@ private[mediawiki4s] object Pipeline:
   private def urlEncodedLength(encoded: Vector[(String, String)]): Int =
     def enc(s: String) = URLEncoder.encode(s, StandardCharsets.UTF_8)
     encoded.map((k, v) => s"${enc(k)}=${enc(v)}").mkString("&").length
+
+  private def message(value: ujson.Value): ApiMessage =
+    ApiMessage(
+      value.obj.get("code").flatMap(_.strOpt).getOrElse(""),
+      value.obj.get("text").flatMap(_.strOpt).getOrElse(""),
+      value.obj.get("module").flatMap(_.strOpt),
+      value.obj.getOrElse("data", ujson.Null)
+    )
+
+  private def messages(value: Option[ujson.Value]): List[ApiMessage] = value match
+    case Some(ujson.Arr(items)) => items.iterator.filter(_.objOpt.isDefined).map(message).toList
+    case _                      => Nil
+
+  /** Turns an HTTP answer into a response or the error it carries. */
+  def decode(
+      status: Int,
+      retryAfter: Option[String],
+      body: String,
+      now: Instant
+  ): Either[WikiError, ApiResponse] =
+    if status < 200 || status > 299 then
+      Left(HttpError(status, retryAfter.flatMap(HttpError.parseRetryAfter(_, now)), body))
+    else
+      Try(ujson.read(body)).toEither match
+        case Left(cause)            => Left(DecodeError("the response is not JSON", cause))
+        case Right(json: ujson.Obj) => Right(json).flatMap(fromObject)
+        case Right(_)               =>
+          Left(DecodeError("the response is not a JSON object", new IllegalArgumentException(body)))
+
+  private def fromObject(json: ujson.Obj): Either[WikiError, ApiResponse] =
+    val errors = messages(json.value.get("errors"))
+    val legacy = json.value.get("error").flatMap(_.objOpt)
+    errors match
+      case first :: rest =>
+        Left(ApiError(first.code, first.text, first.module, first.data, rest))
+      case Nil if legacy.isDefined =>
+        val e = legacy.get
+        Left(
+          ApiError(
+            e.get("code").flatMap(_.strOpt).getOrElse(""),
+            e.get("info").flatMap(_.strOpt).getOrElse("")
+          )
+        )
+      case Nil =>
+        Right(
+          ApiResponse(
+            json,
+            messages(json.value.get("warnings")),
+            json.value.get("continue").flatMap(_.objOpt).map(o => Continuation.fromJson(o)),
+            json.value.get("batchcomplete").contains(ujson.True)
+          )
+        )

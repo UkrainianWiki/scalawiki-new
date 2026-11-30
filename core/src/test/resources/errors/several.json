@@ -1,0 +1,1 @@
+{"errors":[{"code":"badvalue","text":"Unrecognized value for parameter \"prop\": bogus.","data":{"values":["bogus"]},"module":"query"},{"code":"missingparam","text":"The \"titles\" parameter must be set.","module":"query+info"}],"docref":"See https://example.org/w/api.php for API usage.","servedby":"mw-api-example"}
