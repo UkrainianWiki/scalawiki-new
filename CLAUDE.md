@@ -27,7 +27,7 @@ sbt scalafmtCheckAll  # Check formatting (must pass)
 
 ## Architecture
 
-**mediawiki4s** is a Scala 3 (3.8.3) library for interacting with the MediaWiki API, using sttp4 for HTTP and upickle for JSON.
+**mediawiki4s** is a Scala 3 (3.9.0, the long-term-support line) library for interacting with the MediaWiki API, using sttp4 for HTTP and upickle for JSON.
 
 ### Modules
 
