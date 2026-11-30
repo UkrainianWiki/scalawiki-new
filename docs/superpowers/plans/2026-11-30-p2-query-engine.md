@@ -46,7 +46,7 @@
 - **An empty explicit page set is an empty result with no request; no page set at all fails inside `F`.** More than 50 values are batched. (The Project 1 interim bindings failed for both; batching makes the first case a normal input.)
 - **`ImageInfo(fields)` sends no `iilimit`** (the server default is the latest version). With one file in the page set the server pages through that file's history, so `.pages` returns every version; this is pinned by a test and documented.
 - **`badrevids` are not reported as results**; the raw tier has them.
-- **Source-independent records (Task 14a).** Selected rows stay the result type of the API. Beside them the package `record` holds `PageRecord`, `RevisionRecord`, `FileVersionRecord` and `Contributor`, which a dump reader or a database module can also produce; `Revisions`, `Info` and `ImageInfo` each offer a record selection and a conversion. `title` and `record` form the shared model and import nothing from sttp, `api`, `query`, `session`, `modules` or `model`.
+- **Source-independent records (Task 14a).** Selected rows stay the result type of the API. Beside them the package `record` holds `PageRecord`, `RevisionRecord`, `FileVersionRecord` and `Contributor`, which a dump reader or a database module can also produce; `Revisions`, `Info` and `ImageInfo` each offer a record selection and a conversion. The record shapes come from the field mapping in `docs/superpowers/specs/2026-11-30-sources-and-object-layer-addendum.md`. Two small tasks from the same addendum: a stored continuation resumes in a fresh pager (Task 6a), and thumbnail addresses come from the server (Task 8a). `title` and `record` form the shared model and import nothing from sttp, `api`, `query`, `session`, `modules` or `model`.
 
 ## File structure
 
@@ -71,7 +71,7 @@ Roots: `MAIN` = `core/src/main/scala/ua/org/wikimedia/scalawiki`, `TEST` = `core
 | `MAIN/model/RevisionSlot.scala`, `Protection.scala`, `CategoryInfo.scala`, `EmbeddedInPage.scala` | create | fixed-tier parts with upickle readers |
 | `MAIN/model/imageinfo/package.scala` | modify | keeps `MetadataItem`, `ExtMetadataValue` (with `Option`); loses `UrlInfo`, `SizeInfo`, `ImageInfoPage` |
 | `MAIN/model/imageinfo/Props.scala`, `MAIN/model/Page.scala`, `MAIN/model/Revision.scala` | delete | replaced by `Fields` rows and `PageResult` |
-| `MAIN/record/Contributor.scala`, `PageRecord.scala`, `RevisionRecord.scala`, `FileVersionRecord.scala` | create (Task 14a) | the source-independent records of the shared model |
+| `MAIN/record/Sha1.scala`, `Contributor.scala`, `Visibility.scala`, `PageRecord.scala`, `RevisionRecord.scala`, `FileVersionRecord.scala` | create (Task 14a) | the source-independent records of the shared model |
 | `MAIN/PageOps.scala`, `MAIN/SiteOps.scala` | create | `PageOps` (read half), `PageText`, `PageRevision`; `SiteOps` |
 | `MAIN/Wiki.scala` | modify | `query`, `site`, `pages`, `multiValueLimit`, `monad`, `runtime` |
 | `KIT/ParamInfoOracle.scala` | modify | `generatorViolations` |
@@ -508,6 +508,25 @@ Decides spec decision 3 before any binding is written on the representation.
 - [ ] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
 - [ ] **Step 6:** Commit: `git add -A core && git commit -m "feat: merge page fragments until batchcomplete, with a guard against a stuck continuation"`.
 
+### Task 6a: A stored continuation resumes in a fresh pager
+
+**Files:**
+- Modify: `MAIN/query/QueryRun.scala` (only if the tests fail)
+- Test: `TEST/query/QueryResumeSpec.scala`
+
+**Interfaces:**
+- Consumes: `QueryBuilder.batches`, `fragments`, `pages` (Task 6); `Continuation(params)` and `continuation.params` (Project 1).
+- Produces: no new member. Rule: a continuation handed out by `pages`, `fragments` or `batches` is a complete resume token. Besides the API's `continue` keys it carries the position in the batch sequence of an explicit page set under the reserved key `scalawiki-batch`, which is never sent to the server. A pager built again from an equal query, on another `Wiki` instance, resumes from it. A consumer that runs one step per job stores `continuation.params` as text and needs nothing else.
+
+- [ ] **Step 1: Write the failing tests**
+  - `"A stored continuation" should "resume a batched title query in a fresh pager"`: 120 titles `T1` to `T120`, `multiValueLimit` 50. The first backend is scripted with the request for `T1` to `T50` only; `val first = wiki.query.titles(titles).prop(Info()).batches.step(None)`; `val saved: Map[String, String] = first.next.get.params`. A second `Wiki` over a backend scripted with the requests for `T51` to `T100` and `T101` to `T120`: `val second = wiki2.query.titles(titles).prop(Info()).batches.step(Some(Continuation(saved)))`; the pages of `second.items` are titled `T51` to `T100`; one more step returns `T101` to `T120` with `next shouldBe None`; `backend2.assertExhausted()`.
+  - `it should "resume a generator query"`: a `categorymembers` generator whose first reply carries `"continue":{"gcmcontinue":"page|4142|7","continue":"gcmcontinue||"}` and `batchcomplete`; `saved` contains `"gcmcontinue" -> "page|4142|7"`; the first request of a fresh pager given `Continuation(saved)` carries `gcmcontinue=page|4142|7` and `continue=gcmcontinue||`.
+  - `it should "never send the reserved key"`: in both cases no `SentRequest.params` has the key `scalawiki-batch`.
+- [ ] **Step 2:** Run `sbt "core/testOnly *QueryResumeSpec"`. Expected: FAIL if the batch position lives only inside the pager object; PASS if Task 6 already encoded it in the continuation.
+- [ ] **Step 3:** If failing, move the batch position into the continuation under `scalawiki-batch` and strip that key before a request is built.
+- [ ] **Step 4:** Run `sbt "core/testOnly *QueryResumeSpec *QueryRunSpec"`. Expected: all pass.
+- [ ] **Step 5:** Commit: `git add -A core && git commit -m "test: a stored continuation resumes a query in a fresh pager"`.
+
 ### Task 7: `Revisions` binding
 
 **Files:**
@@ -641,6 +660,33 @@ Where the interim cases went: "one fragment per response and merge", "merge by p
 - [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: ImageInfo on Fields, with Option in place of sentinel values"`.
 
 Where the interim cases went: "no title" and "more than 50" are pinned in Task 6; "`Props.++` should reject duplicate props" at run time is the compile-time case; every other case keeps its name above.
+
+### Task 8a: Thumbnail addresses from the server
+
+**Files:**
+- Modify: `MAIN/modules/ImageInfo.scala`, `TEST/modules/ImageInfoSpec.scala`, `TEST/modules/BindingsOracleSpec.scala` (the imageinfo line)
+
+**Interfaces:**
+- Consumes: `ImageInfo`, `ImageInfoParams` (Task 8).
+- Produces:
+  ```scala
+  final class ImageInfoParams /* plus */:
+    def urlwidth(pixels: Int): ImageInfoParams     // iiurlwidth
+    def urlheight(pixels: Int): ImageInfoParams    // iiurlheight
+  object ImageInfo:
+    /** optional[String]("thumburl", Gate.anyOf("url")) ++ optional[Int]("thumbwidth", Gate.anyOf("url"))
+      * ++ optional[Int]("thumbheight", Gate.anyOf("url")); the server fills them only when a width or height was asked for. */
+    val thumb
+  ```
+- Why: a consumer builds thumbnail addresses from the original address by hand today, with special cases per file type; the server already returns the address for any type. `thumb` is not part of `ImageInfo.all` or of the record selection.
+
+- [ ] **Step 1: Write the failing tests** (in `ImageInfoSpec`)
+  - `"ImageInfo.thumb" should "ask for a width and read the thumbnail"`: `ImageInfo(ImageInfo.url ++ ImageInfo.thumb, ImageInfoParams().urlwidth(320)).params` contains `"iiurlwidth" -> Single("320")` and `"iiprop" -> Multi(Seq("url"))`; decoding `{"url":"https://example.org/Example.png","thumburl":"https://example.org/thumb/Example.png/320px-Example.png","thumbwidth":320,"thumbheight":240}` gives a row with `thumburl == Some("https://example.org/thumb/Example.png/320px-Example.png")`, `thumbwidth == Some(320)`, `thumbheight == Some(240)`.
+  - `it should "leave the thumbnail empty when none was asked for"`: decoding `{"url":"https://example.org/Example.png"}` gives `thumburl == None`.
+- [ ] **Step 2:** Run `sbt "core/testOnly *ImageInfoSpec"`. Expected: the two new cases do not compile.
+- [ ] **Step 3:** Implement. The oracle line gains `iiurlwidth`.
+- [ ] **Step 4:** Run `sbt "core/testOnly *ImageInfoSpec *BindingsOracleSpec"`. Expected: all pass.
+- [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: thumbnail addresses from imageinfo"`.
 
 ### Task 9: `Info` and `CategoryInfo` bindings
 
@@ -1013,56 +1059,73 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
 ### Task 14a: Source-independent records
 
 **Files:**
-- Create: `MAIN/record/Contributor.scala`, `MAIN/record/PageRecord.scala`, `MAIN/record/RevisionRecord.scala`, `MAIN/record/FileVersionRecord.scala`
-- Modify: `MAIN/modules/Revisions.scala`, `MAIN/modules/Info.scala`, `MAIN/modules/ImageInfo.scala`, `MAIN/title/TitleCodec.scala`
-- Test: `TEST/record/RecordsSpec.scala`, `TEST/record/SharedModelPuritySpec.scala`; one case added to `TEST/title/TitleCodecSpec.scala`
+- Create: `MAIN/record/Sha1.scala`, `MAIN/record/Contributor.scala`, `MAIN/record/Visibility.scala`, `MAIN/record/PageRecord.scala`, `MAIN/record/RevisionRecord.scala`, `MAIN/record/FileVersionRecord.scala`
+- Modify: `MAIN/modules/Revisions.scala`, `MAIN/modules/Info.scala`, `MAIN/modules/ImageInfo.scala`, `MAIN/title/Title.scala`, `MAIN/title/TitleCodec.scala`
+- Test: `TEST/record/Sha1Spec.scala`, `TEST/record/RecordsSpec.scala`, `TEST/record/SharedModelPuritySpec.scala`; cases added to `TEST/title/TitleCodecSpec.scala`
 
 **Interfaces:**
-- Consumes: the field vals of `Revisions` (Task 7), `ImageInfo` (Task 8) and `Info.default` (Task 9); `TitleCodec(site)` and `Namespace` (Tasks 12 and 13).
-- Produces, in package `ua.org.wikimedia.scalawiki.record`, verbatim from the spec's "Shared model": `Contributor` (with `Contributor.from`), `PageRecord`, `RevisionRecord`, `FileVersionRecord`. And:
+- Consumes: the field vals of `Revisions` (Task 7), `ImageInfo` (Task 8) and `Info.default` (Task 9); `Title`, `TitleCodec(site)` and `Namespace` (Tasks 12 and 13).
+- Produces, in package `ua.org.wikimedia.scalawiki.record`, verbatim from the spec's "Shared model": `Sha1`, `Contributor` (with `Contributor.from`), `Visibility`, `PageRecord`, `RevisionRecord`, `FileVersionRecord`. And:
   ```scala
+  object Title:
+    /** For an API or XML title: when ns != 0 the text after the first ':'; underscores become spaces. */
+    def fromPrefixed(ns: Int, prefixed: String): Title
+  object TitleCodec:
+    def apply(namespaces: Vector[Namespace], aliases: Vector[SiteInfo.NamespaceAlias] = Vector.empty,
+        interwiki: Vector[SiteInfo.Interwiki] = Vector.empty): TitleCodec    // `TitleCodec(site)` delegates to it
   object Revisions:
-    /** ids ++ timestamp ++ user ++ userid ++ userhidden ++ anon ++ comment ++ commenthidden ++ size ++ sha1 ++ flags */
+    val temp          // flag("temp", Gate.anyOf("user", "userid"))
+    val sha1hidden    // flag("sha1hidden", Gate.anyOf("sha1"))
+    /** ids ++ timestamp ++ user ++ userid ++ userhidden ++ anon ++ temp ++ comment ++ commenthidden ++ size ++ sha1 ++ sha1hidden ++ flags */
     val recordFields
     /** recordFields ++ content ++ slots */
     val recordFieldsWithContent
     def toRecord(row: recordFields.Row, pageId: Option[Long] = None): RevisionRecord
     def toRecordWithContent(row: recordFieldsWithContent.Row, pageId: Option[Long] = None): RevisionRecord
   object Info:
-    def toRecord(pageId: Long, ns: Int, title: String, info: default.Row): PageRecord
+    def toRecord(pageId: Long, ns: Int, title: String, info: default.Row): PageRecord   // `title` as the API gives it, prefixed
   object ImageInfo:
-    /** timestamp ++ user ++ userid ++ userhidden ++ comment ++ commenthidden ++ size ++ sha1 ++ mime ++ url ++ archivename */
+    val anon, temp    // flag("{name}", Gate.anyOf("user", "userid"))
+    val filehidden    // flag("filehidden", Gate.Always)
+    /** timestamp ++ user ++ userid ++ userhidden ++ anon ++ temp ++ comment ++ commenthidden ++ size ++ sha1 ++ mime ++ url ++ archivename ++ filehidden */
     val recordFields
-    def toRecord(row: recordFields.Row): FileVersionRecord
-  object TitleCodec:
-    def apply(namespaces: Vector[Namespace], aliases: Vector[SiteInfo.NamespaceAlias] = Vector.empty,
-        interwiki: Vector[SiteInfo.Interwiki] = Vector.empty): TitleCodec    // `TitleCodec(site)` delegates to it
+    def toRecord(file: Title, row: recordFields.Row): FileVersionRecord
   ```
 - Rules:
+  - `Sha1.fromHex` accepts exactly 40 hexadecimal characters in either case and stores lower case. `Sha1.fromBase36` accepts 1 to 31 characters of `0-9a-z`, converts through `BigInt` and left-pads the hexadecimal form to 40. Anything else is `None`. `base36` left-pads to 31.
+  - `Contributor.from`: `hidden` gives `Some(Hidden)`; no user name gives `None`; `temporary` gives `Temporary(id, name)` (`None` without an id); `anonymous` gives `Ip(name)`; no user id gives `None`; user id 0 gives `Unregistered(name)`; otherwise `Named(id, name)`.
+  - A revision's contributor is `Contributor.from(user, userid, hidden = userhidden, anonymous = anon, temporary = temp)`; an upload's is the same from the image row.
+  - A revision's `visibility` is `Visibility(contentHidden = sha1hidden || the main slot's texthidden, commentHidden = commenthidden, contributorHidden = userhidden)`; from `toRecord`, which has no slots, `contentHidden = sha1hidden`. A file version's is `Visibility(contentHidden = filehidden, commentHidden = commenthidden, contributorHidden = userhidden)`.
+  - `RevisionRecord.sha1` is `Sha1.fromHex` of the API's value. `contentModel` is the main slot's `contentmodel` and `content` its text; both are `None` from `toRecord`.
+  - `PageRecord.title` is `Title.fromPrefixed(ns, title)`; `redirect` is `Some` of the info row's flag; `redirectTarget` is `None` from the API; `length` widens to `Long`.
   - The two conversions of `Revisions` have different names because both row types erase to tuples and cannot be overloads.
-  - A revision's contributor is `Contributor.from(user, userid, hidden = userhidden, anonymous = anon || userid.contains(0L))`; an upload's is the same with `anonymous = userid.contains(0L)`. A hidden comment gives `comment = None`.
-  - `RevisionRecord.contentModel` is the main slot's `contentmodel`; `content` is the main slot's text. Both are `None` from `toRecord`.
-  - `PageRecord.redirect` is `Some` of the info row's `redirect` flag; `length` widens to `Long`.
   - The shared model is the packages `title` and `record`. Their sources import nothing whose path starts with `sttp.` or with `ua.org.wikimedia.scalawiki.` followed by `api`, `query`, `session`, `modules` or `model`.
 
 - [ ] **Step 1: Write the failing tests**
-  `RecordsSpec` (rows are built with `fields.decode(ujson.read(…).obj)`; accounts are `ExampleUser`, ids synthetic):
-  - `"Contributor.from" should "prefer hidden, then anonymous, then registered"`: `from(Some("ExampleUser"), Some(1001L), hidden = false, anonymous = false) shouldBe Some(Contributor.Registered(1001L, "ExampleUser"))`; `from(Some("192.0.2.1"), Some(0L), hidden = false, anonymous = true) shouldBe Some(Contributor.Anonymous("192.0.2.1"))`; `from(Some("ExampleUser"), Some(1001L), hidden = true, anonymous = false) shouldBe Some(Contributor.Hidden)`; `from(Some("ExampleUser"), None, hidden = false, anonymous = false) shouldBe None`; `from(None, None, hidden = false, anonymous = false) shouldBe None`.
-  - `"Revisions.toRecord" should "convert a metadata row"`: from `{"revid":501,"parentid":500,"timestamp":"2026-01-02T03:04:05Z","user":"ExampleUser","userid":1001,"comment":"fix","size":42,"sha1":"abc","minor":true}` the result is `RevisionRecord(501L, None, Some(500L), Instant.parse("2026-01-02T03:04:05Z"), Some(Contributor.Registered(1001L, "ExampleUser")), Some("fix"), Some(true), Some(42L), Some("abc"), None, None)`; with `pageId = Some(7L)` the record's `pageId` is `Some(7L)`.
-  - `it should "report a hidden user and a hidden comment"`: from `{"revid":502,"timestamp":"2026-01-02T03:04:05Z","userhidden":true,"commenthidden":true}`: `contributor shouldBe Some(Contributor.Hidden)`, `comment shouldBe None`, `minor shouldBe Some(false)`.
-  - `it should "report an anonymous edit"`: from `{"revid":503,"timestamp":"2026-01-02T03:04:05Z","user":"192.0.2.1","userid":0,"anon":true}`: `contributor shouldBe Some(Contributor.Anonymous("192.0.2.1"))`.
-  - `"Revisions.toRecordWithContent" should "carry the main slot's text and content model"`: from the first object plus `"slots":{"main":{"contentmodel":"wikitext","contentformat":"text/x-wiki","content":"Hello"}}`: `content shouldBe Some("Hello")`, `contentModel shouldBe Some("wikitext")`.
-  - `"Info.toRecord" should "convert an info row"`: `Info.toRecord(7L, 0, "Example", Info.default.decode(ujson.read("""{"contentmodel":"wikitext","touched":"2026-01-02T03:04:05Z","lastrevid":501,"length":42}""").obj)) shouldBe PageRecord(7L, 0, "Example", Some(false), Some(501L), Some(42L), Some("wikitext"), Some(Instant.parse("2026-01-02T03:04:05Z")))`.
-  - `"ImageInfo.toRecord" should "convert a file version"`: from `{"timestamp":"2026-01-02T03:04:05Z","user":"ExampleUploader","userid":1002,"comment":"upload","size":2048,"width":640,"height":480,"sha1":"def","mime":"image/png","url":"https://example.org/Example.png"}` the result is `FileVersionRecord(Some(Instant.parse("2026-01-02T03:04:05Z")), Some(Contributor.Registered(1002L, "ExampleUploader")), Some("upload"), Some(2048L), Some(640), Some(480), Some("def"), Some("image/png"), Some("https://example.org/Example.png"), None)`.
+  `Sha1Spec` (the pair is the hash of empty text, as MediaWiki stores it):
+  - `"Sha1" should "hold one form for both encodings"`: `Sha1.fromBase36("phoiac9h4m842xq45sp7s6u21eteeq1").map(_.hex) shouldBe Some("da39a3ee5e6b4b0d3255bfef95601890afd80709")`; `Sha1.fromHex("DA39A3EE5E6B4B0D3255BFEF95601890AFD80709").map(_.base36) shouldBe Some("phoiac9h4m842xq45sp7s6u21eteeq1")`; `Sha1.fromHex("da39a3ee5e6b4b0d3255bfef95601890afd80709") shouldBe Sha1.fromBase36("phoiac9h4m842xq45sp7s6u21eteeq1")`. If the base 36 constant does not convert, compute it with `BigInt(hex, 16).toString(36)`, correct the constant here and say so in the commit message.
+  - `it should "pad short values"`: `Sha1.fromBase36("1").map(_.hex) shouldBe Some("0" * 39 + "1")`; `Sha1.fromHex("0" * 39 + "1").map(_.base36) shouldBe Some("0" * 30 + "1")`.
+  - `it should "refuse what is not a hash"`: `Sha1.fromHex("da39") shouldBe None`; `Sha1.fromHex("z" * 40) shouldBe None`; `Sha1.fromBase36("") shouldBe None`; `Sha1.fromBase36("a" * 32) shouldBe None`; `Sha1.fromBase36("ABC") shouldBe None`.
+
+  `RecordsSpec` (rows are built with `fields.decode(ujson.read(…).obj)`; `ts` is `Instant.parse("2026-01-02T03:04:05Z")`, `hex` is the 40-character constant above):
+  - `"Contributor.from" should "tell the five kinds apart"`: `from(Some("ExampleUser"), Some(1001L), false, false, false) shouldBe Some(Contributor.Named(1001L, "ExampleUser"))`; `from(Some("~2026-12345-6"), Some(2002L), false, false, true) shouldBe Some(Contributor.Temporary(2002L, "~2026-12345-6"))`; `from(Some("192.0.2.1"), Some(0L), false, true, false) shouldBe Some(Contributor.Ip("192.0.2.1"))`; `from(Some("ImportedName"), Some(0L), false, false, false) shouldBe Some(Contributor.Unregistered("ImportedName"))`; `from(Some("ExampleUser"), Some(1001L), true, false, false) shouldBe Some(Contributor.Hidden)`; `from(Some("ExampleUser"), None, false, false, false) shouldBe None`; `from(None, None, false, false, false) shouldBe None`.
+  - `"Revisions.toRecord" should "convert a metadata row"`: from `{"revid":501,"parentid":500,"timestamp":"2026-01-02T03:04:05Z","user":"ExampleUser","userid":1001,"comment":"fix","size":42,"sha1":"{hex}","minor":true}` the result is `RevisionRecord(501L, None, Some(500L), ts, Some(Contributor.Named(1001L, "ExampleUser")), Some("fix"), Some(true), Some(42L), Sha1.fromHex(hex), None, None, Visibility())`; with `pageId = Some(7L)` the record's `pageId` is `Some(7L)`.
+  - `it should "report what is hidden"`: from `{"revid":502,"timestamp":"2026-01-02T03:04:05Z","userhidden":true,"commenthidden":true,"sha1hidden":true}`: `contributor shouldBe Some(Contributor.Hidden)`, `comment shouldBe None`, `sha1 shouldBe None`, `minor shouldBe Some(false)`, `visibility shouldBe Visibility(contentHidden = true, commentHidden = true, contributorHidden = true)`.
+  - `it should "tell an IP edit, a temporary account and an unregistered name apart"`: `{"revid":503,"timestamp":"…","user":"192.0.2.1","userid":0,"anon":true}` gives `Contributor.Ip("192.0.2.1")`; `{"revid":504,"timestamp":"…","user":"~2026-12345-6","userid":2002,"temp":true}` gives `Contributor.Temporary(2002L, "~2026-12345-6")`; `{"revid":505,"timestamp":"…","user":"ImportedName","userid":0}` gives `Contributor.Unregistered("ImportedName")`.
+  - `"Revisions.toRecordWithContent" should "carry the main slot's text and content model"`: from the first object plus `"slots":{"main":{"contentmodel":"wikitext","contentformat":"text/x-wiki","content":"Hello"}}`: `content shouldBe Some("Hello")`, `contentModel shouldBe Some("wikitext")`; with `"slots":{"main":{"contentmodel":"wikitext","texthidden":true}}` and no `sha1hidden`: `content shouldBe None`, `visibility.contentHidden shouldBe true`.
+  - `"Info.toRecord" should "convert an info row"`: `Info.toRecord(7L, 4, "Project:Example page", Info.default.decode(ujson.read("""{"contentmodel":"wikitext","touched":"2026-01-02T03:04:05Z","lastrevid":501,"length":42}""").obj)) shouldBe PageRecord(7L, Title(4, "Example page"), Some(false), None, Some(501L), Some(42L), Some("wikitext"), Some(ts))`.
+  - `"ImageInfo.toRecord" should "convert a file version"`: from `{"timestamp":"2026-01-02T03:04:05Z","user":"ExampleUploader","userid":1002,"comment":"upload","size":2048,"width":640,"height":480,"sha1":"{hex}","mime":"image/png","url":"https://example.org/Example.png"}` and `Title(6, "Example.png")` the result is `FileVersionRecord(Title(6, "Example.png"), Some(ts), Some(Contributor.Named(1002L, "ExampleUploader")), Some("upload"), Some(2048L), Some(640), Some(480), Sha1.fromHex(hex), Some("image/png"), Some("https://example.org/Example.png"), None, Visibility())`.
+  - `it should "report a hidden file version"`: from `{"timestamp":"2026-01-02T03:04:05Z","user":"ExampleUploader","userid":1002,"size":2048,"width":640,"height":480,"filehidden":true}`: `url shouldBe None`, `sha1 shouldBe None`, `visibility.contentHidden shouldBe true`.
   - `"A record selection" should "request exactly what its record needs"`: `Revisions.recordFields.values shouldBe Set("ids", "timestamp", "user", "userid", "comment", "size", "sha1", "flags")`; `Revisions.recordFieldsWithContent.values shouldBe Revisions.recordFields.values + "content"`; `ImageInfo.recordFields.values shouldBe Set("timestamp", "user", "userid", "comment", "size", "sha1", "mime", "url", "archivename")`.
 
-  `TitleCodecSpec`, one more case:
-  - `it should "be buildable from namespaces alone"`: `TitleCodec(Vector(Namespace(0, "", None, Namespace.Case.FirstLetter), Namespace(6, "File", Some("File"), Namespace.Case.FirstLetter))).normalize("file:example_image.png") shouldBe Right("File:Example image.png")`.
+  `TitleCodecSpec`, two more cases:
+  - `"Title.fromPrefixed" should "cut the namespace prefix of an API title"`: `Title.fromPrefixed(4, "Project:Example page") shouldBe Title(4, "Example page")`; `Title.fromPrefixed(0, "Example: with a colon") shouldBe Title(0, "Example: with a colon")`; `Title.fromPrefixed(6, "File:Example_image.png") shouldBe Title(6, "Example image.png")`.
+  - `"TitleCodec" should "be buildable from namespaces alone"`: `TitleCodec(Vector(Namespace(0, "", None, Namespace.Case.FirstLetter), Namespace(6, "File", Some("File"), Namespace.Case.FirstLetter))).normalize("file:example_image.png") shouldBe Right("File:Example image.png")`.
 
   `SharedModelPuritySpec`:
   - `"The shared model" should "import nothing from HTTP, the API layers or the API models"`: locate `core/src/main/scala/ua/org/wikimedia/scalawiki` under `sys.props("user.dir")`, falling back to `src/main/scala/ua/org/wikimedia/scalawiki`; for every `.scala` file under its `title` and `record` folders, no line matches `^\s*import\s+(sttp\.|ua\.org\.wikimedia\.scalawiki\.(api|query|session|modules|model)\b)`; the test fails naming the file and line number, and fails if it finds no source file at all.
-- [ ] **Step 2:** Run `sbt "core/testOnly *RecordsSpec *SharedModelPuritySpec *TitleCodecSpec"`. Expected: `RecordsSpec` and the new `TitleCodecSpec` case do not compile (`record` does not exist).
-- [ ] **Step 3:** Implement the four record files, `Contributor.from`, the record selections and conversions, and the `TitleCodec` constructor from parts. If `SiteInfo.scala` or `TitleCodec.scala` from Tasks 12 and 13 trip the purity test, move the offending decoder into `MAIN/modules/SiteInfo.scala`.
+- [ ] **Step 2:** Run `sbt "core/testOnly *Sha1Spec *RecordsSpec *SharedModelPuritySpec *TitleCodecSpec"`. Expected: `Sha1Spec`, `RecordsSpec` and the new `TitleCodecSpec` cases do not compile (`record` does not exist).
+- [ ] **Step 3:** Implement the six record files, the flags added to `Revisions` and `ImageInfo`, the record selections and conversions, `Title.fromPrefixed` and the `TitleCodec` constructor from parts. If `SiteInfo.scala` or `TitleCodec.scala` from Tasks 12 and 13 trip the purity test, move the offending decoder into `MAIN/modules/SiteInfo.scala`.
 - [ ] **Step 4:** Run the command of Step 2, then `sbt -Dsbt.color=false test`. Expected: all pass.
 - [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: source-independent records and record selections for revisions, info and imageinfo"`.
 

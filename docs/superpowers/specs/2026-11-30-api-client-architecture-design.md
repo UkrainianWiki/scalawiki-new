@@ -6,7 +6,9 @@ has its own plan under `docs/superpowers/plans/2026-11-30-p{N}-*.md`; this docum
 six plans argue from. It also outlines what comes after them, so that the six projects do not close
 the door on it: an object layer (project 6) and modules for other sources of wiki data (the
 Wikidata entity model, dumps, database access, a markup parser) and a user interface for querying
-and displaying what the object layer exposes. Those have no plans yet.
+and displaying what the object layer exposes. Those have no plans yet. The
+[addendum](2026-11-30-sources-and-object-layer-addendum.md) tests this outline against the other
+sources' real formats and against what the two existing consumers do.
 
 Status: proposed on 2026-11-30, not yet approved by the owner. Every entry in "Decisions" marked
 *call* was made without the owner's input and is open to correction.
@@ -126,6 +128,8 @@ the TASTy contract, and IDE support is weaker than for plain code.
 | 17 | The high-level object layer is its own project and artifact on top of the query engine, not part of `core` | owner, 2026-11-30 |
 | 18 | A user interface for querying and displaying entities may come on top of the object layer; to keep it possible, kinds and relations of the object layer are described as values, and platform-specific code stays behind `ApiRuntime` and the backend | owner raised it 2026-11-30; the two constraints are a call |
 | 19 | No wikitext parser of our own is planned; markup support starts from MediaWiki's own parsing (`parse`, `expandtemplates`, Parsoid HTML) and from the Sweble parser wrapped as an optional module, as legacy scalawiki already uses it | owner, 2026-11-30 |
+| 20 | Object-layer handles belong to a source that lists the relations it can follow; one result type serves all sources; continuations can be stored and resumed; sources are addressed by site id | call, from the addendum |
+| 21 | The shared records hold a `Title` without prefix, a `Sha1` with one canonical encoding, five kinds of contributor and a `Visibility` | call, from the addendum's field mapping |
 
 ## Architecture
 
@@ -484,34 +488,57 @@ final class SiteOps[F[_]] /* file SiteOps.scala; project 2 */:
 private[scalawiki] def multiValueLimit: F[Int]
 ```
 
-Shared model (project 2 creates it; project 5 moves it to its own artifact):
+Shared model (project 2 creates it; project 5 moves it to its own artifact). The shapes follow from
+mapping every field onto the API, XML dumps and the database; the addendum has the table and the
+reasons:
 
 ```scala
 package ua.org.wikimedia.scalawiki.record
 
+/** A SHA-1 held as 40 lower-case hexadecimal characters, whatever the source's encoding. */
+opaque type Sha1 = String
+object Sha1:
+  def fromHex(value: String): Option[Sha1]        // the Action API
+  def fromBase36(value: String): Option[Sha1]     // XML dumps and the database
+  extension (sha1: Sha1)
+    def hex: String
+    def base36: String                            // 31 characters, zero-padded
+
 /** Who made a revision or an upload, as far as the source tells. */
 enum Contributor:
-  case Registered(id: Long, name: String)
-  case Anonymous(name: String)       // an IP address, as the source gives it
-  case Hidden                        // suppressed
+  case Named(id: Long, name: String)
+  case Temporary(id: Long, name: String)          // a temporary account: registered, not named
+  case Ip(address: String)
+  case Unregistered(name: String)                 // no account id and not an IP address
+  case Hidden                                     // suppressed
 object Contributor:
-  /** Hidden wins, then anonymous; a registered contributor needs both id and name; else None. */
-  def from(user: Option[String], userId: Option[Long], hidden: Boolean, anonymous: Boolean): Option[Contributor]
+  /** Hidden wins; then temporary; then IP; account id 0 is an unregistered name; else named. */
+  def from(user: Option[String], userId: Option[Long], hidden: Boolean, anonymous: Boolean,
+      temporary: Boolean): Option[Contributor]
+
+/** Which parts an administrator has hidden; tells "hidden" from "empty" and "not asked for". */
+final case class Visibility(contentHidden: Boolean = false, commentHidden: Boolean = false,
+    contributorHidden: Boolean = false)
 
 /** Identity is required; everything a source may not carry is an Option. */
-final case class PageRecord(pageId: Long, ns: Int, title: String,
-    redirect: Option[Boolean] = None, latestRevId: Option[Long] = None, length: Option[Long] = None,
-    contentModel: Option[String] = None, touched: Option[Instant] = None)
+final case class PageRecord(pageId: Long, title: Title, redirect: Option[Boolean] = None,
+    redirectTarget: Option[Title] = None, latestRevId: Option[Long] = None,
+    length: Option[Long] = None, contentModel: Option[String] = None, touched: Option[Instant] = None)
 
 final case class RevisionRecord(revId: Long, pageId: Option[Long], parentId: Option[Long],
     timestamp: Instant, contributor: Option[Contributor], comment: Option[String],
-    minor: Option[Boolean], bytes: Option[Long], sha1: Option[String],
-    content: Option[String], contentModel: Option[String])
+    minor: Option[Boolean], bytes: Option[Long], sha1: Option[Sha1], content: Option[String],
+    contentModel: Option[String], visibility: Visibility = Visibility())
 
-final case class FileVersionRecord(timestamp: Option[Instant], contributor: Option[Contributor],
-    comment: Option[String], bytes: Option[Long], width: Option[Int], height: Option[Int],
-    sha1: Option[String], mime: Option[String], url: Option[String], archiveName: Option[String])
+final case class FileVersionRecord(file: Title, timestamp: Option[Instant],
+    contributor: Option[Contributor], comment: Option[String], bytes: Option[Long],
+    width: Option[Int], height: Option[Int], sha1: Option[Sha1], mime: Option[String],
+    url: Option[String], archiveName: Option[String], visibility: Visibility = Visibility())
 ```
+
+Records hold a `Title(ns, text)` without the namespace prefix, because every source can give that
+without a namespace table; `Title.fromPrefixed(ns, prefixed)` cuts the prefix of an API or XML
+title.
 
 A typed module that has a matching record offers a *record selection* (a `Fields` value that asks
 for exactly what the record needs) and a conversion: `Revisions.recordFields` with
@@ -620,10 +647,18 @@ Purpose: let a caller move between related things without knowing which API modu
 relation. The lower levels stay public and are what the object layer is written in, so a caller can
 drop down at any point.
 
-- **Handles** are immutable values that hold a wiki and an identity and nothing loaded: `PageRef`,
+- **Handles** are immutable values that hold a source and an identity and nothing loaded: `PageRef`,
   `CategoryRef`, `FileRef`, `UserRef`. `wiki.page(title)`, `wiki.category(name)`, `wiki.file(name)`
   and `wiki.user(name)` are extension methods from `import …objects.*`, so `Wiki` itself stays
   closed.
+- **A handle belongs to a source, not to a `Wiki`.** The Action API is the first source and the
+  only one that serves every relation; a database serves most relations and no text; a dump
+  serves a scan. A source lists the relations it can follow, and following one it cannot fails
+  with a typed error. Results come as one type over all sources (`Results[F, A]`, which `Pager`
+  extends), and a set of sources is addressed by site id (`ukwiki`, `commonswiki`), the id that
+  `siteinfo` reports and Wikidata site links use.
+- **Cursors can be stored.** A continuation survives being written down and handed to a fresh
+  pager, so a job can do one step per run.
 - **Reading** returns an effect: `page.text`, `page.info`, `page.exists`, `file.versions`,
   `user.info`.
 - **Relations** return a `Pager` of handles: `page.categories`, `page.links`, `page.backlinks`,
@@ -650,8 +685,9 @@ naming an API module.
 ### Later modules
 
 Each is a separate artifact that depends on the shared model and not on HTTP, and gets its own
-design when it is taken up. Nothing here is scheduled. What is stated as fact about formats is to
-be verified at that point.
+design when it is taken up. Nothing here is scheduled. The addendum checked the formats named here
+against current documentation and real files on 2026-11-30 and lists the constraints each module
+inherits; what it could not verify is listed there too.
 
 **Wikidata entity model** (in `ext-wikibase`, a pure sub-package). Items, properties, statements,
 snaks, data values, references, terms and site links, decoded from the Wikibase JSON entity format.
@@ -666,15 +702,17 @@ continuation over HTTP and is not reused here.
 
 | Format | What it holds | What the reader yields | What it shares |
 |---|---|---|---|
-| XML | page and revision exports (current pages, full history, stubs) | a header with namespaces and the case rule, then `PageRecord` with its `RevisionRecord`s | `TitleCodec` built from the header; the records |
-| SQL | one table per file as `INSERT` statements (`page`, `categorylinks`, `pagelinks`, `templatelinks`, `imagelinks`, `langlinks`, `redirect`, `page_props`, `linktarget` and others) | typed table rows | the table-row types of database access; conversion of rows to records where a row holds enough |
+| XML | page and revision exports: `pages-articles` with its multistream index, and the content exports that replace the full-history and stub files after January 2027 | a header with local namespace names and the case rule, then `PageRecord` with its `RevisionRecord`s | `TitleCodec` built from the header (aliases come from a separate file of the dump run); the records |
+| SQL | one table per file as `INSERT` statements (`page`, `categorylinks`, `pagelinks`, `templatelinks`, `imagelinks`, `langlinks`, `redirect`, `page_props`, `linktarget`, `image` and others); nothing that names a person, so no revisions, users or comments | typed table rows | the table-row types of database access; conversion of rows to records where a row holds enough |
 | JSON | Wikibase entity dumps (Wikidata, Commons media info), one entity per line; search-index dumps with one document per page; HTML dumps as line-delimited JSON | entities; page documents | the Wikidata entity model; `PageRecord` for page documents |
 
 **Database access** (`db`). Queries against wiki replicas or one's own MediaWiki database over
 JDBC; credentials from the environment. It shares the table-row types with the SQL dump reader.
-Those row types are a candidate for generation from MediaWiki's abstract schema description, the
-way request parameters are generated from `paraminfo`; replica views differ from the base tables,
-so the generator would need a list of exceptions. Titles in the database use underscores and a
+Those row types can be generated from MediaWiki's schema file (`sql/tables.json` in core, an array
+of tables with columns, types and indexes), the way request parameters are generated from
+`paraminfo`; replica views differ from the base tables, so the generator needs a list of
+exceptions. Replicas allow no joins across databases and no connection pools, are not reachable
+from the internet and withhold page text, and every link relation goes through `linktarget`. Titles in the database use underscores and a
 separate namespace column, which `Title` and `TitleCodec` already model.
 
 The choice of a Scala database library is open and is made in that module's design. The structure
@@ -715,8 +753,8 @@ exist, in this order:
    decides. To settle when the module is designed: the original artifacts
    (`org.sweble.wikitext`, 3.1.9, last released in 2018, which legacy pins together with explicit
    JAXB and jsoup arrangements) or the fork that published releases in 2025.
-3. **HTML dumps** for offline work without a parser: they hold Parsoid's output and therefore the
-   same annotations as route 1.
+3. **Parsed HTML offline** is not a route to count on: the free mirror of the HTML dumps ended in
+   March 2025, and current snapshots need an account with the provider.
 4. **A parser of our own** only if these routes prove insufficient for a concrete need, and then
    only a narrow, lossless reader of template calls, never a renderer.
 
