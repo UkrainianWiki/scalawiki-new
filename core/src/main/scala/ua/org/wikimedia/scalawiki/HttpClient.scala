@@ -24,14 +24,25 @@ trait HttpClient[F[_]] {
   /** The User-Agent sent with every request; override it to set one in code. */
   def userAgent: String = HttpClient.userAgentFromEnv
 
-  def get[T: {upickleApi.Reader, IsOption}](url: Uri): F[T] =
-    backend.monad.map(
+  def get[T: {upickleApi.Reader, IsOption}](url: Uri): F[T] = {
+    val monad = backend.monad
+    monad.flatMap(
       basicRequest
         .header("User-Agent", userAgent)
         .get(url)
-        .response(asJsonOrFail[T])
+        .response(asJsonOrFail[ujson.Value])
         .send(backend)
-    )(_.body)
+    ) { response =>
+      val json = response.body
+      json.objOpt.flatMap(_.get("error")).flatMap(_.objOpt) match {
+        case Some(error) =>
+          def field(name: String) = error.get(name).flatMap(_.strOpt).getOrElse("")
+          monad.error(ApiError(field("code"), field("info")))
+        case None =>
+          monad.eval(json.transform(summon[upickleApi.Reader[T]]))
+      }
+    }
+  }
 
 }
 
