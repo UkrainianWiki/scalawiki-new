@@ -1,0 +1,570 @@
+# API client architecture design
+
+One design for the six projects that take the library from four hand-written read modules to a
+client that reaches every MediaWiki Action API module and types the ones people use. Each project
+has its own plan under `docs/superpowers/plans/2026-11-30-p{N}-*.md`; this document is the spec all
+six plans argue from.
+
+Status: proposed on 2026-11-30, not yet approved by the owner. Every entry in "Decisions" marked
+*call* was made without the owner's input and is open to correction.
+
+## Intent
+
+The library should let a Scala program call any module the target wiki exposes, with the protocol
+handled once (POST, errors, warnings, continuation, lag, rate limits, session), and give exact
+static types for the modules that matter most. Adding a module must cost a reviewable diff, not a
+new trait, a new continuation loop and three stream implementations.
+
+Why now: the four modules in `core` cost 85 to 220 lines of main code each plus several hundred
+lines of tests, every module repeats the URL, the response wrapper and one hard-coded continuation
+key, and each stream module repeats the loop per action. MediaWiki core has 52 actions and 64 query
+submodules; a Wikimedia wiki has about 290 modules. The current shape does not reach that.
+
+Evidence this design rests on (research of 2026-11-30, written up in
+`reports/MediaWiki API client design.md`):
+
+- `action=paraminfo` describes every request completely (names, prefixes, types, enums, limits,
+  deprecations, `mustbeposted`, token type) and describes no response. No client in any language
+  generates response types; all curate them by hand.
+- Scala 3 macro annotations are experimental and cannot add members visible to user code, so the
+  Rust `#[query(...)]` approach has no stable Scala counterpart. Named tuples (stable since 3.7)
+  give the same "result has exactly the requested fields" guarantee as ordinary code.
+- Wikimedia has enforced per-minute limits since 2026 (HTTP 429 with `Retry-After`; 10, 200 or
+  2,000 requests per minute by identity tier; at most 3 concurrent requests). OAuth tokens count as
+  authenticated for the limiter only if server-set cookies are returned.
+- The legacy scalawiki consumers use a narrow slice: a generator (`categorymembers`, `embeddedin`)
+  with `prop=info|revisions|imageinfo`, reads in batches of 50, whole-page edits (33 call sites),
+  uploads (7), and user lookups.
+
+## Goals
+
+- Every module on any wiki is reachable through one public raw request path with full protocol
+  handling, from project 1 on.
+- One continuation implementation serves eager calls, a plain iterator and the fs2, ZIO and Pekko
+  adapters. Stream modules contain no per-action code.
+- Request parameters are generated from checked-in `paraminfo` snapshots as checked-in Scala.
+- Responses of the most used modules are typed exactly by the props requested.
+- Session, tokens, retry, `maxlag`, pacing and rate-limit handling are values, never globals.
+- `core` keeps depending only on sttp client4 and upickle.
+
+## Non-goals
+
+- Typing the response of every module. Untyped modules stay reachable as JSON.
+- Wikitext parsing, dump reading, a bot framework, a response cache, OAuth 1.0a, the REST API.
+- Compatibility with the legacy scalawiki DSL. The legacy *usage patterns* are supported instead.
+- MediaWiki older than 1.43, `formatversion=1`, `rawcontinue`.
+
+## Anti-goals
+
+- A `Wiki` type whose signature changes when a module is added.
+- A second continuation, retry or error-decoding implementation anywhere outside the pipeline.
+- Types that claim a field is present when the server may omit it, or sentinel values (`""`, `0`)
+  standing in for absent data.
+- Generated code that nobody can read or review (managed sources, macro output).
+- Process-wide mutable state, or I/O in a constructor.
+
+## Constraints
+
+- Privacy rules of `CLAUDE.md` apply to every file, fixture, snapshot and commit: neutral accounts
+  (`ExampleUser`, `ExampleBot`, `example.org`), no contact in code, credentials only from the
+  environment, recorded responses sanitised before they are saved.
+- `sbt test` passes offline. Live tests stay tagged `Integration` (`SCALAWIKI_INTEGRATION=1`).
+- `sbt scalafmtCheckAll` passes; scalafmt `maxColumn = 100`, `runner.dialect = scala3`.
+- Every request carries `format=json` and `formatversion=2`.
+- Public API breaks are allowed until the first published release (version `0.1.0-SNAPSHOT`, no
+  consumers). From the first release on, MiMa and TASTy-MiMa gate changes (project 5).
+- Work lands on `main` as grouped commits under the organisation account after the private-strings
+  range check; detailed history stays on the feature branch.
+
+## Approaches
+
+**A. Keep one trait per module, add a shared helper layer.** Smallest change. Rejected: the cost
+per module stays linear in hand-written code, `Wiki` keeps growing, and stream code stays
+per-action.
+
+**B. Generic pipeline, modules as values, requests generated, responses curated (chosen).** A
+module is an immutable description (`ApiCall`, `PagedCall`, `PropModule`, `ListModule`) executed by
+a fixed set of verbs on `Wiki`. Request builders come from `paraminfo`; response descriptors are
+written by hand for the modules that are typed. Costs a restructuring of the four existing modules
+and a generator; pays back from the fifth module.
+
+**C. Runtime metadata only (Pywikibot style).** A generic request plus `paraminfo` fetched and
+cached at run time, no generated code. Works on every wiki and version. Rejected as the only layer:
+it gives no static knowledge, which is the reason to use Scala here. Kept as the foundation: B's
+raw request path is exactly C without the cache.
+
+**D. Compile-time type provider (`transparent inline` macro reading metadata).** Rejected: an
+experiment showed a metadata edit does not trigger recompilation, the macro body becomes part of
+the TASTy contract, and IDE support is weaker than for plain code.
+
+## Decisions
+
+| # | Decision | Status |
+|---|---|---|
+| 1 | Scala 3.9 LTS line compiles the build (latest 3.9.x at execution time); stay on 3.8.3 only if a dependency fails on 3.9 | call |
+| 2 | Response field descriptors are hand-written Scala values, not a data file | call |
+| 3 | Prop-selected results are named tuples; a `Selectable` row is the fallback if the compile-time gate in project 2 fails | call |
+| 4 | Generated code is checked in under `core/src/main/scala`, produced by an explicit sbt task, guarded by a regenerate-and-diff CI job | call |
+| 5 | `core` defines its own minimal capability `ApiRuntime[F]` (sleep, mutable cell, permits, stack-safe loop) with `Identity` and `Future` instances; cats and zio modules supply theirs | call |
+| 6 | Defaults: `maxlag=5`; 1 concurrent request per wiki (configurable up to 3); 10 s between writes; a missing operator contact on a Wikimedia host is a warning, not an error | call |
+| 7 | Minimum MediaWiki 1.43 (long-term support) | call |
+| 8 | Authentication: bot passwords (`action=login`) and OAuth 2 bearer tokens; `clientlogin` in project 5; no OAuth 1.0a | call |
+| 9 | JSON stays upickle/ujson; `ujson.Value` is public only in the raw tier and in the `raw` field of typed results | call |
+| 10 | Enum families that site configuration can extend (content models, content formats, tags, groups, rights, languages, slots, log types, skins and the like) are generated as open enums with an `Other(value)` case, driven by a hand-kept list; the setter of an open enum also accepts a plain string | call |
+| 11 | No response cache in the library | call |
+| 12 | The four existing public methods and the per-action stream methods are replaced, not kept as aliases | call |
+| 13 | Generation comes after the core, the query engine and writes are proven by hand on a dozen modules | from the research roadmap |
+| 14 | Which failures of a write are retried (see the pipeline rules) | call |
+
+## Architecture
+
+Five layers. Each typed layer is a total wrapper over the one below: every typed call has a
+`request: ApiRequest`, so continuation, errors and retry exist once.
+
+| Layer | Owns | Origin | Project |
+|---|---|---|---|
+| 1. Pipeline | `ApiRequest` to HTTP; GET or POST; `format`, `formatversion`, `errorformat`; errors and warnings; retry, `maxlag`, limiter; User-Agent; endpoint | hand-written | 1 |
+| 2. Session | cookie jar, credentials, login, token wallet, `assert`, user rights | hand-written | 3 |
+| 3. Query engine | page set plus props, lists, meta; continuation merge until `batchcomplete`; batching by 50 or 500; title map; `Pager` | hand-written | 1 (pager), 2 |
+| 4. Module bindings | parameter builders, enums, registry; field descriptors, result models, per-action errors | generated (requests), curated (responses) | 2, 3, 4, 5 |
+| 5. Convenience and adapters | `wiki.pages`, `wiki.site`; title codec; fs2, ZIO, Pekko adapters | hand-written, small | 1, 2, 3 |
+
+### Package and file layout
+
+Base package `ua.org.wikimedia.scalawiki`, all under `core/src/main/scala/ua/org/wikimedia/scalawiki/`.
+
+| Path | Contents | Project |
+|---|---|---|
+| `Wiki.scala` | `Wiki[F]`, `object Wiki` | 1 |
+| `WikiConfig.scala` | `WikiConfig`, `UserAgent` | 1 |
+| `WikiError.scala` | `WikiError`, `ApiError`, `HttpError`, `DecodeError`, `RetriesExhausted`, `ApiMessage` | 1 |
+| `api/ApiRequest.scala` | `ApiRequest`, `ParamValue`, `FilePart` | 1 |
+| `api/ApiResponse.scala` | `ApiResponse`, `Continuation` | 1 |
+| `api/ApiCall.scala` | `ApiCall[R]`, `PagedCall[A]` | 1 |
+| `api/Pipeline.scala` | request encoding, transport, decoding, retry (package-private) | 1 |
+| `api/RetryPolicy.scala` | `RetryPolicy` | 1 |
+| `api/ApiRuntime.scala` | `ApiRuntime[F]`, `Cell`, `Limiter`, instances for `Identity` and `Future` | 1 |
+| `api/Pager.scala` | `Pager[F, A]`, `Batch[A]` | 1 |
+| `query/` | `QueryBuilder`, `QueryRun`, `PageSet`, `PropModule`, `ListModule`, `Fields`, `Row`, `PageResult`, `TitleMap` | 2 |
+| `title/` | `Namespace`, `Title`, `TitleCodec`, `SiteInfo` | 2 |
+| `session/` | `Credentials`, `Session`, `CookieJar`, `TokenWallet`, `UserInfo` | 3 |
+| `modules/` | one file per module binding, hand-written part | 1, 2, 3, 5 |
+| `modules/generated/` | generated parameter builders, enums, `ModuleRegistry` (package `…modules.generated`; each binding file re-exports its class with `export generated.{Module}Params`) | 4 |
+| `modules/ModuleMeta.scala` | `WireValue`, `ModuleGroup`, `ParamMeta`, `ModuleMeta`, `ModuleSet` | 4 |
+| `model/` | fixed-shape result models (existing models move or stay here) | all |
+
+Other sbt projects: `testkit` (published, project 1), `codegen` (unpublished, project 4),
+`ext-wikibase` and `ext-wikimedia` (project 5). `cats`, `zio`, `pekko` keep one adapter file each.
+`core`'s tests compile `testkit/src/main/scala` directly, because sbt forbids the project cycle
+`core` (test) to `testkit` to `core`. `paraminfo` snapshots live in `snapshots/{set}/` at the repository
+root, one set per source of modules (`core` first; extension packs add their own). A set recorded
+from a live wiki lists in `enumsAsString` the parameters whose values people define on the wiki;
+they are stored as strings, so no on-wiki name enters the repository. `examples` (unpublished,
+project 5) holds every code block of the documentation; `smoke` is a stand-alone consumer build.
+
+### Cross-project contract
+
+These signatures cross project boundaries. A plan may add members; it may not rename or reshape
+these without updating this document and every later plan.
+
+```scala
+package ua.org.wikimedia.scalawiki.api
+
+sealed trait ParamValue
+object ParamValue:
+  final case class Single(value: String) extends ParamValue
+  /** Sent pipe-joined; with the U+001F separator form when any value contains `|`. */
+  final case class Multi(values: Seq[String]) extends ParamValue
+  /** A boolean parameter that is on. Off, and an absent optional, are expressed by omission. */
+  case object Flag extends ParamValue
+
+final case class FilePart(name: String, fileName: String, contentType: String, bytes: Array[Byte])
+
+final case class ApiRequest(
+    action: String,
+    params: Vector[(String, ParamValue)] = Vector.empty,
+    files: Vector[FilePart] = Vector.empty,
+    post: Boolean = false,          // module is `mustbeposted` or carries a sensitive parameter
+    write: Boolean = false,         // changes the wiki: POST, paced, never retried blindly
+    token: Option[String] = None    // token type such as "csrf"; resolved by the session
+):
+  def param(name: String, value: ParamValue): ApiRequest
+  def param(name: String, value: Option[ParamValue]): ApiRequest   // None omits
+  def flag(name: String, on: Boolean): ApiRequest                  // false omits
+object ApiRequest:
+  def apply(action: String, params: (String, ParamValue)*): ApiRequest
+
+/** Every key of the response's top-level `continue` object, fed back unchanged. */
+opaque type Continuation = Map[String, String]
+
+final case class ApiResponse(
+    body: ujson.Value,
+    warnings: List[ApiMessage],
+    continuation: Option[Continuation],
+    batchComplete: Boolean
+)
+
+trait ApiCall[+R]:
+  def request: ApiRequest
+  def decode(response: ApiResponse): R
+  /** Lets a binding turn a pipeline failure into its own error type; applied by `Wiki.call`. */
+  def mapError(error: WikiError): WikiError = error   // added by project 3
+
+trait PagedCall[+A]:
+  def request: ApiRequest
+  def decodeBatch(response: ApiResponse): Vector[A]
+
+final case class Batch[+A](
+    items: Vector[A],
+    next: Option[Continuation],
+    warnings: List[ApiMessage]
+)
+
+trait Pager[F[_], A]:
+  def step(continuation: Option[Continuation]): F[Batch[A]]
+  def all: F[Vector[A]]                             // stack-safe for every F
+  def take(n: Int): F[Vector[A]]                    // stops requesting once n items are held
+  def foldLeft[B](zero: B)(f: (B, A) => B): F[B]
+  def map[B](f: A => B): Pager[F, B]
+// extension on Pager[Identity, A]: def iterator: Iterator[A]
+
+trait ApiRuntime[F[_]]:
+  def sleep(duration: FiniteDuration): F[Unit]
+  def monotonic: F[FiniteDuration]                  // for write pacing
+  def unsafeCell[A](initial: A): Cell[F, A]         // allocation only, no I/O
+  def unsafeLimiter(permits: Int): Limiter[F]
+  def loop[S, B](initial: S)(step: S => F[Either[S, B]]): F[B]   // stack-safe
+trait Cell[F[_], A]:
+  def get: F[A]
+  def modify[B](f: A => (A, B)): F[B]
+trait Limiter[F[_]]:
+  def withPermit[A](fa: => F[A]): F[A]
+
+final case class RetryPolicy(
+    maxAttempts: Int = 10,
+    initialDelay: FiniteDuration = 5.seconds,
+    maxDelay: FiniteDuration = 120.seconds,
+    lagFloor: FiniteDuration = 5.seconds
+)
+```
+
+```scala
+package ua.org.wikimedia.scalawiki
+
+final case class ApiMessage(code: String, text: String, module: Option[String], data: ujson.Value)
+
+sealed abstract class WikiError(message: String) extends RuntimeException(message)
+final case class ApiError(
+    code: String,
+    info: String,
+    module: Option[String] = None,
+    data: ujson.Value = ujson.Null,
+    others: List[ApiMessage] = Nil               // further errors of the same response
+) extends WikiError(s"$code: $info")
+final case class HttpError(status: Int, retryAfter: Option[FiniteDuration], body: String)
+    extends WikiError(s"HTTP $status")
+final case class DecodeError(detail: String, cause: Throwable) extends WikiError(detail)
+final case class RetriesExhausted(attempts: Int, last: Throwable)
+    extends WikiError(s"gave up after $attempts attempts")
+final case class LoginFailed(result: String, reason: Option[String])   // project 3
+    extends WikiError(s"login failed: $result${reason.fold("")(": " + _)}")
+/** The one open case: per-action errors such as `EditError` extend it from their own files. */
+abstract class ModuleError(message: String) extends WikiError(message)  // project 3
+
+final case class UserAgent(value: String)
+
+final case class WikiConfig(
+    endpoint: Uri,                                // `WikiConfig.forHost` gives https://{host}/w/api.php
+    userAgent: UserAgent = UserAgent.fromEnv,     // SCALAWIKI_USER_AGENT, else UserAgent.Default
+    maxLag: Option[Int] = Some(5),
+    retry: RetryPolicy = RetryPolicy(),
+    maxConcurrent: Int = 1,
+    writeInterval: FiniteDuration = 10.seconds,
+    dryRun: Boolean = false,                      // project 3: writes are logged, not sent
+    onWarning: ApiMessage => Unit = WikiConfig.logWarning,
+    onDryRun: ApiRequest => Unit = WikiConfig.logDryRun,    // project 3
+    assertAs: AssertAs = AssertAs.User                      // project 3; sent only when logged in
+)
+enum AssertAs(val value: String):
+  case User extends AssertAs("user")
+  case Bot extends AssertAs("bot")
+
+final class Wiki[F[_]] /* private constructor */:
+  def config: WikiConfig
+  def request(request: ApiRequest): F[ApiResponse]              // raw tier, always available
+  def call[R](call: ApiCall[R]): F[R]
+  def pager(request: ApiRequest): Pager[F, ApiResponse]
+  def pager[A](call: PagedCall[A]): Pager[F, A]
+  def query: QueryBuilder[F, EmptyTuple, EmptyTuple]            // project 2
+  def site: SiteOps[F]                                          // project 2
+  def pages: PageOps[F]                                         // reads project 2, writes project 3
+  def session: Session[F]                                       // project 3
+object Wiki:
+  def apply(host: String): Wiki[Identity]
+  def apply[F[_]: ApiRuntime](host: String, backend: Backend[F]): Wiki[F]
+  def apply[F[_]: ApiRuntime](config: WikiConfig, backend: Backend[F]): Wiki[F]
+```
+
+The set of methods on `Wiki` is closed: modules never add to it.
+
+Pipeline rules (layer 1), each implemented once:
+
+- Adds `format=json`, `formatversion=2`, `errorformat=plaintext`, and `maxlag` when configured.
+  `maxlag` is not sent for `action=paraminfo`, `action=login`, `action=clientlogin`,
+  `action=logout` or a query that consists only of `meta=` modules.
+- GET by default. POST when `post` or `write` is set, when files are present, or when the encoded
+  query exceeds 2,000 bytes; a POST that is not a write carries
+  `Promise-Non-Write-API-Action: true`, except `action=login`, `action=clientlogin` and
+  `action=logout`, which MediaWiki treats as write-mode modules. A request with a token type is
+  always a POST and `token` is its last parameter. Files make the body multipart.
+- An `errors` array in the body becomes `ApiError` (first error; the rest in `others`). `warnings`
+  go to `ApiResponse.warnings` and to `config.onWarning`. A legacy top-level `error` object is
+  decoded the same way. HTTP status outside 2xx becomes
+  `HttpError` with `Retry-After` parsed. A body that is not JSON becomes `DecodeError`.
+- Retried after waiting: `HttpError` 429 and 5xx, transport exceptions, non-JSON bodies, and
+  `ApiError` codes `maxlag`, `readonly`, `ratelimited` and `internal_api_error_DB*`. The wait is
+  `Retry-After` when present (at least `lagFloor` for `maxlag`), else `initialDelay` doubling up to
+  `maxDelay`. After `maxAttempts` the failure is `RetriesExhausted`. Everything else fails at once.
+- A write (`write = true`) is retried only on HTTP 429, on `maxlag`, `readonly` and `ratelimited`,
+  and on a failure to connect, because any other failure may have reached the wiki. `Retry-After`
+  is honoured up to `maxDelay`. The permit is held across the waits.
+- Repaired once (project 3): `badtoken` by refreshing the token; `assertuserfailed`,
+  `assertbotfailed` and `assertnameduserfailed` by logging in again.
+- All requests of one `Wiki` pass through one `Limiter` with `maxConcurrent` permits; writes
+  additionally wait until `writeInterval` has passed since the previous write. The chunks of one
+  chunked upload are not spaced; the request that publishes the file is.
+
+Module binding shape (layer 4), the same whether hand-written (projects 1 to 3) or generated
+(project 4):
+
+- **Request side:** `final class {Module}Params` with a private constructor; the companion `apply`
+  takes the parameters `paraminfo` marks required, except a token parameter, which the session
+  supplies; one fluent method per optional parameter, named after the unprefixed API name as the
+  API spells it (lower case; a `-` or `_` is dropped and the next letter capitalised);
+  `toParams: Vector[(String, ParamValue)]` yields prefixed wire names. Adding a parameter upstream
+  adds a method and breaks nothing. The hand-written classes of projects 1 to 3 take a few
+  conveniences this rule does not give (a title in the constructor, strings for closed enums);
+  project 4 migrates those call sites by a table when it replaces the classes.
+- **Response side:** an object named after the module that holds its field descriptors and
+  decoders and builds an `ApiCall`, `PagedCall`, `PropModule` or `ListModule` from a `Params`
+  value. This part is always hand-written.
+- **Three response tiers**, stated per module in its scaladoc: *raw* (`ApiResponse`), *fixed*
+  (a case class whose not-guaranteed fields are `Option`), *selected* (a named tuple computed from
+  the chosen `Fields`).
+
+Query engine shapes (project 2 fixes the exact members; later plans consume these names):
+
+```scala
+package ua.org.wikimedia.scalawiki.query
+
+/** A selection of response fields: the API prop values to send and how to read each field. */
+final class Fields[N <: Tuple, V <: Tuple] /* private[scalawiki] constructor */:
+  type Row = RowOf[N, V]      // RowOf[N, V] = NamedTuple.NamedTuple[N, V], defined in query/Row.scala
+  def labels: Vector[String]
+  def values: Set[String]
+  def decode(obj: ujson.Obj): Row
+  def merge(earlier: Row, later: Row): Row
+  def ++[N2 <: Tuple, V2 <: Tuple](that: Fields[N2, V2])(using
+      Fields.Distinct[N, N2]                      // compile error with a readable message on overlap
+  ): Fields[Tuple.Concat[N, N2], Tuple.Concat[V, V2]]
+
+/** A `prop=` module: what it adds to the request and how its part of a page is read and merged. */
+trait PropModule[Name <: String & Singleton, R]:
+  def name: Name                                  // "revisions"
+  def params: Vector[(String, ParamValue)]
+  def decode(page: ujson.Obj): R
+  def merge(earlier: R, later: R): R              // across continuation fragments
+  def pageLimit: Option[Int] = None               // most pages per request for this module
+
+/** A `list=` module; usable alone as a `PagedCall`, or as a generator when it supports it. */
+trait ListModule[A] extends PagedCall[A]:
+  def name: String
+  def params: Vector[(String, ParamValue)]
+trait GeneratorModule:
+  def generatorParams: Vector[(String, ParamValue)]   // `generator=` plus g-prefixed parameters
+
+sealed trait PageResult[+R]:
+  def title: Option[String]
+  def map[B](f: R => B): PageResult[B]
+object PageResult:
+  final case class Found[+R](pageId: Long, ns: Int, title0: String, props: R, raw: ujson.Obj)
+  /** No row in this wiki but readable: a file from a shared repository, a default message. */
+  final case class Known[+R](ns: Int, title0: String, props: R, raw: ujson.Obj)
+  final case class Missing(title0: Option[String], pageId: Option[Long])
+  final case class Invalid(title0: String, reason: String)
+  final case class Special(title0: String)
+  final case class Interwiki(title0: String, prefix: String)
+
+// wiki.query.titles(...) | .pageIds(...) | .revIds(...) | .generator(g)
+//   .prop(p)            each call appends (p.name: R) to the page's result row
+//   .redirects()
+//   .pages      : Pager[F, PageResult[Row]]     complete pages, emitted at `batchcomplete`
+//   .fragments  : Pager[F, PageResult[Row]]     what each response holds, unmerged
+//   .batches    : Pager[F, QueryBatch[Row]]     one item per complete batch, with its title map
+//                 QueryBatch[+R](pages: Vector[PageResult[R]], titles: TitleMap)
+//   .titleMap   : F[TitleMap]                   normalized, converted, redirects
+```
+
+Session shapes (project 3):
+
+```scala
+package ua.org.wikimedia.scalawiki.session
+
+enum Credentials:
+  case BotPassword(user: String, password: String)
+  case OAuth2(accessToken: String)
+  case Account(user: String, password: String)   // project 5: a main-account password, for clientlogin
+object Credentials:
+  /** SCALAWIKI_BOT_USER with SCALAWIKI_BOT_PASSWORD, else SCALAWIKI_OAUTH2_TOKEN,
+    * else SCALAWIKI_ACCOUNT_USER with SCALAWIKI_ACCOUNT_PASSWORD. */
+  def fromEnv: Option[Credentials]
+  def from(env: Map[String, String]): Option[Credentials]
+// `toString` of a Credentials value never shows the secret.
+
+trait Session[F[_]]:
+  def login(credentials: Credentials): F[UserInfo]   // fails on a failed login, never stays anonymous
+  def userInfo: F[UserInfo]                          // name, id, groups, rights (incl. apihighlimits)
+  def token(tokenType: String): F[String]            // cached; refetched once on badtoken
+  def logout: F[Unit]
+  def clientLogin(account: Credentials.Account)(
+      respond: ClientLogin.Challenge => F[ClientLogin.Answer]): F[UserInfo]   // project 5
+```
+
+Pins between projects 2, 3 and 4:
+
+```scala
+package ua.org.wikimedia.scalawiki
+
+/** The current revision's text, as a read-modify-write cycle needs it. */
+final case class PageText(pageId: Long, title: String, revId: Long, timestamp: Instant, content: String)
+
+final class PageOps[F[_]] /* file PageOps.scala; created by project 2, extended by project 3 */:
+  // project 2
+  def text(title: String): F[Option[PageText]]                      // None when the page is missing
+  def texts(titles: Seq[String]): Pager[F, PageResult[PageText]]    // batched by multiValueLimit
+  def exists(titles: Seq[String]): F[Map[String, Boolean]]          // keyed by the input title
+  def revisionIds(generator: GeneratorModule): Pager[F, PageRevision]
+  // project 3
+  def save(title: String, text: String, summary: String): F[EditResult]
+  def edit(title: String, summary: String)(transform: String => String): F[EditResult]
+  def addSection(title: String, heading: String, text: String, summary: String): F[EditResult]
+  def upload(fileName: String, bytes: Array[Byte], text: String, comment: String): F[UploadResult]
+  def upload(fileName: String, bytes: Array[Byte], text: String, comment: String,
+      options: UploadOptions): F[UploadResult]       // content type, ignorewarnings, chunk size
+
+final case class PageRevision(pageId: Long, title: String, revId: Long, timestamp: Instant)
+
+final class SiteOps[F[_]] /* file SiteOps.scala; project 2 */:
+  def info: F[SiteInfo]              // fetched once per Wiki, then cached in a Cell
+  def titleCodec: F[TitleCodec]
+  def missingModules(modules: Seq[ModuleMeta]): F[Vector[ModuleMeta]]   // project 5: asked through paraminfo, cached
+  def require(modules: ModuleMeta*): F[Unit]                            // project 5: fails with ModuleUnavailable
+
+// On Wiki: how many values one multi-value parameter may carry.
+// Project 2 creates it returning 50; project 3 returns 500 when the logged-in user has `apihighlimits`.
+private[scalawiki] def multiValueLimit: F[Int]
+```
+
+The disposable MediaWiki container is created by project 3 and reused by project 4:
+`docker/mediawiki/compose.yml` and `docker/mediawiki/setup.sh` (stock MediaWiki 1.43 image, SQLite,
+one admin account and one bot password, both with made-up names) and
+`scripts/mediawiki-container.sh` with the subcommands `up`, `down`, `url` and `env`. Passwords are
+generated at `up`, never stored in the repository, and exported by `env` as
+`SCALAWIKI_CONTAINER_BOT_USER` and `SCALAWIKI_CONTAINER_BOT_PASSWORD`. Tests and tasks read the endpoint from
+`SCALAWIKI_CONTAINER_URL` (default `http://localhost:8080/api.php`) and run only when
+`SCALAWIKI_CONTAINER=1`.
+
+Stream adapters (project 1), one per module and nothing else:
+`pager.stream: fs2.Stream[F, A]`, `pager.zstream: ZStream[Any, Throwable, A]`,
+`pager.source: Source[A, NotUsed]`. The cats and zio modules need
+`import ….syntax.{*, given}`, because their `ApiRuntime` instance is a given; `stream` takes
+`using cats.Functor[F]`.
+
+## The six projects
+
+Each produces working, tested software on its own. They are executed in the order 0 to 5. The
+plans for 2, 3 and 4 were written side by side against the pins below, so each states in its first
+task how to confirm that the earlier projects left what it consumes.
+
+### Project 0: guard rails
+
+Plan: `docs/superpowers/plans/2026-11-30-p0-guard-rails.md`.
+Scope: a CI job that compiles, tests and checks formatting on every push and pull request; the
+Scala 3.9 LTS baseline; this design recorded; research material kept out of the tree or cleaned.
+Done when: CI is red on a failing test and green on `main`.
+
+### Project 1: request core
+
+Plan: `docs/superpowers/plans/2026-11-30-p1-request-core.md`.
+Scope: layer 1 complete; `Pager` and the generic stream adapters; `ApiRuntime` instances for
+`Identity`, `Future`, cats-effect and ZIO; the `testkit` project with a scripted backend that
+asserts the parameter map of each request in order; the four existing modules re-expressed as
+bindings (`CategoryMembers`, `Revisions`, `ImageInfo`, `ParamInfo`); the complete `ParamInfo`
+model; a test that checks every parameter and enum value the bindings send against the recorded
+`paraminfo` fixtures; `CLAUDE.md` updated.
+Done when: any module is callable through `wiki.request`; the stream modules hold no per-action
+code; the known gaps "no retry or maxlag" and "not stack-safe on `Identity`" are closed.
+
+### Project 2: query engine and flagship read
+
+Plan: `docs/superpowers/plans/2026-11-30-p2-query-engine.md`.
+Scope: `QueryBuilder`; merge until `batchcomplete`; batching of titles, ids and revision ids by 50
+or 500; `TitleMap`; `PageResult`; `Fields` with compile-time distinctness, replacing imageinfo's
+`Props`; a compile-time gate that measures a 30-field selection before the representation is
+fixed; bindings for `info`, `revisions` (with content and slots), `imageinfo`, `categoryinfo`,
+`categorymembers` and `embeddedin` (both as list and as generator); `meta=siteinfo`, `Namespace`,
+`Title` and `TitleCodec`; `wiki.pages` reads (`text`, `exists`, `revisionIds`) and `wiki.site`.
+Done when: a generator plus `info|revisions|imageinfo` is one typed call that streams complete
+pages with bounded memory.
+
+### Project 3: session and writes
+
+Plan: `docs/superpowers/plans/2026-11-30-p3-session-and-writes.md`.
+Scope: `CookieJar`, `Credentials`, login by bot password and OAuth 2 bearer, `UserInfo` with
+rights feeding the 50 or 500 batch size, `TokenWallet` with one retry on `badtoken`, `assert`,
+re-login on assertion failure; `Edit` with `baserevid` and a sealed `EditError`;
+`wiki.pages.save`, `wiki.pages.edit(title, summary)(transform)` with conflict retry, `addSection`; simple
+and chunked `Upload`; write pacing and dry run; tests against a disposable MediaWiki container,
+tagged `Container` and run only with `SCALAWIKI_CONTAINER=1`.
+Done when: a page is saved with conflict detection and a file uploaded against the container.
+
+### Project 4: generation from paraminfo
+
+Plan: `docs/superpowers/plans/2026-11-30-p4-generation.md`.
+Scope: a snapshot task that crawls `paraminfo` (`+**`) from a stock MediaWiki container into
+checked-in JSON; the `codegen` sbt project; generated `ModuleRegistry`, `{Module}Params` and enums
+for every MediaWiki core module, replacing the hand-written request sides of projects 1 to 3 with
+an empty or reviewed diff; the regenerate-and-diff CI job and a scheduled refresh job; fixed-tier
+responses for `users`, `usercontribs`, `allusers`, `links`, `langlinks`, `images`, `templates`,
+`categories`.
+Done when: adding the request side of a core module is a snapshot refresh and a reviewed diff.
+
+### Project 5: breadth and publication
+
+Plan: `docs/superpowers/plans/2026-11-30-p5-breadth-and-publication.md`.
+Scope: fixed-tier responses for the remaining commonly used core actions (`parse`,
+`expandtemplates`, `compare`, `move`, `delete`, `undelete`, `protect`, `purge`, `logevents`,
+`recentchanges`, `allpages`, `search`, `backlinks`, `userinfo`); `ext-wikibase` and `ext-wikimedia`
+packs generated from Wikimedia snapshots (`globaluserinfo` is in the latter); `clientlogin`; MiMa and TASTy-MiMa;
+README, a migration guide from the legacy usage patterns, published artifacts and a stated
+compatibility policy.
+Done when: artifacts are published and coverage is reported as two numbers, modules reachable and
+modules typed.
+
+## Testing
+
+- **Behaviour:** sttp backend stubs through the `testkit` scripted backend, which fails when a
+  request's parameter map differs from the script.
+- **Vocabulary:** the `paraminfo` oracle test (project 1), then regenerate-and-diff (project 4).
+- **Types:** compile-time tests (`scala.compiletime.testing.typeCheckErrors`) that an unrequested
+  field and a duplicate selection do not compile.
+- **Shape:** fixtures recorded from a live wiki through a sanitising recorder; hand-made fixtures
+  only for conditions that cannot be recorded.
+- **Contract:** `Integration` read tests against public wikis; `Container` write tests.
+- Stream modules test their one adapter against a scripted pager, not every action.
+
+## Left to the builders
+
+Private helper names, test names beyond those the plans pin, the wording of scaladoc and warning
+messages, the internal structure of `Pipeline` and of the generator's templates, and the choice of
+JDK HTTP backend settings. Anything in "Cross-project contract" is not left open.
