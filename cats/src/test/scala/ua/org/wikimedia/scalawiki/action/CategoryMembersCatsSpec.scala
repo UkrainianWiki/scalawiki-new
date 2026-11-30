@@ -3,7 +3,7 @@ package ua.org.wikimedia.scalawiki.action
 import cats.effect.IO
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
-import ua.org.wikimedia.scalawiki.{CatsEffectTestHelpers, TestFixtures, Wiki}
+import ua.org.wikimedia.scalawiki.{ApiError, CatsEffectTestHelpers, TestFixtures, Wiki}
 import ua.org.wikimedia.scalawiki.cats.syntax._
 
 class CategoryMembersCatsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHelpers {
@@ -46,5 +46,16 @@ class CategoryMembersCatsSpec extends AnyFlatSpec with Matchers with CatsEffectT
     val result = wiki2.categoryMembersStream("Category:Test").take(2).compile.toList.unsafeRunSync()
     result should have size 2
     result.map(_.title) shouldBe List("Article One", "Article Two")
+  }
+
+  "categoryMembers" should "fail the IO with ApiError on an API error response" in {
+    val stub = ioStub.whenAnyRequest.thenRespondAdjust(
+      TestFixtures.loadFixture("/errors", "invalidcategory")
+    )
+    val result = Wiki[IO]("test.wikipedia.org", stub).categoryMembers("Foo").attempt.unsafeRunSync()
+    result.left.toOption.get match {
+      case error: ApiError => error.code shouldBe "invalidcategory"
+      case other           => fail(s"expected ApiError, got $other")
+    }
   }
 }
