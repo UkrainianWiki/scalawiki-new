@@ -3,7 +3,6 @@ package ua.org.wikimedia.scalawiki
 import sttp.client4._
 import sttp.client4.upicklejson.default._
 import sttp.model.Uri
-import sttp.shared.Identity
 
 object HttpClient {
 
@@ -24,7 +23,7 @@ trait HttpClient[F[_]] {
   /** The User-Agent sent with every request; override it to set one in code. */
   def userAgent: String = HttpClient.userAgentFromEnv
 
-  def get[T: {upickleApi.Reader, IsOption}](url: Uri): F[T] = {
+  def get[T: upickleApi.Reader](url: Uri): F[T] = {
     val monad = backend.monad
     monad.flatMap(
       basicRequest
@@ -45,6 +44,3 @@ trait HttpClient[F[_]] {
   }
 
 }
-
-class HttpClientDefault(override val backend: SyncBackend = DefaultSyncBackend())
-    extends HttpClient[Identity]

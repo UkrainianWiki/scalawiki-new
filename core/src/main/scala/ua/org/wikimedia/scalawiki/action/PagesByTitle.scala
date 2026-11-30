@@ -1,6 +1,5 @@
 package ua.org.wikimedia.scalawiki.action
 
-import sttp.client4.IsOption
 import sttp.client4.upicklejson.default.upickleApi
 import sttp.model.Uri
 import ua.org.wikimedia.scalawiki.HttpClient
@@ -12,7 +11,7 @@ private[scalawiki] trait PagesByTitle[F[_]] extends HttpClient[F] {
     * `isComplete` is false for the pages merged so far, and merges pages that share a key (`keyOf`,
     * usually the title) with `merge(existing, later)`. Pages keep first-seen order.
     */
-  private[scalawiki] def fetchPagesByTitle[R: {upickleApi.Reader, IsOption}, P](
+  private[scalawiki] def fetchPagesByTitle[R: upickleApi.Reader, P](
       url: Option[String] => Uri,
       pages: R => List[P],
       continuation: R => Option[String],
