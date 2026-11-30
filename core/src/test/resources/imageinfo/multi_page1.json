@@ -1,0 +1,29 @@
+{
+  "continue": { "iicontinue": "A.jpg|20240101000000", "continue": "||" },
+  "query": {
+    "pages": [
+      {
+        "pageid": 1001,
+        "ns": 6,
+        "title": "File:A.jpg",
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "timestamp": "2024-03-01T00:00:00Z",
+            "user": "ExampleUploader"
+          },
+          {
+            "timestamp": "2024-02-01T00:00:00Z",
+            "user": "ExampleUploader"
+          }
+        ]
+      },
+      {
+        "ns": 6,
+        "title": "File:Missing.jpg",
+        "missing": true,
+        "imagerepository": ""
+      }
+    ]
+  }
+}

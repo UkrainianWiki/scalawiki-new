@@ -1,0 +1,25 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "pages": [
+      {
+        "pageid": 1001,
+        "ns": 6,
+        "title": "File:A.jpg",
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "timestamp": "2024-01-01T00:00:00Z",
+            "user": "ExampleUploader"
+          }
+        ]
+      },
+      {
+        "ns": 6,
+        "title": "File:Missing.jpg",
+        "missing": true,
+        "imagerepository": ""
+      }
+    ]
+  }
+}

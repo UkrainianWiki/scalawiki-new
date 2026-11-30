@@ -38,3 +38,7 @@ object ExtMetadataValue:
         )
       )
       .toMap
+
+/** One file's image info: `infos` holds its versions, latest first; empty when `missing`. */
+type ImageInfoPage[I <: scala.NamedTuple.AnyNamedTuple] =
+  (title: String, missing: Boolean, infos: List[I])
