@@ -1,0 +1,9 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "pages": [
+      { "pageid": 999999998, "missing": true },
+      { "pageid": 999999999, "missing": true }
+    ]
+  }
+}

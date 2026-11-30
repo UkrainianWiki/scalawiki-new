@@ -4,6 +4,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import sttp.client4.testing.SyncBackendStub
 import ua.org.wikimedia.scalawiki.{TestFixtures, Wiki}
+import ua.org.wikimedia.scalawiki.model.Page
 
 class RevisionsSpec extends AnyFlatSpec with Matchers {
 
@@ -182,6 +183,25 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     pages.map(_.title) shouldBe List("Main Page", "NoSuchPageXyz123", "Bad<Title")
     pages.map(_.missing) shouldBe List(false, true, false)
     pages.map(_.invalid) shouldBe List(false, false, true)
+  }
+
+  "revisionsByPageId" should "return a missing page id without a title" in {
+    val stub = SyncBackendStub.whenAnyRequest.thenRespondAdjust(loadFixture("missing_pageid"))
+    val wiki = Wiki("test.wikipedia.org", stub)
+
+    wiki.revisionsByPageId(Seq(999999999L)) shouldBe
+      List(Page(pageid = Some(999999999L), missing = true))
+  }
+
+  "revisionsByPageId" should "keep two missing page ids apart" in {
+    val stub = SyncBackendStub.whenAnyRequest.thenRespondAdjust(loadFixture("missing_pageids"))
+    val wiki = Wiki("test.wikipedia.org", stub)
+
+    val pages = wiki.revisionsByPageId(Seq(999999998L, 999999999L))
+
+    pages.map(_.pageid) shouldBe List(Some(999999998L), Some(999999999L))
+    pages.map(_.title) shouldBe List("", "")
+    pages.forall(_.missing) shouldBe true
   }
 
   private def capturedParams(call: Wiki[sttp.shared.Identity] => Any): Map[String, String] = {

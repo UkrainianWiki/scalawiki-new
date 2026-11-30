@@ -52,7 +52,8 @@ trait RevisionsModule[F[_]] extends Site with HttpClient[F] with PagesByTitle[F]
       url,
       _.pages,
       _.continue,
-      _.title,
+      // a missing page id has no title, so key by id when there is one
+      page => page.pageid.fold(s"title:${page.title}")(id => s"pageid:$id"),
       (existing, later) => existing.copy(revisions = existing.revisions ++ later.revisions),
       isComplete = pages => single && pages.exists(_.revisions.size >= limit)
     )
