@@ -56,7 +56,7 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
 
     val info = wiki.imageInfo(Seq("File:Albert_Einstein_Head.jpg"), Props.metadata).head
     val md: List[MetadataItem] = info.metadata
-    md should have size 1
+    md should have size 3
     md.head.name shouldBe "Make"
   }
 
@@ -69,4 +69,29 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
 
     wiki.imageInfo(Seq("File:Albert_Einstein_Head.jpg"), Props.url ++ Props.sha1)
     capturedUrl should include("iiprop=sha1%7Curl")
+  }
+
+  "imageInfo" should "parse numeric and nested metadata values" in {
+    val stub = SyncBackendStub.whenAnyRequest.thenRespondAdjust(basicJson)
+    val wiki = TestWiki("commons.wikimedia.org", stub)
+
+    val info = wiki.imageInfo(Seq("File:Albert_Einstein_Head.jpg"), Props.metadata).head
+    val md: List[MetadataItem] = info.metadata
+    md should have size 3
+    md.find(_.name == "MEDIAWIKI_EXIF_VERSION").get.value shouldBe ujson.Num(2)
+    md.find(_.name == "Nested").get.value(0)("value") shouldBe ujson.Str("b")
+  }
+
+  "imageInfo" should "parse extmetadata hidden flag" in {
+    val stub = SyncBackendStub.whenAnyRequest.thenRespondAdjust(basicJson)
+    val wiki = TestWiki("commons.wikimedia.org", stub)
+
+    val info = wiki.imageInfo(Seq("File:Albert_Einstein_Head.jpg"), Props.extmetadata).head
+    val em = info.extMetadata
+    em("Artist").hidden shouldBe true
+    em("DateTime").hidden shouldBe false
+  }
+
+  "Props.++" should "reject duplicate props" in {
+    an[IllegalArgumentException] should be thrownBy (Props.url ++ Props.url)
   }
