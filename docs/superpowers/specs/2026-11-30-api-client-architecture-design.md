@@ -125,6 +125,7 @@ the TASTy contract, and IDE support is weaker than for plain code.
 | 16 | Dumps (XML, SQL, JSON), database access, the Wikidata entity model and a markup parser are separate later modules on the shared model, each with its own design when taken up | owner, 2026-11-30 |
 | 17 | The high-level object layer is its own project and artifact on top of the query engine, not part of `core` | owner, 2026-11-30 |
 | 18 | A user interface for querying and displaying entities may come on top of the object layer; to keep it possible, kinds and relations of the object layer are described as values, and platform-specific code stays behind `ApiRuntime` and the backend | owner raised it 2026-11-30; the two constraints are a call |
+| 19 | No wikitext parser of our own is planned; markup support starts from MediaWiki's own parsing (`parse`, `expandtemplates`, Parsoid HTML) and existing parsers | owner, 2026-11-30 |
 
 ## Architecture
 
@@ -694,17 +695,22 @@ keeps it from being a one-way door, the same way `core` stays free of an effect 
 
 The legacy project's Slick mirror was removed and is not a starting point.
 
-**Markup** (`wikitext`). A syntax tree for wikitext with a lossless printer as the stable
-interface, and parsers behind it:
+**Markup** (`wikitext`). Wikitext has no formal grammar: its meaning is defined by MediaWiki's
+own parser, templates expand before the surrounding text is parsed, and a template can emit syntax.
+A faithful parser of our own is therefore not planned. The module offers a small document model
+(templates with their parameters, links, sections, tables) and gets it from parsers that already
+exist, in this order:
 
-1. A structural parser of our own for what bots read and write: templates with their parameters,
-   links, headings, tables, tags, comments and `nowiki`. Pure and dependency-free, so it works on
-   dump text. This is the first backend.
-2. Server-side parsing for what only MediaWiki can decide: `action=parse` (sections, links,
-   templates, the preprocessor parse tree) and `action=expandtemplates`, both typed in project 5,
-   and Parsoid HTML, whose annotations carry template calls and convert back to wikitext.
-3. An adapter to an existing JVM parser as an option. The legacy project parses templates and
-   tables with Sweble; its current maintenance state was not checked.
+1. **MediaWiki itself.** `action=parse` (sections, links, templates, the preprocessor parse tree)
+   and `action=expandtemplates`, both typed in project 5, and Parsoid HTML, whose annotations carry
+   each template call with its parameters and convert back to wikitext, so an edit can be made on
+   the model and saved as wikitext. This is the first and main backend. It needs a connection.
+2. **Offline text** (dumps). Two routes that avoid writing a parser: the HTML dumps, which hold
+   Parsoid's output and therefore the same annotations as route 1; and an adapter to an existing
+   JVM parser. The legacy project parses templates and tables with Sweble; its current maintenance
+   state was not checked.
+3. **A parser of our own** only if both routes prove insufficient for a concrete need, and then
+   only a narrow, lossless reader of template calls, never a renderer.
 
 API results stay free of markup semantics: a revision's `content` is a string, and parsing it is
 this module's job.
