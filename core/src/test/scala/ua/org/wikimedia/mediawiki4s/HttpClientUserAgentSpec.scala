@@ -22,6 +22,7 @@ class HttpClientUserAgentSpec extends AnyFlatSpec with Matchers {
   }
 
   "HttpClient.DefaultUserAgent" should "name the project page and no contact" in {
+    fail("ci check")
     HttpClient.DefaultUserAgent should startWith("mediawiki4s/")
     HttpClient.DefaultUserAgent should include("https://github.com/UkrainianWiki/scalawiki-new")
     HttpClient.DefaultUserAgent should not include "@"
