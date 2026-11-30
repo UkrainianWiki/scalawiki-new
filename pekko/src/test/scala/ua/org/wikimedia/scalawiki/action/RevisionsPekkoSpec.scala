@@ -6,7 +6,10 @@ import sttp.client4.testing.SyncBackendStub
 import ua.org.wikimedia.scalawiki.{PekkoTestHelpers, TestFixtures, Wiki}
 import ua.org.wikimedia.scalawiki.pekko.syntax._
 
-import scala.concurrent.Future
+import org.apache.pekko.stream.scaladsl.Sink
+
+import scala.concurrent.{Await, Future}
+import scala.concurrent.duration._
 
 class RevisionsPekkoSpec extends AnyFlatSpec with Matchers with PekkoTestHelpers {
 
@@ -143,5 +146,19 @@ class RevisionsPekkoSpec extends AnyFlatSpec with Matchers with PekkoTestHelpers
     pages should have size 2
     pages.map(_.title).distinct shouldBe List("Main Page")
     pages.flatMap(_.revisions) shouldBe merged.head.revisions
+  }
+
+  "revisionsByTitle" should "return a failed Future, not throw, for an empty target" in {
+    val wiki =
+      Wiki[Future]("test.wikipedia.org", pekkoStub.whenAnyRequest.thenRespondAdjust(page2Json))
+    val error = Await.result(wiki.revisionsByTitle(Nil).failed, 5.seconds)
+    error shouldBe an[IllegalArgumentException]
+  }
+
+  "revisionsStreamByTitle" should "fail the Source for an empty target" in {
+    val wiki =
+      Wiki[Future]("test.wikipedia.org", pekkoStub.whenAnyRequest.thenRespondAdjust(page2Json))
+    val error = Await.result(wiki.revisionsStreamByTitle(Nil).runWith(Sink.seq).failed, 5.seconds)
+    error shouldBe an[IllegalArgumentException]
   }
 }

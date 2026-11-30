@@ -169,7 +169,8 @@ def imageInfo[I <: AnyNamedTuple](
 
 The result has one entry per requested file, in first-seen order. `infos` holds up to `limit`
 versions of the file, latest first (the default `1` returns only the latest version), and a
-missing file has `missing = true` and no infos. The method follows `iicontinue`, merging pages by
+missing file has `missing = true` and no infos (a file from a shared repository such as Commons is
+not missing). The method follows `iicontinue`, merging pages by
 title through the `PagesByTitle` helper shared with `RevisionsModule`.
 
 ### Summary of the data flow
@@ -177,7 +178,7 @@ title through the `PagesByTitle` helper shared with `RevisionsModule`.
 ```text
 Props.url ++ Props.timestamp
   |- type parameter: Props[(urlInfo: UrlInfo, timestamp: String)]
-  `- builders:       [UrlInfo.fromValue(_), v => v.obj("timestamp").str]
+  `- builders:       [UrlInfo.fromValue(_), v => v.obj.get("timestamp").map(_.str).getOrElse("")]
         |
         v
 imageInfo(titles, props)

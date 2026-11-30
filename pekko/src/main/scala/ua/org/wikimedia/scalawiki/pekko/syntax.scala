@@ -4,6 +4,7 @@ import org.apache.pekko.NotUsed
 import org.apache.pekko.stream.scaladsl.Source
 import scala.concurrent.{ExecutionContext, Future}
 import scala.language.implicitConversions
+import scala.util.Try
 import sttp.model.Uri
 import ua.org.wikimedia.scalawiki.Wiki
 import ua.org.wikimedia.scalawiki.model.{
@@ -41,6 +42,10 @@ final class WikiPekkoSyntax(private val wiki: Wiki[Future]) {
     * Emits one [[ua.org.wikimedia.scalawiki.model.Page]] fragment per API response, so the same
     * title can appear more than once, each time with a later slice of its revisions. This keeps the
     * stream lazy; use `revisionsByTitle` in core to get fragments merged by title.
+    *
+    * `limit` is the page size of each request (`rvlimit`, sent for a single target only), not a cap
+    * on the total: the stream follows `rvcontinue` lazily through the whole history, so bound it
+    * with `take`.
     */
   def revisionsStreamByTitle(
       titles: Seq[String],
@@ -49,6 +54,16 @@ final class WikiPekkoSyntax(private val wiki: Wiki[Future]) {
   )(implicit ec: ExecutionContext): Source[Page, NotUsed] =
     revisionsStream(token => wiki.revisionsUrl(titles, Nil, limit, token, fetchContent))
 
+  /** Stream revisions lazily by page ID, one API response per chunk.
+    *
+    * Emits one [[ua.org.wikimedia.scalawiki.model.Page]] fragment per API response, so the same
+    * page can appear more than once, each time with a later slice of its revisions. This keeps the
+    * stream lazy; use `revisionsByPageId` in core to get fragments merged by page.
+    *
+    * `limit` is the page size of each request (`rvlimit`, sent for a single target only), not a cap
+    * on the total: the stream follows `rvcontinue` lazily through the whole history, so bound it
+    * with `take`.
+    */
   def revisionsStreamByPageId(
       pageIds: Seq[Long],
       limit: Int = 10,
@@ -63,7 +78,8 @@ final class WikiPekkoSyntax(private val wiki: Wiki[Future]) {
       .unfoldAsync(Some(None): Option[Option[String]]) {
         case None        => Future.successful(None)
         case Some(token) =>
-          wiki.get[RevisionsResponse](url(token)).map { response =>
+          // a failed `require` while building the url fails the Future, not the caller
+          Future.fromTry(Try(url(token))).flatMap(wiki.get[RevisionsResponse]).map { response =>
             val nextToken = response.continue.map(Some(_))
             Some((nextToken, response.pages))
           }

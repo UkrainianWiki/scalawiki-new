@@ -11,9 +11,13 @@ import scala.NamedTuple.AnyNamedTuple
   */
 trait ImageInfoModule[F[_]] extends Site with HttpClient[F] with PagesByTitle[F]:
 
-  /** Image info of the given files (at most 50), one entry per file in first-seen order. Each file
-    * gets up to `limit` versions, latest first; the default `1` returns only the latest version.
-    * Missing files come back with `missing = true` and no infos.
+  /** Image info of the given files (at most 50), one entry per file. Each file gets up to `limit`
+    * versions, latest first; the default `1` returns only the latest version. Missing files come
+    * back with `missing = true` and no infos; a file from a shared repository (such as Commons,
+    * queried from another wiki) is not missing and carries its infos.
+    *
+    * Results carry the API's normalized title (e.g. `File:Example_image.jpg` comes back as
+    * `File:Example image.jpg`) and come in the API's response order, not in input order.
     */
   def imageInfo[I <: AnyNamedTuple](
       titles: Seq[String],
@@ -62,9 +66,12 @@ private def parseBatch[I <: AnyNamedTuple](v: ujson.Value, props: Props[I]): Ima
     .map { page =>
       (
         title = page("title").str,
-        missing = page.obj.get("missing").exists(_.bool),
+        // a file from a shared repository (Commons) is "missing" locally but "known"
+        missing = flag(page, "missing") && !flag(page, "known"),
         infos = page.obj.get("imageinfo").map(_.arr.toList.map(props.build)).getOrElse(Nil)
       )
     }
   val iicontinue = v.obj.get("continue").flatMap(_.obj.get("iicontinue")).map(_.str)
   (pages = pages, iicontinue = iicontinue)
+
+private def flag(page: ujson.Value, name: String): Boolean = page.obj.get(name).exists(_.bool)

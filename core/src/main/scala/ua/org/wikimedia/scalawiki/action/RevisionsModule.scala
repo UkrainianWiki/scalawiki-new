@@ -9,35 +9,63 @@ import ua.org.wikimedia.scalawiki.model.{Page, RevisionsResponse}
 trait RevisionsModule[F[_]] extends Site with HttpClient[F] with PagesByTitle[F] {
 
   /** Revisions of the given pages (at most 50). With a single title, up to `limit` revisions are
-    * returned; with several, the API returns only the latest revision of each page and ignores
-    * `limit`.
+    * returned, latest first, following `rvcontinue` only until `limit` is reached; with several,
+    * the API returns only the latest revision of each page and ignores `limit`.
+    *
+    * Results carry the API's normalized title (e.g. `Main_Page` comes back as `Main Page`) and come
+    * in the API's response order, not in input order.
     */
   def revisionsByTitle(
       titles: Seq[String],
       limit: Int = 10,
       fetchContent: Boolean = false
   ): F[List[Page]] =
-    revisionsFetch(token => revisionsUrl(titles, Nil, limit, token, fetchContent))
+    revisionsFetch(
+      titles.size,
+      limit,
+      token => revisionsUrl(titles, Nil, limit, token, fetchContent)
+    )
 
   /** Revisions of the given pages (at most 50). With a single id, up to `limit` revisions are
-    * returned; with several, the API returns only the latest revision of each page and ignores
-    * `limit`.
+    * returned, latest first, following `rvcontinue` only until `limit` is reached; with several,
+    * the API returns only the latest revision of each page and ignores `limit`.
+    *
+    * Results carry the API's normalized title (e.g. `Main_Page` comes back as `Main Page`) and come
+    * in the API's response order, not in input order.
     */
   def revisionsByPageId(
       pageIds: Seq[Long],
       limit: Int = 10,
       fetchContent: Boolean = false
   ): F[List[Page]] =
-    revisionsFetch(token => revisionsUrl(Nil, pageIds, limit, token, fetchContent))
+    revisionsFetch(
+      pageIds.size,
+      limit,
+      token => revisionsUrl(Nil, pageIds, limit, token, fetchContent)
+    )
 
-  private def revisionsFetch(url: Option[String] => Uri): F[List[Page]] =
-    fetchPagesByTitle[RevisionsResponse, Page](
+  /** With a single target, `rvcontinue` pages through its history: stop once it has `limit`
+    * revisions and trim it to exactly `limit`. With several targets the API returns one revision
+    * per page, and `rvcontinue` only splits the batch, so it is followed to the end.
+    */
+  private def revisionsFetch(
+      targetCount: Int,
+      limit: Int,
+      url: Option[String] => Uri
+  ): F[List[Page]] = {
+    val single = targetCount == 1
+    val pages = fetchPagesByTitle[RevisionsResponse, Page](
       url,
       _.pages,
       _.continue,
-      _.title,
-      (existing, later) => existing.copy(revisions = existing.revisions ++ later.revisions)
+      // a missing page id has no title, so key by id when there is one
+      page => page.pageid.fold(s"title:${page.title}")(id => s"pageid:$id"),
+      (existing, later) => existing.copy(revisions = existing.revisions ++ later.revisions),
+      isComplete = pages => single && pages.exists(_.revisions.size >= limit)
     )
+    if (single) backend.monad.map(pages)(_.map(p => p.copy(revisions = p.revisions.take(limit))))
+    else pages
+  }
 
   private[scalawiki] def revisionsUrl(
       titles: Seq[String],

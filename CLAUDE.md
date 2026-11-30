@@ -63,7 +63,6 @@ The syntax modules add `categoryMembersStream`, `revisionsStreamByTitle` and `re
 ### Known gaps
 
 - No retry or maxlag handling for HTTP 429/5xx.
-- Core `revisionsBy*` follow continuation to the end, so `limit` is a page size, not a cap on total revisions.
 - Continuation recursion is not stack-safe for the `Identity` backend on very long continuations.
 - `ImageInfoPage` has no flag for invalid titles.
 

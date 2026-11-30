@@ -143,4 +143,10 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
     pages.map(_.title).distinct shouldBe List("Main Page")
     pages.flatMap(_.revisions) shouldBe merged.head.revisions
   }
+
+  "revisionsStreamByTitle" should "fail with a typed error, not a defect, for an empty target" in {
+    val wiki = Wiki[Task]("test.wikipedia.org", zioStub.whenAnyRequest.thenRespondAdjust(page2Json))
+    val result = runZIO(wiki.revisionsStreamByTitle(Nil).runCollect.either)
+    result.left.toOption.get shouldBe an[IllegalArgumentException]
+  }
 }

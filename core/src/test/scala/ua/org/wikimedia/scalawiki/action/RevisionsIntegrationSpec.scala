@@ -22,9 +22,16 @@ class RevisionsIntegrationSpec extends AnyFlatSpec with Matchers {
     }
   }
 
-  "revisionsByTitle" should "return revision content from the live API" taggedAs Integration in {
-    // Several titles: the API returns only the latest revision of each page and does not
-    // paginate (a single title with limit = 1 would page through the whole history).
+  "revisionsByTitle" should "return one revision with content for one title" taggedAs Integration in {
+    // limit = 1 must stop after the first response instead of paging through the history
+    val result = Wiki(host).revisionsByTitle(Seq(title), limit = 1, fetchContent = true)
+    result should have size 1
+    result.head.revisions should have size 1
+    result.head.revisions.head.content shouldBe defined
+  }
+
+  "revisionsByTitle" should "return the latest content of several pages" taggedAs Integration in {
+    // Several titles: the API returns only the latest revision of each page.
     val result = Wiki(host).revisionsByTitle(Seq(title, "Main Page"), fetchContent = true)
     result should have size 2
     result.foreach(_.revisions.head.content shouldBe defined)

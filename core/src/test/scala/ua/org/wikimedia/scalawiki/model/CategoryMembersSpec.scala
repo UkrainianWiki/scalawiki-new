@@ -34,4 +34,10 @@ class CategoryMembersSpec extends AnyFlatSpec with Matchers {
     result.members.last shouldBe CategoryMember(4, 14, "Category:Subcategory")
     result.continue shouldBe None
   }
+
+  it should "parse a query without categorymembers as no members" in {
+    val result = read[CategoryMembersResponse](loadFixture("no_members"))
+    result.members shouldBe Nil
+    result.continue shouldBe None
+  }
 }

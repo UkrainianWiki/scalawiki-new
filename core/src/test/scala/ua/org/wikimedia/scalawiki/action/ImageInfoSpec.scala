@@ -67,6 +67,20 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
     result.map(_.infos.size) shouldBe List(3, 0, 1)
   }
 
+  "imageInfo" should "not mark a file from a shared repository as missing" in {
+    val stub =
+      SyncBackendStub.whenAnyRequest.thenRespondAdjust(
+        TestFixtures.loadFixture("/imageinfo", "shared")
+      )
+    val wiki = TestWiki("test.wikipedia.org", stub)
+
+    val result = wiki.imageInfo(Seq("File:Shared.jpg"), Props.user)
+
+    result.map(_.title) shouldBe List("File:Shared.jpg")
+    result.head.missing shouldBe false
+    result.head.infos.map(_.user) shouldBe List("ExampleUploader")
+  }
+
   "imageInfo" should "request only the latest version by default" in {
     var params = Map.empty[String, String]
     val stub = SyncBackendStub
