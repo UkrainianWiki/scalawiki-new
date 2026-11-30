@@ -125,7 +125,7 @@ the TASTy contract, and IDE support is weaker than for plain code.
 | 16 | Dumps (XML, SQL, JSON), database access, the Wikidata entity model and a markup parser are separate later modules on the shared model, each with its own design when taken up | owner, 2026-11-30 |
 | 17 | The high-level object layer is its own project and artifact on top of the query engine, not part of `core` | owner, 2026-11-30 |
 | 18 | A user interface for querying and displaying entities may come on top of the object layer; to keep it possible, kinds and relations of the object layer are described as values, and platform-specific code stays behind `ApiRuntime` and the backend | owner raised it 2026-11-30; the two constraints are a call |
-| 19 | No wikitext parser of our own is planned; markup support starts from MediaWiki's own parsing (`parse`, `expandtemplates`, Parsoid HTML) and existing parsers | owner, 2026-11-30 |
+| 19 | No wikitext parser of our own is planned; markup support starts from MediaWiki's own parsing (`parse`, `expandtemplates`, Parsoid HTML) and from the Sweble parser wrapped as an optional module, as legacy scalawiki already uses it | owner, 2026-11-30 |
 
 ## Architecture
 
@@ -705,11 +705,19 @@ exist, in this order:
    and `action=expandtemplates`, both typed in project 5, and Parsoid HTML, whose annotations carry
    each template call with its parameters and convert back to wikitext, so an edit can be made on
    the model and saved as wikitext. This is the first and main backend. It needs a connection.
-2. **Offline text** (dumps). Two routes that avoid writing a parser: the HTML dumps, which hold
-   Parsoid's output and therefore the same annotations as route 1; and an adapter to an existing
-   JVM parser. The legacy project parses templates and tables with Sweble; its current maintenance
-   state was not checked.
-3. **A parser of our own** only if both routes prove insufficient for a concrete need, and then
+2. **The Sweble parser, wrapped** (`wikitext-sweble`, an optional artifact, so its Java
+   dependencies stay out of `core`). The legacy project already reads and rewrites templates and
+   tables with it, through a wrapper of about 180 lines and a small markup model, and its consumer
+   code depends on that heavily; the adapter ports that wrapper onto the document model. It works
+   on any text, so it also serves dumps and local read-modify-write without a round trip to the
+   server. It parses template calls as nodes and does not expand them, which is what reading and
+   editing parameters needs; where its reading of an edge case differs from MediaWiki's, route 1
+   decides. To settle when the module is designed: the original artifacts
+   (`org.sweble.wikitext`, 3.1.9, last released in 2018, which legacy pins together with explicit
+   JAXB and jsoup arrangements) or the fork that published releases in 2025.
+3. **HTML dumps** for offline work without a parser: they hold Parsoid's output and therefore the
+   same annotations as route 1.
+4. **A parser of our own** only if these routes prove insufficient for a concrete need, and then
    only a narrow, lossless reader of template calls, never a renderer.
 
 API results stay free of markup semantics: a revision's `content` is a string, and parsing it is
