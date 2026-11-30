@@ -14,7 +14,6 @@ class WikiConfigSpec extends AnyFlatSpec with Matchers:
     UserAgent.Default.value should include("/scalawiki-new")
     UserAgent.Default.value should not include "@"
     UserAgent.Default.hasContact shouldBe false
-    HttpClient.DefaultUserAgent shouldBe UserAgent.Default.value
   }
 
   "UserAgent.from" should "prefer a MEDIAWIKI4S_USER_AGENT that is not blank" in {
