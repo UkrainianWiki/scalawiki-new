@@ -45,3 +45,7 @@ build/
 
 ### Scala ###
 .bsp/
+### Claude Code ###
+.claude/settings.local.json
+.idea/*
+__pycache__/
