@@ -6,7 +6,7 @@ import org.scalatest.matchers.should.Matchers
 import ua.org.wikimedia.scalawiki.{CatsEffectTestHelpers, TestFixtures, Wiki}
 import ua.org.wikimedia.scalawiki.cats.syntax._
 
-class CategoryMembersSpec extends AnyFlatSpec with Matchers with CatsEffectTestHelpers {
+class CategoryMembersCatsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHelpers {
 
   private def loadFixture(name: String): String =
     TestFixtures.loadFixture("/categorymembers", name)

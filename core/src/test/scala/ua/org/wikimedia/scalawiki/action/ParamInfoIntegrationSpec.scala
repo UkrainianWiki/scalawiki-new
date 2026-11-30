@@ -3,14 +3,14 @@ package ua.org.wikimedia.scalawiki.action
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.tags.Slow
-import ua.org.wikimedia.scalawiki.Wiki
+import ua.org.wikimedia.scalawiki.{Integration, Wiki}
 
 @Slow
 class ParamInfoIntegrationSpec extends AnyFlatSpec with Matchers {
 
   private val wiki = Wiki("test.wikipedia.org")
 
-  "paramInfo(Modules.Main)" should "return the main module from the live API" in {
+  "paramInfo(Modules.Main)" should "return the main module from the live API" taggedAs Integration in {
     val result = wiki.paramInfo(Modules.Main)
     result.modules should not be empty
     val m = result.modules.head
@@ -19,7 +19,7 @@ class ParamInfoIntegrationSpec extends AnyFlatSpec with Matchers {
     m.source shouldBe "MediaWiki"
   }
 
-  "paramInfo(Modules.ParamInfo)" should "return the paraminfo module from the live API" in {
+  "paramInfo(Modules.ParamInfo)" should "return the paraminfo module from the live API" taggedAs Integration in {
     val result = wiki.paramInfo(Modules.ParamInfo)
     result.modules should not be empty
     val m = result.modules.head
@@ -28,7 +28,7 @@ class ParamInfoIntegrationSpec extends AnyFlatSpec with Matchers {
     m.source shouldBe "MediaWiki"
   }
 
-  "paramInfo(Modules.Query)" should "return the query module from the live API" in {
+  "paramInfo(Modules.Query)" should "return the query module from the live API" taggedAs Integration in {
     val result = wiki.paramInfo(Modules.Query)
     result.modules should not be empty
     val m = result.modules.head
@@ -37,7 +37,7 @@ class ParamInfoIntegrationSpec extends AnyFlatSpec with Matchers {
     m.source shouldBe "MediaWiki"
   }
 
-  "paramInfo(Modules.CategoryMembers)" should "return the categorymembers module from the live API" in {
+  "paramInfo(Modules.CategoryMembers)" should "return the categorymembers module from the live API" taggedAs Integration in {
     val result = wiki.paramInfo(Modules.CategoryMembers)
     result.modules should not be empty
     val m = result.modules.head

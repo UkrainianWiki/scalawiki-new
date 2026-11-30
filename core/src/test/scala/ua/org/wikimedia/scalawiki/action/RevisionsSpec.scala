@@ -32,7 +32,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     page.revisions.map(_.revid) shouldBe List(1182154321L, 1182154000L)
   }
 
-  "revisionsById" should "auto-paginate and collect revisions" in {
+  "revisionsByPageId" should "auto-paginate and collect revisions" in {
     val stub = SyncBackendStub
       .whenRequestMatches(_.uri.params.get("rvcontinue").isEmpty)
       .thenRespondAdjust(page1Json)
@@ -40,7 +40,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
       .thenRespondAdjust(page2Json)
 
     val wiki = Wiki("test.wikipedia.org", stub)
-    val pages = wiki.revisionsById(Seq(15580374L))
+    val pages = wiki.revisionsByPageId(Seq(15580374L))
 
     pages should have size 1
     val page = pages.head
@@ -89,7 +89,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     pages.head.revisions.forall(_.content.isDefined) shouldBe true
   }
 
-  "revisionsById" should "omit content from rvprop by default" in {
+  "revisionsByPageId" should "omit content from rvprop by default" in {
     val stub = SyncBackendStub
       .whenRequestMatches(req =>
         req.uri.params.get("rvprop").exists(!_.contains("content")) &&
@@ -103,13 +103,13 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
       .thenRespondAdjust(page2NoContentJson)
 
     val wiki = Wiki("test.wikipedia.org", stub)
-    val pages = wiki.revisionsById(Seq(15580374L))
+    val pages = wiki.revisionsByPageId(Seq(15580374L))
     pages should have size 1
     pages.head.revisions should have size 2
     pages.head.revisions.forall(_.content.isEmpty) shouldBe true
   }
 
-  "revisionsById" should "include content in rvprop when fetchContent = true" in {
+  "revisionsByPageId" should "include content in rvprop when fetchContent = true" in {
     val stub = SyncBackendStub
       .whenRequestMatches(req =>
         req.uri.params.get("rvprop").exists(_.contains("content")) &&
@@ -123,7 +123,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
       .thenRespondAdjust(page2Json)
 
     val wiki = Wiki("test.wikipedia.org", stub)
-    val pages = wiki.revisionsById(Seq(15580374L), fetchContent = true)
+    val pages = wiki.revisionsByPageId(Seq(15580374L), fetchContent = true)
     pages should have size 1
     pages.head.revisions should have size 2
     pages.head.revisions.forall(_.content.isDefined) shouldBe true

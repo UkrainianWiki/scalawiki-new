@@ -6,7 +6,7 @@ import org.scalatest.matchers.should.Matchers
 import ua.org.wikimedia.scalawiki.{CatsEffectTestHelpers, TestFixtures, Wiki}
 import ua.org.wikimedia.scalawiki.cats.syntax._
 
-class RevisionsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHelpers {
+class RevisionsCatsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHelpers {
 
   private def loadFixture(name: String): String =
     TestFixtures.loadFixture("/revisions", name)
@@ -31,7 +31,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHelpers
     pages.flatMap(_.revisions).map(_.revid) shouldBe List(1182154321L, 1182154000L)
   }
 
-  "revisionsStreamById" should "stream pages and handle continuation" in {
+  "revisionsStreamByPageId" should "stream pages and handle continuation" in {
     val stub = ioStub
       .whenRequestMatches(_.uri.params.get("rvcontinue").isEmpty)
       .thenRespondAdjust(page1Json)
@@ -39,7 +39,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHelpers
       .thenRespondAdjust(page2Json)
 
     val wiki = Wiki[IO]("test.wikipedia.org", stub)
-    val pages = wiki.revisionsStreamById(Seq(15580374L)).compile.toList.unsafeRunSync()
+    val pages = wiki.revisionsStreamByPageId(Seq(15580374L)).compile.toList.unsafeRunSync()
 
     pages should have size 2
     pages.map(_.pageid) shouldBe List(15580374L, 15580374L)
@@ -88,7 +88,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHelpers
     pages.flatMap(_.revisions).forall(_.content.isDefined) shouldBe true
   }
 
-  "revisionsStreamById" should "omit content from rvprop by default" in {
+  "revisionsStreamByPageId" should "omit content from rvprop by default" in {
     val stub = ioStub
       .whenRequestMatches(req =>
         req.uri.params.get("rvprop").exists(!_.contains("content")) &&
@@ -102,12 +102,12 @@ class RevisionsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHelpers
       .thenRespondAdjust(page2NoContentJson)
 
     val wiki = Wiki[IO]("test.wikipedia.org", stub)
-    val pages = wiki.revisionsStreamById(Seq(15580374L)).compile.toList.unsafeRunSync()
+    val pages = wiki.revisionsStreamByPageId(Seq(15580374L)).compile.toList.unsafeRunSync()
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isEmpty) shouldBe true
   }
 
-  "revisionsStreamById" should "include content in rvprop when fetchContent = true" in {
+  "revisionsStreamByPageId" should "include content in rvprop when fetchContent = true" in {
     val stub = ioStub
       .whenRequestMatches(req =>
         req.uri.params.get("rvprop").exists(_.contains("content")) &&
@@ -122,7 +122,11 @@ class RevisionsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHelpers
 
     val wiki = Wiki[IO]("test.wikipedia.org", stub)
     val pages =
-      wiki.revisionsStreamById(Seq(15580374L), fetchContent = true).compile.toList.unsafeRunSync()
+      wiki
+        .revisionsStreamByPageId(Seq(15580374L), fetchContent = true)
+        .compile
+        .toList
+        .unsafeRunSync()
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isDefined) shouldBe true
   }

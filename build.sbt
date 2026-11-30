@@ -9,9 +9,21 @@ val Fs2Version = "3.13.0"
 val ZioVersion = "2.1.25"
 val PekkoVersion = "1.1.3"
 
+// Live-API tests are tagged Integration and only run with SCALAWIKI_INTEGRATION=1.
+lazy val integrationSettings = Seq(
+  Test / testOptions ++= {
+    if (sys.env.get("SCALAWIKI_INTEGRATION").contains("1")) Nil
+    else
+      Seq(
+        Tests.Argument(TestFrameworks.ScalaTest, "-l", "ua.org.wikimedia.scalawiki.Integration")
+      )
+  }
+)
+
 lazy val core = project
   .in(file("core"))
   .settings(
+    integrationSettings,
     name := "scalawiki-core",
     libraryDependencies ++= Seq(
       "com.softwaremill.sttp.client4" %% "core" % SttpVersion,
@@ -24,6 +36,7 @@ lazy val cats = project
   .in(file("cats"))
   .dependsOn(core % "compile->compile;test->test")
   .settings(
+    integrationSettings,
     name := "scalawiki-cats",
     libraryDependencies ++= Seq(
       "com.softwaremill.sttp.client4" %% "cats" % SttpVersion,
@@ -37,6 +50,7 @@ lazy val zio = project
   .in(file("zio"))
   .dependsOn(core % "compile->compile;test->test")
   .settings(
+    integrationSettings,
     name := "scalawiki-zio",
     libraryDependencies ++= Seq(
       "com.softwaremill.sttp.client4" %% "zio" % SttpVersion,
@@ -50,6 +64,7 @@ lazy val pekko = project
   .in(file("pekko"))
   .dependsOn(core % "compile->compile;test->test")
   .settings(
+    integrationSettings,
     name := "scalawiki-pekko",
     libraryDependencies ++= Seq(
       "com.softwaremill.sttp.client4" %% "pekko-http-backend" % SttpVersion,

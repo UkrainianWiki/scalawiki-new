@@ -13,14 +13,14 @@ trait RevisionsModule[F[_]] extends Site with HttpClient[F] {
       limit: Int = 10,
       fetchContent: Boolean = false
   ): F[List[Page]] =
-    revisionsFetch(token => buildUrl(titles, None, limit, token, fetchContent))
+    revisionsFetch(token => revisionsUrl(titles, Nil, limit, token, fetchContent))
 
-  def revisionsById(
-      ids: Seq[Long],
+  def revisionsByPageId(
+      pageIds: Seq[Long],
       limit: Int = 10,
       fetchContent: Boolean = false
   ): F[List[Page]] =
-    revisionsFetch(token => buildUrl(Nil, Some(ids), limit, token, fetchContent))
+    revisionsFetch(token => revisionsUrl(Nil, pageIds, limit, token, fetchContent))
 
   private def revisionsFetch(url: Option[String] => Uri): F[List[Page]] = {
     val monad = backend.monad
@@ -38,9 +38,9 @@ trait RevisionsModule[F[_]] extends Site with HttpClient[F] {
     go(None, Map.empty)
   }
 
-  private[scalawiki] def buildUrl(
+  private[scalawiki] def revisionsUrl(
       titles: Seq[String],
-      ids: Option[Seq[Long]],
+      pageIds: Seq[Long],
       limit: Int,
       rvcontinue: Option[String],
       fetchContent: Boolean
@@ -58,7 +58,7 @@ trait RevisionsModule[F[_]] extends Site with HttpClient[F] {
     )
     val withTargets =
       if (titles.nonEmpty) base.addParam("titles", titles.mkString("|"))
-      else base.addParam("pageids", ids.get.mkString("|"))
+      else base.addParam("pageids", pageIds.mkString("|"))
     withTargets.addParam("rvcontinue", rvcontinue)
   }
 }

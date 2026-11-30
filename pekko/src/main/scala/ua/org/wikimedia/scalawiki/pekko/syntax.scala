@@ -26,11 +26,11 @@ final class WikiPekkoSyntax(private val wiki: Wiki[Future]) {
       ec: ExecutionContext
   ): Source[CategoryMember, NotUsed] =
     Source
-      .unfoldAsync(Option(wiki.buildUrl(title, limit)): Option[Uri]) {
+      .unfoldAsync(Option(wiki.categoryMembersUrl(title, limit)): Option[Uri]) {
         case None      => Future.successful(None)
         case Some(url) =>
           wiki.get[CategoryMembersResponse](url).map { response =>
-            val nextUrl = response.continue.map(t => wiki.buildUrl(title, limit, Some(t)))
+            val nextUrl = response.continue.map(t => wiki.categoryMembersUrl(title, limit, Some(t)))
             Some((nextUrl, response.members))
           }
       }
@@ -41,14 +41,14 @@ final class WikiPekkoSyntax(private val wiki: Wiki[Future]) {
       limit: Int = 10,
       fetchContent: Boolean = false
   )(implicit ec: ExecutionContext): Source[Page, NotUsed] =
-    revisionsStream(token => wiki.buildUrl(titles, None, limit, token, fetchContent))
+    revisionsStream(token => wiki.revisionsUrl(titles, Nil, limit, token, fetchContent))
 
-  def revisionsStreamById(
-      ids: Seq[Long],
+  def revisionsStreamByPageId(
+      pageIds: Seq[Long],
       limit: Int = 10,
       fetchContent: Boolean = false
   )(implicit ec: ExecutionContext): Source[Page, NotUsed] =
-    revisionsStream(token => wiki.buildUrl(Nil, Some(ids), limit, token, fetchContent))
+    revisionsStream(token => wiki.revisionsUrl(Nil, pageIds, limit, token, fetchContent))
 
   private def revisionsStream(
       url: Option[String] => Uri
