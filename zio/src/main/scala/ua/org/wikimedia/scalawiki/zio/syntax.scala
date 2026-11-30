@@ -40,6 +40,12 @@ final class WikiZioSyntax(private val wiki: Wiki[Task]) {
     }
   }
 
+  /** Stream revisions lazily by page title, one API response per chunk.
+    *
+    * Emits one [[ua.org.wikimedia.scalawiki.model.Page]] fragment per API response, so the same
+    * title can appear more than once, each time with a later slice of its revisions. This keeps the
+    * stream lazy; use `revisionsByTitle` in core to get fragments merged by title.
+    */
   def revisionsStreamByTitle(
       titles: Seq[String],
       limit: Int = 10,

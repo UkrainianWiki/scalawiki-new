@@ -1,6 +1,5 @@
 package ua.org.wikimedia.scalawiki.cats
 
-import cats.effect.Async
 import fs2.{Chunk, Stream}
 import sttp.model.Uri
 import ua.org.wikimedia.scalawiki.Wiki
@@ -24,31 +23,30 @@ final class WikiCatsSyntax[F[_]](private val wiki: Wiki[F]) {
 
   /** Stream category members lazily, one API page per fs2 chunk.
     *
-    * Requires cats.effect.Async[F]. The next HTTP request is only issued when the stream consumer
+    * Requires only cats.Functor[F]. The next HTTP request is only issued when the stream consumer
     * exhausts the current chunk.
     */
   def categoryMembersStream(title: String, limit: Int = 500)(implicit
-      F: Async[F]
+      F: cats.Functor[F]
   ): Stream[F, CategoryMember] = {
-    val startUrl = wiki.categoryMembersUrl(title, limit)
-    Stream.unfoldChunkEval[F, Option[Uri], CategoryMember](Some(startUrl)) {
-      case None      => F.pure(None)
-      case Some(url) =>
-        F.map(wiki.get[CategoryMembersResponse](url)) { response =>
-          val chunk = Chunk.from(response.members)
-          val nextUrl =
-            response.continue.map(token => wiki.categoryMembersUrl(title, limit, Some(token)))
-          Some((chunk, nextUrl))
-        }
+    unfoldPages[CategoryMember] { token =>
+      F.map(wiki.get[CategoryMembersResponse](wiki.categoryMembersUrl(title, limit, token))) {
+        response => (Chunk.from(response.members), response.continue)
+      }
     }
   }
 
-  /** Stream revisions lazily by page title, one API page per fs2 chunk. */
+  /** Stream revisions lazily by page title, one API response per chunk.
+    *
+    * Emits one [[ua.org.wikimedia.scalawiki.model.Page]] fragment per API response, so the same
+    * title can appear more than once, each time with a later slice of its revisions. This keeps the
+    * stream lazy; use `revisionsByTitle` in core to get fragments merged by title.
+    */
   def revisionsStreamByTitle(
       titles: Seq[String],
       limit: Int = 10,
       fetchContent: Boolean = false
-  )(implicit F: Async[F]): Stream[F, Page] =
+  )(implicit F: cats.Functor[F]): Stream[F, Page] =
     revisionsStream(token => wiki.revisionsUrl(titles, Nil, limit, token, fetchContent))
 
   /** Stream revisions lazily by page ID, one API page per fs2 chunk. */
@@ -56,18 +54,25 @@ final class WikiCatsSyntax[F[_]](private val wiki: Wiki[F]) {
       pageIds: Seq[Long],
       limit: Int = 10,
       fetchContent: Boolean = false
-  )(implicit F: Async[F]): Stream[F, Page] =
+  )(implicit F: cats.Functor[F]): Stream[F, Page] =
     revisionsStream(token => wiki.revisionsUrl(Nil, pageIds, limit, token, fetchContent))
 
   private def revisionsStream(
       url: Option[String] => Uri
-  )(implicit F: Async[F]): Stream[F, Page] =
-    Stream.unfoldChunkEval[F, Option[Option[String]], Page](Some(None)) {
-      case None        => F.pure(None)
-      case Some(token) =>
-        F.map(wiki.get[RevisionsResponse](url(token))) { response =>
-          val chunk = Chunk.from(response.pages)
-          Some((chunk, response.continue.map(Some(_))))
-        }
+  )(implicit F: cats.Functor[F]): Stream[F, Page] =
+    unfoldPages[Page] { token =>
+      F.map(wiki.get[RevisionsResponse](url(token))) { response =>
+        (Chunk.from(response.pages), response.continue)
+      }
     }
+
+  /** One request per step; the next request is issued only after the chunk is consumed. */
+  private def unfoldPages[O](
+      step: Option[String] => F[(Chunk[O], Option[String])]
+  )(implicit F: cats.Functor[F]): Stream[F, O] =
+    Stream
+      .unfoldLoopEval[F, Option[String], Chunk[O]](None) { token =>
+        F.map(step(token)) { case (chunk, next) => (chunk, next.map(Some(_))) }
+      }
+      .flatMap(Stream.chunk)
 }

@@ -2,6 +2,7 @@ package ua.org.wikimedia.scalawiki.action
 
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
+import sttp.client4.testing.SyncBackendStub
 import ua.org.wikimedia.scalawiki.{PekkoTestHelpers, TestFixtures, Wiki}
 import ua.org.wikimedia.scalawiki.pekko.syntax._
 
@@ -121,5 +122,26 @@ class RevisionsPekkoSpec extends AnyFlatSpec with Matchers with PekkoTestHelpers
     val pages = runSource(wiki.revisionsStreamByPageId(Seq(15580374L), fetchContent = true))
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isDefined) shouldBe true
+  }
+
+  "revisionsStreamByTitle" should "emit one fragment per response for a single page" in {
+    val stub = pekkoStub
+      .whenRequestMatches(_.uri.params.get("rvcontinue").isEmpty)
+      .thenRespondAdjust(page1Json)
+      .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
+      .thenRespondAdjust(page2Json)
+    val coreStub = SyncBackendStub
+      .whenRequestMatches(_.uri.params.get("rvcontinue").isEmpty)
+      .thenRespondAdjust(page1Json)
+      .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
+      .thenRespondAdjust(page2Json)
+
+    val wiki = Wiki[Future]("test.wikipedia.org", stub)
+    val pages = runSource(wiki.revisionsStreamByTitle(Seq("Main Page")))
+    val merged = Wiki("test.wikipedia.org", coreStub).revisionsByTitle(Seq("Main Page"))
+
+    pages should have size 2
+    pages.map(_.title).distinct shouldBe List("Main Page")
+    pages.flatMap(_.revisions) shouldBe merged.head.revisions
   }
 }
