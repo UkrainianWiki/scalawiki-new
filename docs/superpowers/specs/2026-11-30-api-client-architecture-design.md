@@ -5,7 +5,8 @@ client that reaches every MediaWiki Action API module and types the ones people 
 has its own plan under `docs/superpowers/plans/2026-11-30-p{N}-*.md`; this document is the spec all
 six plans argue from. It also outlines what comes after them, so that the six projects do not close
 the door on it: an object layer (project 6) and modules for other sources of wiki data (the
-Wikidata entity model, dumps, database access, a markup parser). Those have no plans yet.
+Wikidata entity model, dumps, database access, a markup parser) and a user interface for querying
+and displaying what the object layer exposes. Those have no plans yet.
 
 Status: proposed on 2026-11-30, not yet approved by the owner. Every entry in "Decisions" marked
 *call* was made without the owner's input and is open to correction.
@@ -123,6 +124,7 @@ the TASTy contract, and IDE support is weaker than for plain code.
 | 15 | Selected rows stay the API's result type; each typed module also offers a record selection and a conversion into a fixed, source-independent record | call, after the owner asked for dumps and database access to stay possible |
 | 16 | Dumps (XML, SQL, JSON), database access, the Wikidata entity model and a markup parser are separate later modules on the shared model, each with its own design when taken up | owner, 2026-11-30 |
 | 17 | The high-level object layer is its own project and artifact on top of the query engine, not part of `core` | owner, 2026-11-30 |
+| 18 | A user interface for querying and displaying entities may come on top of the object layer; to keep it possible, kinds and relations of the object layer are described as values, and platform-specific code stays behind `ApiRuntime` and the backend | owner raised it 2026-11-30; the two constraints are a call |
 
 ## Architecture
 
@@ -635,6 +637,11 @@ drop down at any point.
   older clients.
 - **Writing** delegates to `wiki.pages`: `page.save`, `page.edit(summary)(transform)`,
   `file.upload`.
+- **Kinds and relations are values as well as methods.** Each kind of handle and each relation is
+  described by a value (its name, the kind it starts from, the kind it leads to, how it is
+  fetched), collected in a registry; `category.members` is sugar over the `members` relation. A
+  program can then list what can be followed from a given handle without knowing the API, which is
+  what a generic browser or query builder needs (see "User interface" below).
 
 Done when: the legacy read and write patterns and the README examples can be written without
 naming an API module.
@@ -701,6 +708,26 @@ interface, and parsers behind it:
 
 API results stay free of markup semantics: a revision's `content` is a string, and parsing it is
 this module's job.
+
+**User interface** (on top of the object layer). A tool for querying a wiki and browsing the
+results: pick a starting point, follow relations, choose fields, see pages, files, users and
+(with the entity model) Wikidata items as tables and linked views. Whether it is a browser
+application, a server with a web front end, or a notebook-style explorer is open. What it needs
+from the layers below already exists or is cheap to keep:
+
+- *What can be asked:* the generated `ModuleRegistry` (modules, parameters, types, enumerations)
+  is enough to build a form for any module, as the wiki's own API sandbox does from `paraminfo`;
+  the relation registry of the object layer gives the navigable graph.
+- *What came back:* `Fields.labels` names the columns of a selected row, records are plain case
+  classes, and every typed page result keeps its raw JSON for a generic fallback view.
+- *Running in a browser* would mean cross-building `model`, `core` and `objects` for Scala.js.
+  Nothing in the contract prevents it, because everything platform-specific sits behind
+  `ApiRuntime` and the sttp backend, but projects 0 to 5 do not attempt it. Known differences to
+  handle then: no blocking `Identity` runtime; the browser owns cookies, so the cookie jar is
+  bypassed; a page cannot set `User-Agent`, so the operator contact travels in `Api-User-Agent`;
+  cross-origin requests need the API's `origin` parameter; and signing in from a browser needs an
+  OAuth 2 authorisation-code flow, which decision 8 leaves out.
+- A server-side front end needs none of that and can use the JVM artifacts as they are.
 
 ## Testing
 
