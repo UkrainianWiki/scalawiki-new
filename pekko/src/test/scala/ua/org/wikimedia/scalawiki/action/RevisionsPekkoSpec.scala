@@ -43,7 +43,7 @@ class RevisionsPekkoSpec extends AnyFlatSpec with Matchers with PekkoTestHelpers
     val pages = runSource(wiki.revisionsStreamByPageId(Seq(15580374L)))
 
     pages should have size 2
-    pages.map(_.pageid) shouldBe List(15580374L, 15580374L)
+    pages.map(_.pageid) shouldBe List(Some(15580374L), Some(15580374L))
     pages.flatMap(_.revisions).map(_.revid) shouldBe List(1182154321L, 1182154000L)
   }
 

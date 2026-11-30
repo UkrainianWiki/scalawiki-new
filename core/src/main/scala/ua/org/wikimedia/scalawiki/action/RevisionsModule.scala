@@ -32,18 +32,29 @@ trait RevisionsModule[F[_]] extends Site with HttpClient[F] {
 
   private def revisionsFetch(url: Option[String] => Uri): F[List[Page]] = {
     val monad = backend.monad
-    def go(token: Option[String], acc: Map[Long, Page]): F[List[Page]] =
+    // keyed by title (unique per response after normalization); `order` is first-seen order
+    def go(token: Option[String], acc: Map[String, Page], order: Vector[String]): F[List[Page]] =
       monad.flatMap(get[RevisionsResponse](url(token))) { response =>
-        val updatedAcc = response.pages.foldLeft(acc) { (m, page) =>
-          val existing = m.getOrElse(page.pageid, page.copy(revisions = Nil))
-          m.updated(page.pageid, existing.copy(revisions = existing.revisions ++ page.revisions))
+        val (updatedAcc, updatedOrder) = response.pages.foldLeft((acc, order)) {
+          case ((m, o), page) =>
+            m.get(page.title) match {
+              case Some(existing) =>
+                (
+                  m.updated(
+                    page.title,
+                    existing.copy(revisions = existing.revisions ++ page.revisions)
+                  ),
+                  o
+                )
+              case None => (m.updated(page.title, page), o :+ page.title)
+            }
         }
         response.continue match {
-          case Some(next) => go(Some(next), updatedAcc)
-          case None       => monad.unit(updatedAcc.values.toList)
+          case Some(next) => go(Some(next), updatedAcc, updatedOrder)
+          case None       => monad.unit(updatedOrder.map(updatedAcc).toList)
         }
       }
-    go(None, Map.empty)
+    go(None, Map.empty, Vector.empty)
   }
 
   private[scalawiki] def revisionsUrl(

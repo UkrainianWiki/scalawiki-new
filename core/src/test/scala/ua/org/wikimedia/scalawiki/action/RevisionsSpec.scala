@@ -44,7 +44,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
 
     pages should have size 1
     val page = pages.head
-    page.pageid shouldBe 15580374L
+    page.pageid shouldBe Some(15580374L)
     page.revisions should have size 2
     page.revisions.map(_.revid) shouldBe List(1182154321L, 1182154000L)
   }
@@ -127,6 +127,15 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     pages should have size 1
     pages.head.revisions should have size 2
     pages.head.revisions.forall(_.content.isDefined) shouldBe true
+  }
+
+  "revisionsByTitle" should "keep response order and include missing and invalid pages" in {
+    val stub = SyncBackendStub.whenAnyRequest.thenRespondAdjust(loadFixture("missing"))
+    val wiki = Wiki("test.wikipedia.org", stub)
+    val pages = wiki.revisionsByTitle(Seq("Main_Page", "NoSuchPageXyz123", "Bad<Title"))
+    pages.map(_.title) shouldBe List("Main Page", "NoSuchPageXyz123", "Bad<Title")
+    pages.map(_.missing) shouldBe List(false, true, false)
+    pages.map(_.invalid) shouldBe List(false, false, true)
   }
 
   private def capturedParams(call: Wiki[sttp.shared.Identity] => Any): Map[String, String] = {
