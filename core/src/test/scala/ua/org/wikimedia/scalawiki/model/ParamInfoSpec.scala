@@ -53,4 +53,12 @@ class ParamInfoSpec extends AnyFlatSpec with Matchers {
     m.parameters should not be empty
     m.parameters.map(_.name) should contain("title")
   }
+
+  it should "read array parameter type values without JSON quotes" in {
+    val json = loadFixture("categorymembers")
+    val result = read[ParamInfo](json)
+    val prop = result.modules.head.parameters.find(_.name == "prop").get
+    prop.`type`.values should contain("ids")
+    prop.`type`.values should not contain ("\"ids\"")
+  }
 }

@@ -18,8 +18,8 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     response.pages should have size 1
 
     val page = response.pages.head
-    page.pageid shouldBe 15580374
-    page.ns shouldBe 0
+    page.pageid shouldBe Some(15580374L)
+    page.ns shouldBe Some(0)
     page.title shouldBe "Main Page"
     page.revisions should have size 1
 
@@ -31,6 +31,20 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     rev.timestamp shouldBe "2023-10-27T14:55:10Z"
     rev.comment shouldBe "Fixed a typo"
     rev.content shouldBe Some("This is the content of the page...")
+  }
+
+  it should "parse missing and invalid pages" in {
+    val response = read[RevisionsResponse](loadFixture("missing"))
+    response.pages should have size 3
+    response.pages(1) shouldBe Page(title = "NoSuchPageXyz123", ns = Some(0), missing = true)
+    response.pages(2).invalid shouldBe true
+    response.pages(2).pageid shouldBe None
+  }
+
+  it should "parse a revision with hidden user and comment" in {
+    val rev = read[RevisionsResponse](loadFixture("missing")).pages.head.revisions.head
+    rev.user shouldBe ""
+    rev.comment shouldBe ""
   }
 
   "Revision" should "parse from a JSON object" in {

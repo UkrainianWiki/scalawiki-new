@@ -1,6 +1,6 @@
 package ua.org.wikimedia.scalawiki.model
 
-import ujson.{Arr, Obj, Str}
+import ujson.{Arr, Str}
 import upickle.default._
 
 case class ParamInfo(
@@ -12,7 +12,8 @@ object ParamInfo {
   val paraminfoFieldR: Reader[ParamInfo] = macroR[ParamInfo]
 
   implicit val paraminfoR: Reader[ParamInfo] =
-    reader[ujson.Value].map[ParamInfo] { case Obj(obj) =>
+    reader[ujson.Value].map[ParamInfo] { v =>
+      val obj = v.obj
       obj("paraminfo").transform(paraminfoFieldR)
     }
 }
@@ -55,7 +56,8 @@ case class ParameterType(values: List[String])
 object ParameterType {
   implicit val parameterTypeReader: Reader[ParameterType] =
     reader[ujson.Value].map[ParameterType] {
-      case Arr(arr) => ParameterType(arr.map(_.toString).toList)
+      case Arr(arr) => ParameterType(arr.map(_.str).toList)
       case Str(str) => ParameterType(List(str))
+      case other    => ParameterType(List(other.render()))
     }
 }
