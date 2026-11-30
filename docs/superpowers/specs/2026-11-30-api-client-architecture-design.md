@@ -712,7 +712,10 @@ Those row types can be generated from MediaWiki's schema file (`sql/tables.json`
 of tables with columns, types and indexes), the way request parameters are generated from
 `paraminfo`; replica views differ from the base tables, so the generator needs a list of
 exceptions. Replicas allow no joins across databases and no connection pools, are not reachable
-from the internet and withhold page text, and every link relation goes through `linktarget`. Titles in the database use underscores and a
+from the internet and withhold page text, and every link relation goes through `linktarget`.
+Montage, the Python jury tool, is the working example to learn from: the files of a category and
+the first and latest upload of 500 files per query, combined across two replica hosts by the
+client (see the addendum). Titles in the database use underscores and a
 separate namespace column, which `Title` and `TitleCodec` already model.
 
 The choice of a Scala database library is open and is made in that module's design. The structure

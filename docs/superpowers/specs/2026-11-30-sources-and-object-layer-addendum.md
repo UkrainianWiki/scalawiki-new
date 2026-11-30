@@ -2,7 +2,7 @@
 
 Three sketches that test the design in
 [2026-11-30-api-client-architecture-design.md](2026-11-30-api-client-architecture-design.md)
-against sources other than the Action API and against what its two real consumers do: a field
+against sources other than the Action API and against what three real consumers do: a field
 mapping for the shared records, a matrix of what each source can serve, and usage examples written
 as the code a caller would write. They are sketches, not plans. Where they changed the design or a
 plan, the last section says so and the change has been made in the same commit.
@@ -11,10 +11,11 @@ How the facts were obtained, all on 2026-11-30: format details were read from th
 MediaWiki's schema file and manual pages, the wiki replicas help page, the Wikibase JSON
 specification, dump directory listings and the first bytes of real dump files, and from live API
 responses of public wikis. The consumer scenarios were read from the default branches of legacy
-scalawiki (last commit 2026-10-28) and of the jury tool that uses it (last commit 2026-11-21).
+scalawiki (last commit 2026-10-28), of the jury tool that uses it (last commit 2026-11-21), and of
+Montage, the Python jury tool that runs on Toolforge (commit `b61e1da` of 2026-11-30).
 "Not verified" at the end lists what rests on less than that.
 
-## 1. What the two consumers do
+## 1. What three consumers do
 
 **The contest bots (legacy scalawiki, `scalawiki-wlx` and `scalawiki-bots`).**
 
@@ -54,7 +55,31 @@ scalawiki (last commit 2026-10-28) and of the jury tool that uses it (last commi
   had to be written, the user agent is generic, and chart and statistics dependencies come along
   with the client.
 
-What both ask of a high-level API: a stream of the files of a category or of the pages embedding a
+**Montage (a jury tool in Python that reads the database replicas).** It is the only one of the
+three that uses a database, and it shows what the later `db` module is for.
+
+- The files of a category come from one query on the Commons replica: `categorylinks` joined to
+  `linktarget` and `page`. Since September 2026 the link tables are on a separate replica host, so
+  Montage opens a second connection there and combines the results itself.
+- File details come from a second query, 500 names or file ids at a time: `file` joined to
+  `filerevision`, `actor` and `filetypes`, with a subquery for the earliest revision that is not
+  deleted. One query gives the first uploader and upload date, the latest version's size and MIME
+  type, and whether the file was uploaded again.
+- A bare number in an import list is classified as a page id or a revision id by two small queries.
+- A connection is opened per lookup and closed afterwards; credentials come from the Toolforge
+  configuration file; hosts can be overridden.
+- In local development the replicas are out of reach, so the same lookups fall back to the tool's
+  own public web endpoints. Lookups by file id have no fallback.
+- The Action API is used where it suits: image info and thumbnails for display, user search,
+  category autocomplete, and one call that turns a user name into a global account id.
+  Thumbnails are addressed through `Special:Redirect/file/{name}` with a width, with no address
+  arithmetic.
+- Its rules need the first uploader and upload date (contest window, conflict of interest with
+  jurors), dimensions and MIME type. Nothing is refreshed after import.
+- It stores the uploader's local account id beside its own users' global ids and compares names
+  only: the two kinds of id do not meet.
+
+What all three ask of a high-level API: a stream of the files of a category or of the pages embedding a
 template, with chosen properties and the text of the same revision; a one-response step with a
 cursor that can be stored; a cheap "what changed" sweep; a report of missing, deleted and moved
 pages instead of silence; thumbnails from the server; template parameters read and rewritten
@@ -178,6 +203,8 @@ the database column.
 | revisions of a page | `prop=revisions` | yes | **no** (not published) | history dumps, in file order | no | no |
 | contributions of a user | `usercontribs` | yes, through a dedicated view | no | scan | no | no |
 | versions of a file | `prop=imageinfo` | yes | current version only, no uploader name | no | no | no |
+| a file's first upload (who, when) | every version of each file must be read | one query for 500 files | no | no | no | no |
+| a file by its file id | no | yes | no | no | no | no |
 | a page's Wikidata item | `pageprops` (`wikibase_item`) | `page_props` | scan (`page_props`) | no | yes (`wikibase_item`) | scan of site links |
 | an item's statements and site links | `wbgetentities` | no | no | no | no | yes, one entity per line |
 
@@ -223,6 +250,25 @@ trait Source[F[_]]:
   def follow[A, B](relation: Relation[A, B], from: A): Results[F, B]   // fails with Unsupported
   def pages(keys: Seq[PageKey]): Results[F, PageStatus]                // found, missing, moved, invalid
 ```
+
+What Montage adds to these decisions:
+
+- **It already does "one relation, another source".** Its category and file lookups run on the
+  replicas in production and through web endpoints in development. A source abstraction with the
+  API as one implementation and the database as another is the same idea with types.
+- **The first upload of a file is a need of all three consumers** (the bots' author chain, the
+  jury tool's author resolution, Montage's contest rules) and the clearest case for the database:
+  the API has to read every version of every file. The object layer gets a relation for it, and
+  the `db` module a ready query, returning the first and the latest version and the version count.
+- **Composition across replica hosts belongs inside the `db` module.** A caller asks for the
+  files of a category with their details; that the links and the file tables cannot be joined on
+  the server is the module's business.
+- **A file has three identities**: its name, its page id and, in the new schema, a file id that
+  the API does not expose. A contributor's account id is local to one wiki, and the global account
+  id is a different number from a different source. Records keep the local id; a global id needs
+  its own lookup (open question 5).
+- **Working practice for replicas**: a connection per lookup, value lists of 500, credentials
+  from the platform's configuration file, hosts overridable, a stream in bounded chunks.
 
 Constraints the later modules inherit, found while filling the matrix:
 
@@ -347,7 +393,18 @@ val item = uk.page("Example monument").item                    // through page p
 wikidata.items(rows.flatMap(_.wikidataId)).load.map(e => e.id -> e.statements(P("P625")))
 ```
 
-**I. What an interface asks.**
+**I. The first uploader of each file of a category, from the database (Montage).**
+
+```scala
+val replica = Db.replica("commonswiki")                        // database module, later
+replica.follow(Relations.categoryFiles, cat)                   // links host, combined by the module
+  .loadFiles                                                   // 500 per query
+  .map(f => (f.file, f.first.contributor, f.first.timestamp, f.latest.mime, f.versions))
+```
+
+The same lines run against `commons.source`, at the price of one request per file for the history.
+
+**J. What an interface asks.**
 
 ```scala
 source.relations.filter(_.from == Kind.Category)   // what can be followed from a category here
@@ -392,6 +449,13 @@ Not changed, and why:
    run publishes it was not established.
 4. **The revision-wide hash from a database** for revisions with several slots: the rule above
    returns nothing; whether to compute it was not decided.
+5. **Files and accounts as records of their own.** A file summary (name, page id, file id, first
+   and latest version, version count) and a global account id are wanted by the consumers and are
+   not in the shared model yet. They are left for the object-layer and `db` designs.
+6. **Which file tables to read.** Montage reads `file` and `filerevision` on the Commons replica
+   and treats the migration as done; the schema research found the old tables still being the
+   ones read on Commons. One of the two is out of date; this has to be settled against the
+   replica before the `db` module is designed.
 
 Not verified: that a current Wikimedia dump carries `<upload>` elements (none was seen); the
 meaning of a null `page_content_model`; revision order inside a `<page>`; the columns of the
