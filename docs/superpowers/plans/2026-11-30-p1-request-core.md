@@ -20,9 +20,9 @@
 - The set of methods on `Wiki` is closed: `config`, `request`, `call`, two `pager` overloads. `query`, `site`, `pages` and `session` belong to later projects and are not stubbed.
 - `ujson.Value` is public only in the raw tier (`ApiResponse.body`, `ApiMessage.data`, `ApiError.data`) and in the existing `MetadataItem.value`.
 - Public API breaks are allowed (version `0.1.0-SNAPSHOT`, no consumers). The four old public methods and the per-action stream methods are replaced, not aliased.
-- `sbt test` passes offline after every task. Live tests are tagged `Integration` and run only with `SCALAWIKI_INTEGRATION=1`.
+- `sbt test` passes offline after every task. Live tests are tagged `Integration` and run only with `MEDIAWIKI4S_INTEGRATION=1`.
 - `sbt scalafmtCheckAll` passes after every task (scalafmt 3.11.5, `maxColumn = 100`, `runner.dialect = scala3`).
-- Privacy rules of `CLAUDE.md`: fixtures use `ExampleUser`, `ExampleBot`, `example.org` with synthetic ids and dates; a recorded response is sanitised before it is saved; no contact in code (the operator's comes from `SCALAWIKI_USER_AGENT`); commit messages and files carry no names, accounts, addresses or local paths. Hooks are enabled (`git config core.hooksPath .githooks`); `--no-verify` is never used.
+- Privacy rules of `CLAUDE.md`: fixtures use `ExampleUser`, `ExampleBot`, `example.org` with synthetic ids and dates; a recorded response is sanitised before it is saved; no contact in code (the operator's comes from `MEDIAWIKI4S_USER_AGENT`); commit messages and files carry no names, accounts, addresses or local paths. Hooks are enabled (`git config core.hooksPath .githooks`); `--no-verify` is never used.
 - Stage by path (`git add core …`), never the whole tree: the working tree may hold untracked material that is not part of this work. Commits stay on the feature branch; landing on `main` is a separate, grouped step.
 
 ## Review Focus
@@ -44,11 +44,11 @@
 - **Two pipeline rules of the spec are left to Project 3,** which is the first to send such requests: `action=login`, `clientlogin` and `logout` carry no `Promise-Non-Write-API-Action` header, and a request with a token type is always a POST with `token` as its last parameter.
 - **Build layout of the test kit.** sbt rejects `core(test) → testkit → core` as a cycle, so `core`'s test configuration compiles the kit's source directory directly; `cats`, `zio` and `pekko` get the kit through `core % "test->test"`; the `testkit` project publishes the same sources.
 - **Interim response sides.** `Revisions` and `ImageInfo` emit one fragment per page per response through `Pager` and offer a pure `merge`; Project 2 replaces both with `PropModule` and `Fields`. `Revision` and imageinfo `Props` keep their sentinel defaults until then.
-- **Imports.** Scala 3 wildcard imports skip givens: `import ua.org.wikimedia.scalawiki.cats.syntax.{*, given}` (same for `zio`).
+- **Imports.** Scala 3 wildcard imports skip givens: `import ua.org.wikimedia.mediawiki4s.cats.syntax.{*, given}` (same for `zio`).
 
 ## File structure
 
-Roots: `MAIN` = `core/src/main/scala/ua/org/wikimedia/scalawiki`, `TEST` = `core/src/test/scala/ua/org/wikimedia/scalawiki`, `RES` = `core/src/test/resources`, `KIT` = `testkit/src/main/scala/ua/org/wikimedia/scalawiki/testkit`.
+Roots: `MAIN` = `core/src/main/scala/ua/org/wikimedia/mediawiki4s`, `TEST` = `core/src/test/scala/ua/org/wikimedia/mediawiki4s`, `RES` = `core/src/test/resources`, `KIT` = `testkit/src/main/scala/ua/org/wikimedia/mediawiki4s/testkit`.
 
 | Path | Change | Responsibility |
 |---|---|---|
@@ -93,7 +93,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   def continued(continuation: Continuation): ApiRequest      // param(key, Single(value)) for every key
   object Continuation:
     def apply(params: Map[String, String]): Continuation
-    private[scalawiki] def fromJson(value: ujson.Value): Continuation   // strings as they are, anything else as ujson writes it
+    private[mediawiki4s] def fromJson(value: ujson.Value): Continuation   // strings as they are, anything else as ujson writes it
   extension (c: Continuation) def params: Map[String, String]
   object ApiCall:
     def apply[R](request: => ApiRequest)(decode: ApiResponse => R): ApiCall[R]
@@ -137,11 +137,11 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
     def hasContact: Boolean   // not Default, and contains "@", "://" or "User:"
   object UserAgent:
     val Default: UserAgent                          // the text of HttpClient.DefaultUserAgent, moved unchanged
-    def from(env: Map[String, String]): UserAgent   // SCALAWIKI_USER_AGENT when not blank, else Default
+    def from(env: Map[String, String]): UserAgent   // MEDIAWIKI4S_USER_AGENT when not blank, else Default
     def fromEnv: UserAgent                          // from(sys.env)
   object WikiConfig:
     def forHost(host: String): WikiConfig           // https://{host}/w/api.php
-    val logWarning: ApiMessage => Unit              // System.Logger "ua.org.wikimedia.scalawiki", level WARNING
+    val logWarning: ApiMessage => Unit              // System.Logger "ua.org.wikimedia.mediawiki4s", level WARNING
     val WikimediaDomains: Set[String]
     def isWikimediaHost(host: String): Boolean      // a listed domain or a subdomain of one
   // on RetryPolicy:
@@ -151,8 +151,8 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
 - `WikiConfig` requires `1 <= maxConcurrent <= 3`.
 
 - [ ] **Step 1: Write the failing tests.** `WikiConfigSpec` (`agent` = `"ExampleBot/1.0 (https://example.org/ExampleBot)"`):
-  - `"UserAgent.Default" should "name the project page and no contact"`: `.value should startWith("ScalaWiki/")`; `.value should include("/scalawiki-new")`; `.value should not include "@"`; `.hasContact shouldBe false`; `HttpClient.DefaultUserAgent shouldBe UserAgent.Default.value`.
-  - `"UserAgent.from" should "prefer a SCALAWIKI_USER_AGENT that is not blank"`: `from(Map("SCALAWIKI_USER_AGENT" -> agent)) shouldBe UserAgent(agent)`; with value `"  "` and with `Map.empty` it is `UserAgent.Default`.
+  - `"UserAgent.Default" should "name the project page and no contact"`: `.value should startWith("mediawiki4s/")`; `.value should include("/scalawiki-new")`; `.value should not include "@"`; `.hasContact shouldBe false`; `HttpClient.DefaultUserAgent shouldBe UserAgent.Default.value`.
+  - `"UserAgent.from" should "prefer a MEDIAWIKI4S_USER_AGENT that is not blank"`: `from(Map("MEDIAWIKI4S_USER_AGENT" -> agent)) shouldBe UserAgent(agent)`; with value `"  "` and with `Map.empty` it is `UserAgent.Default`.
   - `"hasContact" should "need a contact, not just another name"`: `UserAgent(agent).hasContact shouldBe true`; `UserAgent("ExampleBot/1.0 (bot@example.org)").hasContact shouldBe true`; `UserAgent("ExampleBot/1.0").hasContact shouldBe false`.
   - `"WikiConfig.forHost" should "derive the endpoint and carry the spec's defaults"`: for `c = WikiConfig.forHost("example.org")`: `c.endpoint.toString shouldBe "https://example.org/w/api.php"`; `(c.maxLag, c.maxConcurrent, c.writeInterval, c.dryRun) shouldBe (Some(5), 1, 10.seconds, false)`; `c.retry shouldBe RetryPolicy(10, 5.seconds, 120.seconds, 5.seconds)`.
   - `"WikiConfig" should "reject maxConcurrent outside 1 to 3"`: `c.copy(maxConcurrent = 0)` and `c.copy(maxConcurrent = 4)` throw `IllegalArgumentException`.
@@ -175,7 +175,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
 - Consumes: `ApiRequest`, `ParamValue`, `FilePart` (Task 1), `WikiConfig` (Task 2).
 - Produces:
   ```scala
-  private[scalawiki] object Pipeline:
+  private[mediawiki4s] object Pipeline:
     val NoMaxLagActions: Set[String] = Set("paraminfo", "login", "clientlogin", "logout")
     val MaxGetBytes: Int = 2000
     enum Transport { case Get, PostForm, PostMultipart }
@@ -282,7 +282,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
 
 **Interfaces:**
 - Consumes: `ApiRuntime`, `Cell` (Task 5), `WikiConfig`, `UserAgent` (Task 2).
-- Produces (package `ua.org.wikimedia.scalawiki.testkit`):
+- Produces (package `ua.org.wikimedia.mediawiki4s.testkit`):
   ```scala
   object Fixtures:
     def load(directory: String, name: String): String        // classpath {directory}/{name}.json
@@ -335,7 +335,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   Test / unmanagedSourceDirectories +=
     (ThisBuild / baseDirectory).value / "testkit" / "src" / "main" / "scala",
 
-  lazy val testkit = project.in(file("testkit")).dependsOn(core).settings(name := "scalawiki-testkit")
+  lazy val testkit = project.in(file("testkit")).dependsOn(core).settings(name := "mediawiki4s-testkit")
   // root: .aggregate(core, testkit, cats, zio, pekko)
   ```
 
@@ -364,7 +364,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
 - Consumes: Tasks 1 to 6.
 - Produces:
   ```scala
-  private[scalawiki] final class Pipeline[F[_]](config: WikiConfig, backend: Backend[F], runtime: ApiRuntime[F]):
+  private[mediawiki4s] final class Pipeline[F[_]](config: WikiConfig, backend: Backend[F], runtime: ApiRuntime[F]):
     def run(request: ApiRequest): F[ApiResponse]
   // in object Pipeline:
   def retryDelay(policy: RetryPolicy, write: Boolean, failure: Throwable,
@@ -376,7 +376,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   - `retryDelay` returns a wait for: `HttpError` 429; `ApiError` `maxlag`, `readonly`, `ratelimited`; for reads only, `HttpError` 5xx, any `sttp.client4.SttpClientException`, `DecodeError`, and `ApiError` whose code starts with `internal_api_error_DB`; for writes, also `SttpClientException.ConnectException`. The wait is `min(retryAfter, maxDelay)` when `Retry-After` was sent, else `backoff(failedAttempts)`; for `maxlag` at least `lagFloor`. Everything else is `None`.
   - Attempts run through `runtime.loop`. After `maxAttempts` failed attempts the result is `RetriesExhausted(maxAttempts, last)`.
   - The whole of `run`, waits included, holds a permit of one limiter built with `runtime.unsafeLimiter(config.maxConcurrent)`. A write also holds the permit of a second, one-permit limiter and first sleeps until `writeInterval` has passed on `runtime.monotonic` since the previous write finished.
-  - Warnings of a response are passed to `config.onWarning` in order. Before the first request of a pipeline, once, `onWarning(ApiMessage("scalawiki-user-agent-contact", …, None, ujson.Null))` when `isWikimediaHost(endpoint host)` and not `userAgent.hasContact`.
+  - Warnings of a response are passed to `config.onWarning` in order. Before the first request of a pipeline, once, `onWarning(ApiMessage("mediawiki4s-user-agent-contact", …, None, ujson.Null))` when `isWikimediaHost(endpoint host)` and not `userAgent.hasContact`.
 
 - [ ] **Step 1: Write the failing tests.** `fixture(steps*)(config = TestWiki.config)` gives `(pipeline, backend, time)` with `backend = ScriptedBackend.sync(steps*)`, `time = VirtualTime[Identity]`, `pipeline = new Pipeline(config, backend, time)`. `q` = `ApiRequest("query", "list" -> Single("allpages"))`; `ok` = `Reply.json("""{"batchcomplete":true}""")`; `qStep(reply)` = `Step.api("action" -> "query", "list" -> "allpages")(reply)`; `seen` is a buffer filled by `onWarning`.
   - `"run" should "send a read as GET with the User-Agent and the fixed parameters"`: script `Step.api("action" -> "paraminfo", "modules" -> "query+categorymembers")(ok)`: `sent.method shouldBe "GET"`; `sent.headers("user-agent") shouldBe TestWiki.userAgent.value`; `sent.uri should include("modules=query%2Bcategorymembers")`.
@@ -391,7 +391,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   - `it should "not resend a write after a read failure, but retry one the server refused"`: a write answered by `Reply.fail(new java.io.IOException("reset"))` throws an `SttpClientException` and `backend.sent should have size 1`. A write answered by `Reply.json("""{"errors":[{"code":"ratelimited","text":"slow","module":"main"}]}""")` then `ok` succeeds with `time.slept shouldBe Vector(5.seconds)`.
   - `it should "space writes by writeInterval and leave reads alone"`: write, read, write against three `ok` steps: `time.slept shouldBe Vector(10.seconds)`.
   - `it should "pass warnings to onWarning and return them"`: `qStep(Reply.fixture("/warnings", "unrecognizedvalues"))`: `seen.map(_.code) shouldBe List("unrecognizedvalues")`; `response.warnings shouldBe seen.toList`.
-  - `it should "warn once about a missing contact on a Wikimedia host"`: `WikiConfig.forHost("test.wikipedia.org").copy(userAgent = UserAgent.Default, maxLag = None, onWarning = seen += _)`, two requests: `seen.map(_.code) shouldBe List("scalawiki-user-agent-contact")`. With `TestWiki.userAgent` on that host, and with `UserAgent.Default` on `example.org`: `seen shouldBe empty`.
+  - `it should "warn once about a missing contact on a Wikimedia host"`: `WikiConfig.forHost("test.wikipedia.org").copy(userAgent = UserAgent.Default, maxLag = None, onWarning = seen += _)`, two requests: `seen.map(_.code) shouldBe List("mediawiki4s-user-agent-contact")`. With `TestWiki.userAgent` on that host, and with `UserAgent.Default` on `example.org`: `seen shouldBe empty`.
   - `it should "run every request inside a permit of a limiter with maxConcurrent permits"`: a counting `ApiRuntime[Identity]` wrapper, private to this spec, records `unsafeLimiter` arguments and `withPermit` calls; with `config.copy(maxConcurrent = 3)` and two reads: `limiterPermits should contain(3)`; `permitsTaken shouldBe 2`.
   - `it should "fail inside Future, not when called, and retry there too"`: with `ScriptedBackend.future` and `VirtualTime[Future]`: `run(ApiRequest("edit", token = Some("csrf")))` returns a `Future` failed with `IllegalArgumentException`; a 429 then `ok` succeeds and `Await.result(time.slept, 5.seconds) shouldBe Vector(5.seconds)`.
 - [ ] **Step 2:** Run `sbt "core/testOnly *PipelineSpec"`. Expected: does not compile (`class Pipeline` missing).
@@ -410,7 +410,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
 - Produces, added:
   ```scala
   object Pager:
-    private[scalawiki] def fromStep[F[_], A](monad: MonadError[F], runtime: ApiRuntime[F])(
+    private[mediawiki4s] def fromStep[F[_], A](monad: MonadError[F], runtime: ApiRuntime[F])(
         step: Option[Continuation] => F[Batch[A]]): Pager[F, A]
     extension [A](pager: Pager[Identity, A]) def iterator: Iterator[A]
   ```
@@ -477,7 +477,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
 - Delete: `TEST/action/CategoryMembersSpec.scala`, `TEST/action/CategoryMembersIntegrationSpec.scala`; in `TEST/model/CategoryMembersSpec.scala` the three `CategoryMembersResponse` cases (the `CategoryMember` case stays)
 
 **Interfaces:**
-- Produces (package `ua.org.wikimedia.scalawiki.modules`):
+- Produces (package `ua.org.wikimedia.mediawiki4s.modules`):
   ```scala
   final class CategoryMembersParams /* private constructor */:
     def limit(n: Int): CategoryMembersParams             // cmlimit
@@ -503,7 +503,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   - `"CategoryMembersParams" should "yield prefixed wire names"`: ``CategoryMembersParams("Category:Test").limit(10).namespace(0, 14).`type`("page", "subcat").toParams shouldBe Vector("cmtitle" -> Single("Category:Test"), "cmlimit" -> Single("10"), "cmnamespace" -> Multi(Seq("0", "14")), "cmtype" -> Multi(Seq("page", "subcat")))``; `CategoryMembersParams.byPageId(7L).toParams shouldBe Vector("cmpageid" -> Single("7"))`.
 
   The integration spec keeps the host and category of the deleted one, `taggedAs Integration`: `Wiki(host).pager(CategoryMembers(category)).all` has more than 1000 members, each with `pageid > 0` and a title.
-- [ ] **Step 2:** Run `sbt "core/testOnly ua.org.wikimedia.scalawiki.modules.CategoryMembersSpec"`. Expected: does not compile.
+- [ ] **Step 2:** Run `sbt "core/testOnly ua.org.wikimedia.mediawiki4s.modules.CategoryMembersSpec"`. Expected: does not compile.
 - [ ] **Step 3:** Implement the binding; delete the old specs listed above.
 - [ ] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
 - [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: CategoryMembers as a module binding"`.
@@ -557,7 +557,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   - `it should "fail with ApiError(invalidparammix)"`: `base("titles" -> "A|B")(Reply.fixture("/errors", "invalidparammix"))`: `code shouldBe "invalidparammix"`; `info should include("rvlimit")`.
 
   The integration spec keeps the three live cases of the deleted one on the same host and title: `historyByTitle(title, metadata.limit(500))` is not empty; `historyByTitle(title, withContent.limit(1))` taken 1 has content; `byTitles(Seq(title, "Main Page"), withContent)` merged has 2 pages with content.
-- [ ] **Step 2:** Run `sbt "core/testOnly ua.org.wikimedia.scalawiki.modules.RevisionsSpec"`. Expected: does not compile.
+- [ ] **Step 2:** Run `sbt "core/testOnly ua.org.wikimedia.mediawiki4s.modules.RevisionsSpec"`. Expected: does not compile.
 - [ ] **Step 3:** Implement the binding; delete the old specs listed above.
 - [ ] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
 - [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: Revisions as a module binding with whole-continue continuation"`.
@@ -593,7 +593,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   - `it should "send sorted iiprop and iilimit=1 by default"`: `ii("File:Albert_Einstein_Head.jpg", "iiprop" -> "sha1|url", "iilimit" -> "1")(basic)` for `Props.url ++ Props.sha1`; `backend.assertExhausted()`.
   - `it should "fail inside the pager for no title and for more than 50"`: `.all` of `ImageInfo(Nil, Props.timestamp)` and of `ImageInfo((1 to 51).map(i => s"File:$i.jpg"), Props.timestamp)` throws `IllegalArgumentException`; `backend.sent shouldBe empty`.
   - Carried over with their assertions unchanged, each against `basic` through `wiki.pager(ImageInfo(…)).all.head.infos.head`: `"expose requested fields via named tuple"`, `"support combined props with numeric types"`, `"parse metadata list"`, `"parse numeric and nested metadata values"`, `"parse extmetadata hidden flag"`, and `"Props.++" should "reject duplicate props"`.
-- [ ] **Step 2:** Run `sbt "core/testOnly ua.org.wikimedia.scalawiki.modules.ImageInfoSpec"`. Expected: does not compile.
+- [ ] **Step 2:** Run `sbt "core/testOnly ua.org.wikimedia.mediawiki4s.modules.ImageInfoSpec"`. Expected: does not compile.
 - [ ] **Step 3:** Implement the binding; delete `TEST/action/ImageInfoSpec.scala`.
 - [ ] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS (11 cases in the new spec).
 - [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: ImageInfo as a module binding"`.
@@ -692,11 +692,11 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   ```
 - Rules: `action` must be a value of the `action` parameter of the module named `main`, when one is given. Each parameter name must equal `prefix + name` of a parameter of one of `modules`. For a `ParameterType.OneOf`, every value sent must be one of its options. `Multi` needs `multi`, with at most `lowlimit` values; `Flag` needs type `boolean`.
 
-- [ ] **Step 1: Record the fixtures.** This step needs the network once; `SCALAWIKI_USER_AGENT` holds the operator's agent.
+- [ ] **Step 1: Record the fixtures.** This step needs the network once; `MEDIAWIKI4S_USER_AGENT` holds the operator's agent.
 
 ```bash
 for m in json query+revisions query+imageinfo; do
-  curl -sS --get -A "${SCALAWIKI_USER_AGENT:?set an operator User-Agent}" https://test.wikipedia.org/w/api.php \
+  curl -sS --get -A "${MEDIAWIKI4S_USER_AGENT:?set an operator User-Agent}" https://test.wikipedia.org/w/api.php \
     --data-urlencode action=paraminfo --data-urlencode "modules=$m" --data-urlencode helpformat=none \
     --data-urlencode format=json --data-urlencode formatversion=2 \
     | python3 -m json.tool --indent 2 > "core/src/test/resources/paraminfo/${m#query+}.json"
@@ -720,22 +720,22 @@ Sanitise: read each file; a paraminfo response names no account, so the only exp
 ### Task 15: Effect runtimes and stream adapters (`cats`, `zio`, `pekko`)
 
 **Files:**
-- Rewrite: `cats/src/main/scala/ua/org/wikimedia/scalawiki/cats/syntax.scala`, `zio/src/main/scala/ua/org/wikimedia/scalawiki/zio/syntax.scala`, `pekko/src/main/scala/ua/org/wikimedia/scalawiki/pekko/syntax.scala`
+- Rewrite: `cats/src/main/scala/ua/org/wikimedia/mediawiki4s/cats/syntax.scala`, `zio/src/main/scala/ua/org/wikimedia/mediawiki4s/zio/syntax.scala`, `pekko/src/main/scala/ua/org/wikimedia/mediawiki4s/pekko/syntax.scala`
 - Modify: `cats/src/test/…/CatsEffectTestHelpers.scala`, `zio/src/test/…/ZioEffectTestHelpers.scala`, `pekko/src/test/…/PekkoTestHelpers.scala` (each exposes its sttp monad: `CatsMonadAsyncError[IO]`, `RIOMonadAsyncError[Any]`, `FutureMonad`, and a `run`)
-- Test: `cats/src/test/scala/ua/org/wikimedia/scalawiki/cats/{CatsRuntimeSpec,CatsSyntaxSpec,CatsIntegrationSpec}.scala`, `zio/src/test/scala/ua/org/wikimedia/scalawiki/zio/{ZioRuntimeSpec,ZioSyntaxSpec}.scala`, `pekko/src/test/scala/ua/org/wikimedia/scalawiki/pekko/PekkoSyntaxSpec.scala`
+- Test: `cats/src/test/scala/ua/org/wikimedia/mediawiki4s/cats/{CatsRuntimeSpec,CatsSyntaxSpec,CatsIntegrationSpec}.scala`, `zio/src/test/scala/ua/org/wikimedia/mediawiki4s/zio/{ZioRuntimeSpec,ZioSyntaxSpec}.scala`, `pekko/src/test/scala/ua/org/wikimedia/mediawiki4s/pekko/PekkoSyntaxSpec.scala`
 - Delete: every spec under `cats/src/test/…/action/`, `zio/src/test/…/action/`, `pekko/src/test/…/action/`
 
 **Interfaces:**
 - Consumes: `Pager.step`, `ApiRuntime`, `ApiRuntimeBehaviours`, the test kit.
 - Produces:
   ```scala
-  // ua.org.wikimedia.scalawiki.cats.syntax        import …cats.syntax.{*, given}
+  // ua.org.wikimedia.mediawiki4s.cats.syntax        import …cats.syntax.{*, given}
   given catsApiRuntime[F[_]](using cats.effect.Async[F]): ApiRuntime[F]
   extension [F[_], A](pager: Pager[F, A]) def stream(using cats.Functor[F]): fs2.Stream[F, A]
-  // ua.org.wikimedia.scalawiki.zio.syntax         import …zio.syntax.{*, given}
+  // ua.org.wikimedia.mediawiki4s.zio.syntax         import …zio.syntax.{*, given}
   given zioApiRuntime: ApiRuntime[zio.Task]
   extension [A](pager: Pager[zio.Task, A]) def zstream: zio.stream.ZStream[Any, Throwable, A]
-  // ua.org.wikimedia.scalawiki.pekko.syntax       import …pekko.syntax.*   (runtime: core's futureRuntime)
+  // ua.org.wikimedia.mediawiki4s.pekko.syntax       import …pekko.syntax.*   (runtime: core's futureRuntime)
   extension [A](pager: Pager[Future, A]) def source: Source[A, NotUsed]
   ```
 - Library calls (looked up in `target/dep-sources/`):
@@ -790,7 +790,7 @@ Where the deleted stream cases went: "emit all members", "in order across page b
 ### Task 18: Full verification
 
 - [ ] **Step 1:** Run `sbt clean compile test scalafmtCheckAll`. Expected: every suite in `core`, `cats`, `zio`, `pekko` passes offline; `testkit` compiles; no formatting error.
-- [ ] **Step 2:** Run `SCALAWIKI_INTEGRATION=1 sbt test` with `SCALAWIKI_USER_AGENT` set to an operator agent. Expected: the `Integration` cases pass.
+- [ ] **Step 2:** Run `MEDIAWIKI4S_INTEGRATION=1 sbt test` with `MEDIAWIKI4S_USER_AGENT` set to an operator agent. Expected: the `Integration` cases pass.
 - [ ] **Step 3:** Run `git status --short build.sbt core testkit cats zio pekko CLAUDE.md`. Expected: empty, or formatting fixes from Step 1. Stage those paths with `git add -A build.sbt core testkit cats zio pekko CLAUDE.md` and run `python3 scripts/check-private-strings.py --staged`. Expected: no hit. A hit is fixed in the file, never bypassed and never quoted.
 - [ ] **Step 4:** Run `python3 scripts/check-private-strings.py --range origin/main..HEAD`. Expected: no file or message hit from this plan's commits.
 - [ ] **Step 5:** Commit what Step 3 staged, if anything: `git commit -m "chore: request core verification fixes"`.

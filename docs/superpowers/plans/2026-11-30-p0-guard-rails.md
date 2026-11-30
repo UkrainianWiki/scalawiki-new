@@ -10,10 +10,12 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-api-client-architecture-design.md` ("Project 0: guard rails", decision 1).
 
+**Before Task 1 (done 2026-11-30):** the project was renamed to `mediawiki4s` at the owner's request (design decision 23); the suite passed before and after.
+
 ## Global Constraints
 
 - Privacy rules of `CLAUDE.md` apply: no names, account names, addresses or local paths in files or commit messages; hooks enabled (`git config core.hooksPath .githooks`); `--no-verify` is never used.
-- CI runs no live-API tests: `SCALAWIKI_INTEGRATION` is never set in a workflow.
+- CI runs no live-API tests: `MEDIAWIKI4S_INTEGRATION` is never set in a workflow.
 - Third-party actions are pinned by full commit SHA with the tag in a trailing comment, as `.github/workflows/private-strings.yml` does.
 - Workflows declare `permissions: contents: read` and use no secrets, so they also run for pull requests from forks.
 - `sbt scalafmtCheckAll` and `sbt test` pass at the end of every task.

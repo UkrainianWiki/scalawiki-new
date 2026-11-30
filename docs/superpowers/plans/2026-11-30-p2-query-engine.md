@@ -50,7 +50,7 @@
 
 ## File structure
 
-Roots: `MAIN` = `core/src/main/scala/ua/org/wikimedia/scalawiki`, `TEST` = `core/src/test/scala/ua/org/wikimedia/scalawiki`, `RES` = `core/src/test/resources`, `KIT` = `testkit/src/main/scala/ua/org/wikimedia/scalawiki/testkit`.
+Roots: `MAIN` = `core/src/main/scala/ua/org/wikimedia/mediawiki4s`, `TEST` = `core/src/test/scala/ua/org/wikimedia/mediawiki4s`, `RES` = `core/src/test/resources`, `KIT` = `testkit/src/main/scala/ua/org/wikimedia/mediawiki4s/testkit`.
 
 | Path | Change | Responsibility |
 |---|---|---|
@@ -92,15 +92,15 @@ No file changes. Project 1 must have left everything below; if a check fails, st
 
 - [ ] **Step 1:** Run:
   ```bash
-  ls core/src/main/scala/ua/org/wikimedia/scalawiki/api/Pager.scala \
-     core/src/main/scala/ua/org/wikimedia/scalawiki/modules/{CategoryMembers,Revisions,ImageInfo,ParamInfo}.scala \
-     testkit/src/main/scala/ua/org/wikimedia/scalawiki/testkit/{Fixtures,ScriptedBackend,VirtualTime,TestWiki,ParamInfoOracle}.scala \
+  ls core/src/main/scala/ua/org/wikimedia/mediawiki4s/api/Pager.scala \
+     core/src/main/scala/ua/org/wikimedia/mediawiki4s/modules/{CategoryMembers,Revisions,ImageInfo,ParamInfo}.scala \
+     testkit/src/main/scala/ua/org/wikimedia/mediawiki4s/testkit/{Fixtures,ScriptedBackend,VirtualTime,TestWiki,ParamInfoOracle}.scala \
      core/src/test/resources/paraminfo/{main,query,json,categorymembers,revisions,imageinfo}.json
   ```
   Expected: 16 paths printed, no `No such file`.
 - [ ] **Step 2:** Run `git grep -nE "LegacyWiki|PagesByTitle|HttpClient\b" -- "*.scala"`. Expected: no output.
 - [ ] **Step 3:** Run `git grep -nE "def fromStep|def continued|def violations" -- core/src/main testkit/src/main`. Expected: three hits, in `api/Pager.scala`, `api/ApiRequest.scala` and `testkit/ParamInfoOracle.scala`.
-- [ ] **Step 4:** Run `git grep -nE "def (query|site|pages|multiValueLimit)\b" -- core/src/main/scala/ua/org/wikimedia/scalawiki/Wiki.scala`. Expected: no output (Project 1 does not stub them).
+- [ ] **Step 4:** Run `git grep -nE "def (query|site|pages|multiValueLimit)\b" -- core/src/main/scala/ua/org/wikimedia/mediawiki4s/Wiki.scala`. Expected: no output (Project 1 does not stub them).
 - [ ] **Step 5:** Run `grep -n scalaVersion build.sbt`. Expected: `3.8.3` or a `3.9.x`.
 - [ ] **Step 6:** Run `sbt test scalafmtCheckAll`. Expected: every suite passes offline, no formatting error.
 - [ ] **Step 7:** Read `MAIN/Wiki.scala` and note the names under which its private constructor holds the sttp `MonadError[F]` and the `ApiRuntime[F]`; Task 5 exposes them.
@@ -113,11 +113,11 @@ No file changes. Project 1 must have left everything below; if a check fails, st
 
 **Interfaces:**
 - Consumes: nothing from Project 1 but `ujson`.
-- Produces (package `ua.org.wikimedia.scalawiki.query`; every signature below compiled in a scratch build on 3.8.3):
+- Produces (package `ua.org.wikimedia.mediawiki4s.query`; every signature below compiled in a scratch build on 3.8.3):
   ```scala
   // Row.scala: the only file that knows how a selected row is represented
   type RowOf[N <: Tuple, V <: Tuple] = NamedTuple.NamedTuple[N, V]
-  private[scalawiki] object RowOf:
+  private[mediawiki4s] object RowOf:
     def build[N <: Tuple, V <: Tuple](labels: Vector[String], cells: Array[Object]): RowOf[N, V]
     def cell[N <: Tuple, V <: Tuple](row: RowOf[N, V], index: Int): Any
 
@@ -139,7 +139,7 @@ No file changes. Project 1 must have left everything below; if a check fails, st
     // lower priority, in a parent trait:
     given fromUpickle[A](using upickle.default.Reader[A]): FieldReader[A]
 
-  final class Fields[N <: Tuple, V <: Tuple] private[scalawiki] (/* one spec per field */):
+  final class Fields[N <: Tuple, V <: Tuple] private[mediawiki4s] (/* one spec per field */):
     type Row = RowOf[N, V]
     def labels: Vector[String]
     def values: Set[String]
@@ -170,7 +170,7 @@ No file changes. Project 1 must have left everything below; if a check fails, st
       def apply[L <: String & Singleton](label: L, gate: Gate, key: String)(using FieldReader[A])
           : Fields[L *: EmptyTuple, T *: EmptyTuple]
   ```
-- How this answers the five weaknesses of `Props`: the constructor is `private[scalawiki]` and every value comes from the DSL; duplicates are a compile error; the field's type is the reader's result type; label, prop value and key are written once; absence is `Option`.
+- How this answers the five weaknesses of `Props`: the constructor is `private[mediawiki4s]` and every value comes from the DSL; duplicates are a compile error; the field's type is the reader's result type; label, prop value and key are written once; absence is `Option`.
 - Rules:
   - `required`: an absent or `null` key throws `NoSuchElementException` naming label and key (the engine turns it into `DecodeError`); merge keeps the earlier value.
   - `optional`: `None` for an absent or `null` key; merge is `earlier.orElse(later)`.
@@ -261,7 +261,7 @@ Decides spec decision 3 before any binding is written on the representation.
 - [ ] **Step 5: On fail, apply the fallback** (verified to compile in the same scratch build, with unchanged field-access syntax):
   - Replace the alias in `MAIN/query/Row.scala` with
     ```scala
-    final class SelectedRow[N <: Tuple, V <: Tuple] private[scalawiki] (
+    final class SelectedRow[N <: Tuple, V <: Tuple] private[mediawiki4s] (
         labels: Vector[String], cells: Array[Object]) extends Selectable:
       type Fields = NamedTuple.NamedTuple[N, V]
       def selectDynamic(name: String): Any      // cells(labels.indexOf(name))
@@ -296,7 +296,7 @@ Decides spec decision 3 before any binding is written on the representation.
     final case class Invalid(title0: String, reason: String) extends PageResult[Nothing]
     final case class Special(title0: String) extends PageResult[Nothing]
     final case class Interwiki(title0: String, prefix: String) extends PageResult[Nothing]
-    private[scalawiki] def fromPage[R](page: ujson.Obj)(props: => R): PageResult[R]
+    private[mediawiki4s] def fromPage[R](page: ujson.Obj)(props: => R): PageResult[R]
 
   final case class QueryBatch[+R](pages: Vector[PageResult[R]], titles: TitleMap)   // added
 
@@ -309,7 +309,7 @@ Decides spec decision 3 before any binding is written on the representation.
   object TitleMap:
     final case class Redirect(to: String, fragment: Option[String], interwiki: Option[String])
     val empty: TitleMap
-    private[scalawiki] def fromQuery(query: ujson.Obj): TitleMap
+    private[mediawiki4s] def fromQuery(query: ujson.Obj): TitleMap
 
   trait PropModule[Name <: String & Singleton, R]:
     def name: Name
@@ -376,7 +376,7 @@ Decides spec decision 3 before any binding is written on the representation.
     case RevIds(values: Seq[Long])
     case Generated(module: GeneratorModule)
 
-  final class QueryBuilder[F[_], N <: Tuple, V <: Tuple] private[scalawiki] (/* wiki, page set, modules, redirects */):
+  final class QueryBuilder[F[_], N <: Tuple, V <: Tuple] private[mediawiki4s] (/* wiki, page set, modules, redirects */):
     type Row = RowOf[N, V]
     def titles(titles: Seq[String]): QueryBuilder[F, N, V]
     def pageIds(ids: Seq[Long]): QueryBuilder[F, N, V]
@@ -386,15 +386,15 @@ Decides spec decision 3 before any binding is written on the representation.
         Fields.Distinct[N, Name *: EmptyTuple]
     ): QueryBuilder[F, Tuple.Append[N, Name], Tuple.Append[V, R]]
     def redirects(): QueryBuilder[F, N, V]
-    private[scalawiki] def requests(limit: Int): Vector[ApiRequest]     // one per chunk
+    private[mediawiki4s] def requests(limit: Int): Vector[ApiRequest]     // one per chunk
   object QueryBuilder:
-    private[scalawiki] def start[F[_]](wiki: Wiki[F]): QueryBuilder[F, EmptyTuple, EmptyTuple]
+    private[mediawiki4s] def start[F[_]](wiki: Wiki[F]): QueryBuilder[F, EmptyTuple, EmptyTuple]
 
   // on Wiki[F]
   def query: QueryBuilder[F, EmptyTuple, EmptyTuple]                     // QueryBuilder.start(this)
-  private[scalawiki] def multiValueLimit: F[Int]                         // 50
-  private[scalawiki] def monad: sttp.monad.MonadError[F]
-  private[scalawiki] def runtime: ApiRuntime[F]
+  private[mediawiki4s] def multiValueLimit: F[Int]                         // 50
+  private[mediawiki4s] def monad: sttp.monad.MonadError[F]
+  private[mediawiki4s] def runtime: ApiRuntime[F]
   ```
 - Produces for tests (`TEST/query/QueryTestKit.scala`):
   ```scala
@@ -444,9 +444,9 @@ Decides spec decision 3 before any binding is written on the representation.
   def fragments: Pager[F, PageResult[RowOf[N, V]]]   // what each response holds, one response per step
   def batches: Pager[F, QueryBatch[RowOf[N, V]]]     // one item per complete batch
   def titleMap: F[TitleMap]
-  private[scalawiki] def collect[B](pf: PartialFunction[PageResult[RowOf[N, V]], B]): Pager[F, B]
+  private[mediawiki4s] def collect[B](pf: PartialFunction[PageResult[RowOf[N, V]], B]): Pager[F, B]
   ```
-  and `private[scalawiki] object QueryRun { val ChunkKey = "scalawiki-chunk" }` with the engine class beside it.
+  and `private[mediawiki4s] object QueryRun { val ChunkKey = "mediawiki4s-chunk" }` with the engine class beside it.
 - Rules (the algorithm the signatures do not determine):
   1. **Cursor.** A step's `Continuation` holds the server's keys plus `ChunkKey`, the index of the current chunk (absent means 0). `ChunkKey` is removed before `request.continued(…)`.
   2. **One `batches` step** for chunk `i`:
@@ -516,14 +516,14 @@ Decides spec decision 3 before any binding is written on the representation.
 
 **Interfaces:**
 - Consumes: `QueryBuilder.batches`, `fragments`, `pages` (Task 6); `Continuation(params)` and `continuation.params` (Project 1).
-- Produces: no new member. Rule: a continuation handed out by `pages`, `fragments` or `batches` is a complete resume token. Besides the API's `continue` keys it carries the position in the batch sequence of an explicit page set under the reserved key `scalawiki-batch`, which is never sent to the server. A pager built again from an equal query, on another `Wiki` instance, resumes from it. A consumer that runs one step per job stores `continuation.params` as text and needs nothing else.
+- Produces: no new member. Rule: a continuation handed out by `pages`, `fragments` or `batches` is a complete resume token. Besides the API's `continue` keys it carries the position in the batch sequence of an explicit page set under the reserved key `mediawiki4s-batch`, which is never sent to the server. A pager built again from an equal query, on another `Wiki` instance, resumes from it. A consumer that runs one step per job stores `continuation.params` as text and needs nothing else.
 
 - [ ] **Step 1: Write the failing tests**
   - `"A stored continuation" should "resume a batched title query in a fresh pager"`: 120 titles `T1` to `T120`, `multiValueLimit` 50. The first backend is scripted with the request for `T1` to `T50` only; `val first = wiki.query.titles(titles).prop(Info()).batches.step(None)`; `val saved: Map[String, String] = first.next.get.params`. A second `Wiki` over a backend scripted with the requests for `T51` to `T100` and `T101` to `T120`: `val second = wiki2.query.titles(titles).prop(Info()).batches.step(Some(Continuation(saved)))`; the pages of `second.items` are titled `T51` to `T100`; one more step returns `T101` to `T120` with `next shouldBe None`; `backend2.assertExhausted()`.
   - `it should "resume a generator query"`: a `categorymembers` generator whose first reply carries `"continue":{"gcmcontinue":"page|4142|7","continue":"gcmcontinue||"}` and `batchcomplete`; `saved` contains `"gcmcontinue" -> "page|4142|7"`; the first request of a fresh pager given `Continuation(saved)` carries `gcmcontinue=page|4142|7` and `continue=gcmcontinue||`.
-  - `it should "never send the reserved key"`: in both cases no `SentRequest.params` has the key `scalawiki-batch`.
+  - `it should "never send the reserved key"`: in both cases no `SentRequest.params` has the key `mediawiki4s-batch`.
 - [ ] **Step 2:** Run `sbt "core/testOnly *QueryResumeSpec"`. Expected: FAIL if the batch position lives only inside the pager object; PASS if Task 6 already encoded it in the continuation.
-- [ ] **Step 3:** If failing, move the batch position into the continuation under `scalawiki-batch` and strip that key before a request is built.
+- [ ] **Step 3:** If failing, move the batch position into the continuation under `mediawiki4s-batch` and strip that key before a request is built.
 - [ ] **Step 4:** Run `sbt "core/testOnly *QueryResumeSpec *QueryRunSpec"`. Expected: all pass.
 - [ ] **Step 5:** Commit: `git add -A core && git commit -m "test: a stored continuation resumes a query in a fresh pager"`.
 
@@ -591,7 +591,7 @@ Decides spec decision 3 before any binding is written on the representation.
   - `it should "ask for the server ceiling when no size is given"`: `base("titles" -> "Main Page", "rvlimit" -> "max")(page2)`: `wiki.pager(Revisions.history("Main Page", meta)).all should have size 1`.
 
   `RevisionsIntegrationSpec`, `taggedAs Integration`, on the host and title of the spec it replaces: `wiki.pager(Revisions.history(title, meta, RevisionsParams().limit(500))).take(500)` is not empty; `Revisions.history(title, meta ++ Revisions.content, RevisionsParams().limit(1))` taken 1 has `content.isDefined`; `wiki.query.titles(Seq(title, "Main Page")).prop(Revisions(meta ++ Revisions.content)).pages.all` is two `Found` whose first revision has content.
-- [ ] **Step 2:** Run `sbt "core/testOnly ua.org.wikimedia.scalawiki.modules.RevisionsSpec"`. Expected: does not compile.
+- [ ] **Step 2:** Run `sbt "core/testOnly ua.org.wikimedia.mediawiki4s.modules.RevisionsSpec"`. Expected: does not compile.
 - [ ] **Step 3:** Rewrite the binding, add `RevisionSlot` with its upickle `Reader`, delete `Page.scala`, `Revision.scala` and `TEST/model/RevisionsSpec.scala`.
 - [ ] **Step 4:** Update the other users of the interim binding:
   - `BindingsOracleSpec` (with `meta` as above and `wiki = Wiki(TestWiki.config, ScriptedBackend.sync())`): the three revisions requests become `wiki.query.titles(Seq("A")).prop(Revisions(meta ++ Revisions.content ++ Revisions.size ++ Revisions.sha1 ++ Revisions.flags ++ Revisions.tags ++ Revisions.parsedcomment)).requests(50).head.continued(c("rvcontinue"))`, `wiki.query.pageIds(Seq(1L, 2L)).prop(Revisions(meta)).requests(50).head` and `Revisions.historyById(1L, meta).request`.
@@ -654,7 +654,7 @@ Where the interim cases went: "one fragment per response and merge", "merge by p
   - `it should "cover the eighteen props"`: `ImageInfo.all.values should have size 18`; `ImageInfo.all.labels should have size 22`.
   - `it should "not compile for a prop selected twice"`: `typeCheckErrors("ImageInfo.url ++ ImageInfo.url").map(_.message) shouldBe List("selected twice: url. A field or prop may be selected once.")`.
   - `it should "return every version of a single file, because the server pages its history"`: `ii("File:A.jpg", "iiprop" -> "timestamp")(Reply.json("""{"continue":{"iistart":"2024-02-01T00:00:00Z","continue":"||"},"query":{"pages":[{"pageid":1001,"ns":6,"title":"File:A.jpg","imageinfo":[{"timestamp":"2024-03-01T00:00:00Z"}]}]}}"""))`, the same plus `"iistart" -> "2024-02-01T00:00:00Z", "continue" -> "||"` replying the same page with timestamp `2024-02-01T00:00:00Z` and `"batchcomplete":true`: the one `Found` holds 2 entries.
-- [ ] **Step 2:** Run `sbt "core/testOnly ua.org.wikimedia.scalawiki.modules.ImageInfoSpec"`. Expected: does not compile.
+- [ ] **Step 2:** Run `sbt "core/testOnly ua.org.wikimedia.mediawiki4s.modules.ImageInfoSpec"`. Expected: does not compile.
 - [ ] **Step 3:** Rewrite the binding and the model package; delete `Props.scala`. In `BindingsOracleSpec` the imageinfo request becomes `wiki.query.titles(Seq("File:Example.jpg")).prop(ImageInfo(ImageInfo.all ++ ImageInfo.userhidden ++ ImageInfo.commenthidden, ImageInfoParams().limit(3))).requests(50).head.continued(c("iicontinue"))`.
 - [ ] **Step 4:** Run `sbt test scalafmtCheckAll`, then `git grep -nE "Props\b|ImageInfoPage|UrlInfo|SizeInfo" -- "*.scala"`. Expected: PASS; the grep prints nothing.
 - [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: ImageInfo on Fields, with Option in place of sentinel values"`.
@@ -730,9 +730,9 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   ```
 - Rules: `inprop` is `Multi` of `fields.values` sorted, omitted when empty; `Info.decode` is `fields.decode(page)` and `Info.merge` is `fields.merge`, so a fragment without info keys neither fails nor erases. `CategoryInfo.decode` reads the page's `categoryinfo` object; `merge` is `orElse`.
 
-- [ ] **Step 1: Record and sanitise the fixture.** Needs the network once, with `SCALAWIKI_USER_AGENT` set to the operator's agent:
+- [ ] **Step 1: Record and sanitise the fixture.** Needs the network once, with `MEDIAWIKI4S_USER_AGENT` set to the operator's agent:
   ```bash
-  curl -sS --get -A "${SCALAWIKI_USER_AGENT:?set an operator User-Agent}" https://test.wikipedia.org/w/api.php \
+  curl -sS --get -A "${MEDIAWIKI4S_USER_AGENT:?set an operator User-Agent}" https://test.wikipedia.org/w/api.php \
     --data-urlencode action=query --data-urlencode "prop=info|categoryinfo" \
     --data-urlencode "inprop=protection|talkid|url" \
     --data-urlencode "titles=Main Page|Category:Test|NoSuchPageXyz123" \
@@ -745,7 +745,7 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   - `it should "keep its values when a later or an earlier fragment has no info keys"`: for `full = Info.default.decode(…the page object of Main Page…)` and `bare = Info.default.decode(ujson.Obj("pageid" -> 101))`: `Info.default.merge(full, bare).touched` and `Info.default.merge(bare, full).touched` are both defined; `bare.redirect shouldBe false`.
   - `"the row" should "hold exactly the props requested"`: `typeCheckErrors("wiki.query.titles(Seq(\"A\")).prop(Info()).pages.all.collect { case Found(_, _, _, p, _) => p.revisions }").head.message should include("value revisions is not a member of")`.
   - `"CategoryInfo" should "read a category's counts and be None elsewhere"`: `info("prop" -> "info|categoryinfo")(pages)` for `.prop(Info()).prop(CategoryInfo())`: `Category:Example` has `p.categoryinfo shouldBe Some(model.CategoryInfo(3, 1, 1, 1))`; `Main Page` has `None`.
-- [ ] **Step 3:** Run `sbt "core/testOnly ua.org.wikimedia.scalawiki.modules.InfoSpec ua.org.wikimedia.scalawiki.modules.CategoryInfoSpec"`. Expected: does not compile.
+- [ ] **Step 3:** Run `sbt "core/testOnly ua.org.wikimedia.mediawiki4s.modules.InfoSpec ua.org.wikimedia.mediawiki4s.modules.CategoryInfoSpec"`. Expected: does not compile.
 - [ ] **Step 4:** Implement the two bindings and the two models (each with a upickle `Reader`).
 - [ ] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
 - [ ] **Step 6:** Commit: `git add -A core && git commit -m "feat: Info and CategoryInfo prop modules"`.
@@ -799,7 +799,7 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   - `"EmbeddedIn" should "follow the continuation and read the redirect flag"`: `first(page1)`, the same plus `"eicontinue" -> "0|3", "continue" -> "-||"` (`page2`): for `r = wiki.pager(EmbeddedIn("Template:Example")).all`: `r.map(_.title) shouldBe Vector("Article One", "Article Two", "Template:Example/doc")`; `r.map(_.redirect) shouldBe Vector(false, true, false)`.
   - `"EmbeddedInParams" should "yield prefixed wire names"`: `EmbeddedInParams("Template:Example").namespace(0, 6).limit(10).filterRedir("nonredirects").toParams.toMap shouldBe Map("eititle" -> Single("Template:Example"), "einamespace" -> Multi(Seq("0", "6")), "eilimit" -> Single("10"), "eifilterredir" -> Single("nonredirects"))`; `EmbeddedInParams.byPageId(7L).toParams shouldBe Vector("eipageid" -> Single("7"))`.
   - `"EmbeddedIn" should "serve as a generator"`: `EmbeddedIn("Template:Example").generatorParams.toMap shouldBe Map("generator" -> Single("embeddedin"), "geititle" -> Single("Template:Example"), "geilimit" -> Single("max"))`.
-- [ ] **Step 3:** Run `sbt "core/testOnly *EmbeddedInSpec ua.org.wikimedia.scalawiki.modules.CategoryMembersSpec"`. Expected: does not compile.
+- [ ] **Step 3:** Run `sbt "core/testOnly *EmbeddedInSpec ua.org.wikimedia.mediawiki4s.modules.CategoryMembersSpec"`. Expected: does not compile.
 - [ ] **Step 4:** Implement `EmbeddedIn`; rebuild `CategoryMembers` on `ListModule.generator`.
 - [ ] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS, including the stream specs that page `CategoryMembers`.
 - [ ] **Step 6:** Commit: `git add -A core && git commit -m "feat: CategoryMembers and EmbeddedIn as list modules and as generators"`.
@@ -816,17 +816,17 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
 
 - [ ] **Step 1: Record.** Needs the network once. `CATEGORY` is a category of a public wiki holding 56 to 500 files; with `gcmlimit=55` the server returns content for 50 revisions per response, so the first batch takes two responses. Write the responses outside the repository:
   ```bash
-  SCALAWIKI_RECORD_CATEGORY="${CATEGORY:?}" python3 - <<'EOF'
+  MEDIAWIKI4S_RECORD_CATEGORY="${CATEGORY:?}" python3 - <<'EOF'
   import json, os, tempfile, urllib.parse, urllib.request
   api = "https://commons.wikimedia.org/w/api.php"
   base = {"action": "query", "generator": "categorymembers",
-          "gcmtitle": os.environ["SCALAWIKI_RECORD_CATEGORY"], "gcmnamespace": "6", "gcmlimit": "55",
+          "gcmtitle": os.environ["MEDIAWIKI4S_RECORD_CATEGORY"], "gcmnamespace": "6", "gcmlimit": "55",
           "prop": "info|revisions|imageinfo", "rvprop": "content|ids|timestamp|user", "rvslots": "main",
           "iiprop": "size|timestamp|url|user", "format": "json", "formatversion": "2"}
   out, cont = tempfile.mkdtemp(), {}
   for i in (1, 2, 3):
       url = api + "?" + urllib.parse.urlencode({**base, **cont})
-      request = urllib.request.Request(url, headers={"User-Agent": os.environ["SCALAWIKI_USER_AGENT"]})
+      request = urllib.request.Request(url, headers={"User-Agent": os.environ["MEDIAWIKI4S_USER_AGENT"]})
       body = json.load(urllib.request.urlopen(request))
       json.dump(body, open(f"{out}/{i}.json", "w"), indent=2, ensure_ascii=False)
       cont = body.get("continue", {})
@@ -866,7 +866,7 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
 - Test: `TEST/title/SiteInfoSpec.scala`
 
 **Interfaces:**
-- Produces (package `ua.org.wikimedia.scalawiki.title`):
+- Produces (package `ua.org.wikimedia.mediawiki4s.title`):
   ```scala
   final case class Namespace(id: Int, name: String, canonical: Option[String],
       caseRule: Namespace.Case, subpages: Boolean = false, content: Boolean = false)
@@ -910,7 +910,7 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
 
 - [ ] **Step 1: Record and sanitise the fixture.** Needs the network once:
   ```bash
-  curl -sS --get -A "${SCALAWIKI_USER_AGENT:?set an operator User-Agent}" https://test.wikipedia.org/w/api.php \
+  curl -sS --get -A "${MEDIAWIKI4S_USER_AGENT:?set an operator User-Agent}" https://test.wikipedia.org/w/api.php \
     --data-urlencode action=query --data-urlencode meta=siteinfo \
     --data-urlencode "siprop=general|namespaces|namespacealiases|interwikimap|extensions" \
     --data-urlencode format=json --data-urlencode formatversion=2 | python3 -m json.tool --indent 2
@@ -999,7 +999,7 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   - `"TitleCodec" should "be built from a recorded site"`: for `c = TitleCodec(…the SiteInfo of RES/siteinfo/site.json…)`: `c.normalize("image:example.jpg") shouldBe Right("File:Example.jpg")`; `c.parse("project:about").map(_.ns) shouldBe Right(4)`; `c.parse("w:Example").map(_.interwiki) shouldBe Right(Some("w"))`.
 - [ ] **Step 2:** Run `sbt "core/testOnly *TitleCodecSpec"`. Expected: does not compile.
 - [ ] **Step 3:** Implement `Title`, `TitleError` and `TitleCodec`.
-- [ ] **Step 4:** Run `sbt "core/test" scalafmtCheckAll`, then `grep -nE "sttp|Wiki\b|ApiRequest" core/src/main/scala/ua/org/wikimedia/scalawiki/title/{Title,TitleCodec,Namespace}.scala`. Expected: PASS; the grep prints nothing.
+- [ ] **Step 4:** Run `sbt "core/test" scalafmtCheckAll`, then `grep -nE "sttp|Wiki\b|ApiRequest" core/src/main/scala/ua/org/wikimedia/mediawiki4s/title/{Title,TitleCodec,Namespace}.scala`. Expected: PASS; the grep prints nothing.
 - [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: TitleCodec, title normalisation as a pure value built from SiteInfo"`.
 
 ### Task 14: `SiteOps`, the read half of `PageOps`, `wiki.site` and `wiki.pages`
@@ -1016,13 +1016,13 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   final case class PageText(pageId: Long, title: String, revId: Long, timestamp: Instant, content: String)
   final case class PageRevision(pageId: Long, title: String, revId: Long, timestamp: Instant)
 
-  final class PageOps[F[_]] private[scalawiki] (wiki: Wiki[F]):
+  final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
     def text(title: String): F[Option[PageText]]
     def texts(titles: Seq[String]): Pager[F, PageResult[PageText]]
     def exists(titles: Seq[String]): F[Map[String, Boolean]]
     def revisionIds(generator: GeneratorModule): Pager[F, PageRevision]
 
-  final class SiteOps[F[_]] private[scalawiki] (wiki: Wiki[F]):
+  final class SiteOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
     def info: F[SiteInfo]
     def titleCodec: F[TitleCodec]
 
@@ -1065,7 +1065,7 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
 
 **Interfaces:**
 - Consumes: the field vals of `Revisions` (Task 7), `ImageInfo` (Task 8) and `Info.default` (Task 9); `Title`, `TitleCodec(site)` and `Namespace` (Tasks 12 and 13).
-- Produces, in package `ua.org.wikimedia.scalawiki.record`, verbatim from the spec's "Shared model": `Sha1`, `Contributor` (with `Contributor.from`), `Visibility`, `PageRecord`, `RevisionRecord`, `FileVersionRecord`, `FileSummary` (with `FileSummary.fromVersions`) and `AccountRecord`. `AccountRecord` gets its conversions in Projects 4 and 5; here it is only defined. And:
+- Produces, in package `ua.org.wikimedia.mediawiki4s.record`, verbatim from the spec's "Shared model": `Sha1`, `Contributor` (with `Contributor.from`), `Visibility`, `PageRecord`, `RevisionRecord`, `FileVersionRecord`, `FileSummary` (with `FileSummary.fromVersions`) and `AccountRecord`. `AccountRecord` gets its conversions in Projects 4 and 5; here it is only defined. And:
   ```scala
   object Title:
     /** For an API or XML title: when ns != 0 the text after the first ':'; underscores become spaces. */
@@ -1100,7 +1100,7 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   - `PageRecord.title` is `Title.fromPrefixed(ns, title)`; `redirect` is `Some` of the info row's flag; `redirectTarget` is `None` from the API; `length` widens to `Long`.
   - `FileSummary.fromVersions(file, versions, pageId)`: `None` for an empty list; otherwise `first` is the version with the earliest timestamp and `latest` the one with the newest, chosen among the versions that have a timestamp (both `None` when none has); `versions` is `Some(versions.size)`; `fileId` is `None`.
   - The two conversions of `Revisions` have different names because both row types erase to tuples and cannot be overloads.
-  - The shared model is the packages `title` and `record`. Their sources import nothing whose path starts with `sttp.` or with `ua.org.wikimedia.scalawiki.` followed by `api`, `query`, `session`, `modules` or `model`.
+  - The shared model is the packages `title` and `record`. Their sources import nothing whose path starts with `sttp.` or with `ua.org.wikimedia.mediawiki4s.` followed by `api`, `query`, `session`, `modules` or `model`.
 
 - [ ] **Step 1: Write the failing tests**
   `Sha1Spec` (the pair is the hash of empty text, as MediaWiki stores it):
@@ -1125,7 +1125,7 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   - `"TitleCodec" should "be buildable from namespaces alone"`: `TitleCodec(Vector(Namespace(0, "", None, Namespace.Case.FirstLetter), Namespace(6, "File", Some("File"), Namespace.Case.FirstLetter))).normalize("file:example_image.png") shouldBe Right("File:Example image.png")`.
 
   `SharedModelPuritySpec`:
-  - `"The shared model" should "import nothing from HTTP, the API layers or the API models"`: locate `core/src/main/scala/ua/org/wikimedia/scalawiki` under `sys.props("user.dir")`, falling back to `src/main/scala/ua/org/wikimedia/scalawiki`; for every `.scala` file under its `title` and `record` folders, no line matches `^\s*import\s+(sttp\.|ua\.org\.wikimedia\.scalawiki\.(api|query|session|modules|model)\b)`; the test fails naming the file and line number, and fails if it finds no source file at all.
+  - `"The shared model" should "import nothing from HTTP, the API layers or the API models"`: locate `core/src/main/scala/ua/org/wikimedia/mediawiki4s` under `sys.props("user.dir")`, falling back to `src/main/scala/ua/org/wikimedia/mediawiki4s`; for every `.scala` file under its `title` and `record` folders, no line matches `^\s*import\s+(sttp\.|ua\.org\.wikimedia\.mediawiki4s\.(api|query|session|modules|model)\b)`; the test fails naming the file and line number, and fails if it finds no source file at all.
 - [ ] **Step 2:** Run `sbt "core/testOnly *Sha1Spec *RecordsSpec *SharedModelPuritySpec *TitleCodecSpec"`. Expected: `Sha1Spec`, `RecordsSpec` and the new `TitleCodecSpec` cases do not compile (`record` does not exist).
 - [ ] **Step 3:** Implement the eight record files, the flags added to `Revisions` and `ImageInfo`, the record selections and conversions, `Title.fromPrefixed` and the `TitleCodec` constructor from parts. If `SiteInfo.scala` or `TitleCodec.scala` from Tasks 12 and 13 trip the purity test, move the offending decoder into `MAIN/modules/SiteInfo.scala`.
 - [ ] **Step 4:** Run the command of Step 2, then `sbt -Dsbt.color=false test`. Expected: all pass.
@@ -1169,7 +1169,7 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
 
 - [ ] **Step 1: Write the live test,** `taggedAs Integration`, on the host and category of `TEST/modules/CategoryMembersIntegrationSpec.scala`:
   - `"the flagship read" should "stream complete file pages from a live wiki"`: for `result = Wiki(host).query.generator(CategoryMembers(CategoryMembersParams(category).namespace(6).limit(20))).prop(Info()).prop(Revisions(Revisions.ids ++ Revisions.timestamp ++ Revisions.content)).prop(ImageInfo(ImageInfo.timestamp ++ ImageInfo.url ++ ImageInfo.size)).pages.take(30)`: `result should have size 30`; every item is a `Found` with `ns shouldBe 6`; the page ids are distinct; every `props.revisions` has size 1 with `content` defined; every `props.imageinfo.head.url` and `props.info.touched` is defined. (A limit of 20 and 30 items taken cross a generator batch.)
-- [ ] **Step 2:** Run `sbt "core/testOnly *FlagshipIntegrationSpec"`. Expected: 0 tests run (the tag is excluded). Run `SCALAWIKI_INTEGRATION=1 sbt "core/testOnly *FlagshipIntegrationSpec"` with `SCALAWIKI_USER_AGENT` set. Expected: PASS.
+- [ ] **Step 2:** Run `sbt "core/testOnly *FlagshipIntegrationSpec"`. Expected: 0 tests run (the tag is excluded). Run `MEDIAWIKI4S_INTEGRATION=1 sbt "core/testOnly *FlagshipIntegrationSpec"` with `MEDIAWIKI4S_USER_AGENT` set. Expected: PASS.
 - [ ] **Step 3: Rewrite these sections of `CLAUDE.md`,** keeping "Privacy rules", "Build & Development Commands" and "Looking Up Library Sources":
   - **Architecture / Layering:** add the query engine (`query/`: `QueryBuilder`, `QueryRun`, `Fields`, `PropModule`, `ListModule`, `PageResult`, `TitleMap`), `title/` (`SiteInfo`, `Namespace`, `Title`, `TitleCodec`), `wiki.query`, `wiki.site`, `wiki.pages`; the flagship call as the one example; `pages` emits complete pages at `batchcomplete`, `fragments` what each response holds. Remove the paragraph on imageinfo `Props` and its link to `docs/superpowers/specs/2026-04-18-imageinfo-props-design.md`.
   - **Adding a New API Action:** a `prop=` module is a `{Module}Params` class plus an object with one `Fields` value per prop value (`required`, `optional`, `flag`, `computed`; label is the response key; `Gate.Always` for fields sent by default, `Gate.anyOf` for a field that either of several props brings) and an `apply` returning `PropModule["{name}", …]` whose `decode` tolerates a fragment without its keys. A `list=` module is `ListModule.apply`, or `ListModule.generator` when paraminfo marks it as a generator. Then: fixtures under `core/src/test/resources/{module}/`, a scripted spec, a recorded paraminfo fixture and a line in `BindingsOracleSpec`. No change to `Wiki`, `QueryBuilder` or the stream modules.
@@ -1181,8 +1181,8 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
 ### Task 17: Full verification
 
 - [ ] **Step 1:** Run `sbt clean compile test scalafmtCheckAll`. Expected: every suite in `core`, `cats`, `zio`, `pekko` passes offline; `testkit` compiles; `core` compiles with no warning; no formatting error.
-- [ ] **Step 2:** Run `SCALAWIKI_INTEGRATION=1 sbt test` with `SCALAWIKI_USER_AGENT` set to an operator agent. Expected: the `Integration` cases pass.
-- [ ] **Step 3:** Run `git grep -nE "getOrElse\(\"\"\)|getOrElse\(0L?\)" -- core/src/main/scala/ua/org/wikimedia/scalawiki/modules core/src/main/scala/ua/org/wikimedia/scalawiki/query`. Expected: no output (no sentinel default in a binding or in the engine).
+- [ ] **Step 2:** Run `MEDIAWIKI4S_INTEGRATION=1 sbt test` with `MEDIAWIKI4S_USER_AGENT` set to an operator agent. Expected: the `Integration` cases pass.
+- [ ] **Step 3:** Run `git grep -nE "getOrElse\(\"\"\)|getOrElse\(0L?\)" -- core/src/main/scala/ua/org/wikimedia/mediawiki4s/modules core/src/main/scala/ua/org/wikimedia/mediawiki4s/query`. Expected: no output (no sentinel default in a binding or in the engine).
 - [ ] **Step 4:** Run `git status --short build.sbt core testkit cats zio pekko CLAUDE.md`. Expected: empty, or formatting fixes from Step 1. Stage those paths with `git add -A build.sbt core testkit cats zio pekko CLAUDE.md` and run `python3 scripts/check-private-strings.py --staged`. Expected: no hit. A hit is fixed in the file, never bypassed and never quoted.
 - [ ] **Step 5:** Run `python3 scripts/check-private-strings.py --range origin/main..HEAD`. Expected: no file or message hit from this plan's commits. The recorded fixtures of Tasks 9, 11, 12 and 15 are the likeliest place for one: re-read them if it reports any.
 - [ ] **Step 6:** Commit what Step 4 staged, if anything: `git commit -m "chore: query engine verification fixes"`.

@@ -142,7 +142,7 @@ are published.
 The revised records (they replace the first version in the design's "Shared model"):
 
 ```scala
-package ua.org.wikimedia.scalawiki.record
+package ua.org.wikimedia.mediawiki4s.record
 
 /** A SHA-1 held as 40 lower-case hexadecimal characters, whatever the source's encoding. */
 opaque type Sha1 = String

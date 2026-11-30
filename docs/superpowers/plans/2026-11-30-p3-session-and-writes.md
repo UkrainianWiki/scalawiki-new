@@ -13,10 +13,10 @@
 ## Global Constraints
 
 - Names and signatures of the spec's "Cross-project contract", "Session shapes" and "Pins" are used verbatim. This plan only adds members; each addition is listed under "Decisions this plan adds to the spec".
-- **Credentials come only from the environment:** `SCALAWIKI_BOT_USER` with `SCALAWIKI_BOT_PASSWORD`, else `SCALAWIKI_OAUTH2_TOKEN`. No file of the repository (code, configuration, fixture, test, script, document) holds a password or an access token, not even the container's: its passwords are generated when it starts and reach the tests through `SCALAWIKI_CONTAINER_BOT_USER` and `SCALAWIKI_CONTAINER_BOT_PASSWORD`.
+- **Credentials come only from the environment:** `MEDIAWIKI4S_BOT_USER` with `MEDIAWIKI4S_BOT_PASSWORD`, else `MEDIAWIKI4S_OAUTH2_TOKEN`. No file of the repository (code, configuration, fixture, test, script, document) holds a password or an access token, not even the container's: its passwords are generated when it starts and reach the tests through `MEDIAWIKI4S_CONTAINER_BOT_USER` and `MEDIAWIKI4S_CONTAINER_BOT_PASSWORD`.
 - **Made-up names only:** wiki `ExampleWiki`, admin `ExampleAdmin`, bot password `ExampleAdmin@ExampleBot`, address `192.0.2.1`, host `example.org`. Scripted tests use the obviously fake `not-a-real-password`, `example-access-token`, `login-1+\`, `csrf-1+\` and the cookie `examplewiki_session=s1`.
 - **No test writes to a real wiki.** A spec that logs in or sends a write is either offline (scripted backend) or tagged `Container`. `ContainerWiki` refuses an endpoint whose host is not `localhost`, `127.0.0.1` or `::1`. No `Integration` spec logs in or sends a request with `write = true`.
-- `sbt test` passes offline after every task. `Container` specs run only with `SCALAWIKI_CONTAINER=1`, `Integration` specs only with `SCALAWIKI_INTEGRATION=1`.
+- `sbt test` passes offline after every task. `Container` specs run only with `MEDIAWIKI4S_CONTAINER=1`, `Integration` specs only with `MEDIAWIKI4S_INTEGRATION=1`.
 - Defaults: `assert=user`; 10 s between writes (`config.writeInterval`); an edit conflict is retried 3 times; uploads above 1,048,576 bytes are chunked, in chunks of 1,048,576 bytes; `multiValueLimit` is 50, or 500 with `apihighlimits`.
 - No `maxlag` on `action=login`, `action=logout`, the token query and the `userinfo` query.
 - A write is never sent twice unless the wiki refused it outright: the retry rules of Project 1 (HTTP 429, `maxlag`, `readonly`, `ratelimited`, failure to connect) plus this plan's two repairs (`badtoken`, a failed assertion). A write whose response was lost is not resent by any layer.
@@ -46,14 +46,14 @@
 
 ## File structure
 
-Roots: `MAIN` = `core/src/main/scala/ua/org/wikimedia/scalawiki`, `TEST` = `core/src/test/scala/ua/org/wikimedia/scalawiki`, `RES` = `core/src/test/resources`, `KIT` = `testkit/src/main/scala/ua/org/wikimedia/scalawiki/testkit`.
+Roots: `MAIN` = `core/src/main/scala/ua/org/wikimedia/mediawiki4s`, `TEST` = `core/src/test/scala/ua/org/wikimedia/mediawiki4s`, `RES` = `core/src/test/resources`, `KIT` = `testkit/src/main/scala/ua/org/wikimedia/mediawiki4s/testkit`.
 
 | Path | Change | Responsibility |
 |---|---|---|
 | `docker/mediawiki/compose.yml` | create | one service: stock `mediawiki:1.43`, published on the loopback interface |
 | `docker/mediawiki/setup.sh` | create | runs inside the container: install on SQLite, enable uploads, create the admin and the bot password, write the test environment |
 | `scripts/mediawiki-container.sh` | create | `up`, `down`, `url`, `env` |
-| `build.sbt` | modify | exclude the `Container` tag unless `SCALAWIKI_CONTAINER=1` |
+| `build.sbt` | modify | exclude the `Container` tag unless `MEDIAWIKI4S_CONTAINER=1` |
 | `MAIN/session/CookieJar.scala` | create | cookies of one endpoint as a pure value |
 | `MAIN/session/Credentials.scala` | create | `Credentials`, `fromEnv` |
 | `MAIN/session/UserInfo.scala` | create | `UserInfo`, `RateLimit`, the `userinfo` request and its decoder |
@@ -88,12 +88,12 @@ Shorthand used in the test steps: `ok` = `Reply.json("""{"batchcomplete":true}""
 
 **Interfaces:**
 - Consumes from Project 1: `Pipeline` (`run`, `encode`, `transport`, `fixedParams`, `NoMaxLagActions`), `ApiRuntime` (`unsafeCell`, `unsafeLimiter`, `monotonic`, `sleep`, `loop`), `WikiConfig.dryRun` and `writeInterval`, the closed `Wiki`, the `{Module}Params` convention under `modules/`, and the kit (`ScriptedBackend`, `Step`, `Reply`, `SentRequest`, `SentFile`, `VirtualTime`, `TestWiki`, `ParamInfoOracle`).
-- Consumes from Project 2: `PageOps` with `text(title: String): F[Option[PageText]]`, `PageText(pageId, title, revId, timestamp, content)`, `PageResult`, and `private[scalawiki] def multiValueLimit: F[Int]` on `Wiki`.
+- Consumes from Project 2: `PageOps` with `text(title: String): F[Option[PageText]]`, `PageText(pageId, title, revId, timestamp, content)`, `PageResult`, and `private[mediawiki4s] def multiValueLimit: F[Int]` on `Wiki`.
 
 - [ ] **Step 1:** Run each command; each must print at least one line.
 
 ```bash
-M=core/src/main/scala/ua/org/wikimedia/scalawiki
+M=core/src/main/scala/ua/org/wikimedia/mediawiki4s
 git grep -n "def run(request: ApiRequest)" -- $M/api/Pipeline.scala
 git grep -n "val NoMaxLagActions" -- $M/api/Pipeline.scala
 git grep -n "def monotonic" -- $M/api/ApiRuntime.scala
@@ -102,9 +102,9 @@ git grep -n "final class PageOps" -- $M/PageOps.scala
 git grep -n "def text(title: String): F\[Option\[PageText\]\]" -- $M/PageOps.scala
 git grep -n -A6 "case class PageText" -- $M
 git grep -n "sealed trait PageResult" -- $M/query
-git grep -n "private\[scalawiki\] def multiValueLimit: F\[Int\]" -- $M/Wiki.scala
+git grep -n "private\[mediawiki4s\] def multiValueLimit: F\[Int\]" -- $M/Wiki.scala
 git grep -n "def pages: PageOps\[F\]" -- $M/Wiki.scala
-ls testkit/src/main/scala/ua/org/wikimedia/scalawiki/testkit/{ScriptedBackend,VirtualTime,TestWiki,ParamInfoOracle}.scala
+ls testkit/src/main/scala/ua/org/wikimedia/mediawiki4s/testkit/{ScriptedBackend,VirtualTime,TestWiki,ParamInfoOracle}.scala
 ```
 
 Expected: every `git grep` prints one or two matching lines (the `PageText` one also shows its five fields `pageId: Long`, `title: String`, `revId: Long`, `timestamp: Instant`, `content: String`); `ls` prints four paths. An empty result means Project 1 or 2 is not finished: stop and report which line is missing; do not create the missing piece here.
@@ -124,14 +124,14 @@ Expected: every `git grep` prints one or two matching lines (the `PageText` one 
 
 **Interfaces:**
 - Produces, for this plan and for Project 4:
-  - `scripts/mediawiki-container.sh up` starts the container, installs the wiki once, and prints the endpoint; `down` removes container and data; `url` prints `http://localhost:${SCALAWIKI_CONTAINER_PORT:-8080}/api.php`; `env` prints four `export` lines for `eval`: `SCALAWIKI_CONTAINER=1`, `SCALAWIKI_CONTAINER_URL`, `SCALAWIKI_CONTAINER_BOT_USER=ExampleAdmin@ExampleBot`, `SCALAWIKI_CONTAINER_BOT_PASSWORD`.
+  - `scripts/mediawiki-container.sh up` starts the container, installs the wiki once, and prints the endpoint; `down` removes container and data; `url` prints `http://localhost:${MEDIAWIKI4S_CONTAINER_PORT:-8080}/api.php`; `env` prints four `export` lines for `eval`: `MEDIAWIKI4S_CONTAINER=1`, `MEDIAWIKI4S_CONTAINER_URL`, `MEDIAWIKI4S_CONTAINER_BOT_USER=ExampleAdmin@ExampleBot`, `MEDIAWIKI4S_CONTAINER_BOT_PASSWORD`.
   - The wiki: MediaWiki 1.43, SQLite, site name `ExampleWiki`, script path empty (so the API is `/api.php`), uploads enabled, no login throttle; admin `ExampleAdmin` (sysop, bureaucrat); bot password `ExampleAdmin@ExampleBot` with the grants `basic,highvolume,editpage,createeditmovepage,uploadfile,uploadeditmovefile`. Anonymous reads work, so Project 4 needs no credentials for `paraminfo`.
-  - `object Container extends Tag("ua.org.wikimedia.scalawiki.Container")`, excluded unless `SCALAWIKI_CONTAINER=1`.
+  - `object Container extends Tag("ua.org.wikimedia.mediawiki4s.Container")`, excluded unless `MEDIAWIKI4S_CONTAINER=1`.
   ```scala
-  object ContainerWiki:   // TEST, package ua.org.wikimedia.scalawiki
+  object ContainerWiki:   // TEST, package ua.org.wikimedia.mediawiki4s
     val LoopbackHosts: Set[String] = Set("localhost", "127.0.0.1", "::1")
     def requireLoopback(endpoint: Uri): Uri        // IllegalStateException for any other host
-    def endpoint: Uri                              // SCALAWIKI_CONTAINER_URL, default http://localhost:8080/api.php, through requireLoopback
+    def endpoint: Uri                              // MEDIAWIKI4S_CONTAINER_URL, default http://localhost:8080/api.php, through requireLoopback
     def config: WikiConfig                         // endpoint, TestWiki.userAgent, maxLag = None, writeInterval = Duration.Zero
     def wiki(backend: Backend[Identity] = DefaultSyncBackend()): Wiki[Identity]
     def uniqueTitle(prefix: String): String        // s"$prefix ${System.nanoTime}"
@@ -141,12 +141,12 @@ Expected: every `git grep` prints one or two matching lines (the `PageText` one 
 
 ```yaml
 # A throw-away MediaWiki for the Container tests. All state lives in the container.
-name: scalawiki-mediawiki
+name: mediawiki4s-mediawiki
 services:
   mediawiki:
     image: mediawiki:1.43
     ports:
-      - "127.0.0.1:${SCALAWIKI_CONTAINER_PORT:-8080}:80"
+      - "127.0.0.1:${MEDIAWIKI4S_CONTAINER_PORT:-8080}:80"
     volumes:
       - ./setup.sh:/setup.sh:ro
 ```
@@ -158,13 +158,13 @@ services:
 # Installs the throw-away wiki. Run by scripts/mediawiki-container.sh up; does nothing the second time.
 set -euo pipefail
 cd /var/www/html
-ENV_FILE=/var/www/data/scalawiki.env
+ENV_FILE=/var/www/data/mediawiki4s.env
 [ -f "$ENV_FILE" ] && exit 0
 secret() { php -r 'echo bin2hex(random_bytes(16));'; }   # 32 characters, the length a bot password needs
 ADMIN_PASSWORD="$(secret)"
 BOT_PASSWORD="$(secret)"
 php maintenance/run.php install --dbtype=sqlite --dbpath=/var/www/data \
-  --server="${SCALAWIKI_SERVER:?}" --scriptpath="" --lang=en --pass="$ADMIN_PASSWORD" \
+  --server="${MEDIAWIKI4S_SERVER:?}" --scriptpath="" --lang=en --pass="$ADMIN_PASSWORD" \
   ExampleWiki ExampleAdmin
 cat >> LocalSettings.php <<'PHP'
 $wgEnableUploads = true;
@@ -176,16 +176,16 @@ php maintenance/run.php createBotPassword --appid ExampleBot \
 chown -R www-data:www-data /var/www/data images cache
 umask 077
 cat > "$ENV_FILE" <<EOF
-export SCALAWIKI_CONTAINER=1
-export SCALAWIKI_CONTAINER_URL=${SCALAWIKI_SERVER}/api.php
-export SCALAWIKI_CONTAINER_BOT_USER=ExampleAdmin@ExampleBot
-export SCALAWIKI_CONTAINER_BOT_PASSWORD=${BOT_PASSWORD}
+export MEDIAWIKI4S_CONTAINER=1
+export MEDIAWIKI4S_CONTAINER_URL=${MEDIAWIKI4S_SERVER}/api.php
+export MEDIAWIKI4S_CONTAINER_BOT_USER=ExampleAdmin@ExampleBot
+export MEDIAWIKI4S_CONTAINER_BOT_PASSWORD=${BOT_PASSWORD}
 EOF
 ```
 
-- [ ] **Step 3: Write `scripts/mediawiki-container.sh`** (`set -euo pipefail`; `cd` to the repository root from `$0`; `PORT="${SCALAWIKI_CONTAINER_PORT:-8080}"`; `compose() { docker compose -f docker/mediawiki/compose.yml "$@"; }`):
-  - `up`: `compose up -d`; wait up to 60 s until `compose exec -T mediawiki curl -sS -o /dev/null http://localhost/` succeeds; `compose exec -T -e "SCALAWIKI_SERVER=http://localhost:${PORT}" mediawiki bash /setup.sh`; fail unless `curl -fsS "${URL}?action=query&meta=siteinfo&format=json"` contains `"sitename"`; print the URL.
-  - `down`: `compose down --volumes`. `url`: print the URL. `env`: `compose exec -T mediawiki cat /var/www/data/scalawiki.env`.
+- [ ] **Step 3: Write `scripts/mediawiki-container.sh`** (`set -euo pipefail`; `cd` to the repository root from `$0`; `PORT="${MEDIAWIKI4S_CONTAINER_PORT:-8080}"`; `compose() { docker compose -f docker/mediawiki/compose.yml "$@"; }`):
+  - `up`: `compose up -d`; wait up to 60 s until `compose exec -T mediawiki curl -sS -o /dev/null http://localhost/` succeeds; `compose exec -T -e "MEDIAWIKI4S_SERVER=http://localhost:${PORT}" mediawiki bash /setup.sh`; fail unless `curl -fsS "${URL}?action=query&meta=siteinfo&format=json"` contains `"sitename"`; print the URL.
+  - `down`: `compose down --volumes`. `url`: print the URL. `env`: `compose exec -T mediawiki cat /var/www/data/mediawiki4s.env`.
   - anything else: `usage: scripts/mediawiki-container.sh up|down|url|env` on stderr, exit status 2.
 - [ ] **Step 4: Run it.**
 
@@ -197,7 +197,7 @@ scripts/mediawiki-container.sh env | cut -d= -f1
 scripts/mediawiki-container.sh up        # a second run must not reinstall
 ```
 
-Expected: the URL `http://localhost:8080/api.php`; `ExampleWiki MediaWiki 1.43.{n} True`; the four `export SCALAWIKI_CONTAINER…` names; the second `up` prints the URL within seconds. If `install` or `createBotPassword` rejects an option, fix the script against the script's own `--help` inside the container, not by weakening a check.
+Expected: the URL `http://localhost:8080/api.php`; `ExampleWiki MediaWiki 1.43.{n} True`; the four `export MEDIAWIKI4S_CONTAINER…` names; the second `up` prints the URL within seconds. If `install` or `createBotPassword` rejects an option, fix the script against the script's own `--help` inside the container, not by weakening a check.
 
 - [ ] **Step 5: Write the failing tests.** `ContainerWikiSpec` (offline):
   - `"requireLoopback" should "accept only a loopback host"`: returns its argument for `uri"http://localhost:8080/api.php"`, `uri"http://127.0.0.1:8080/api.php"` and `uri"http://[::1]:8080/api.php"`; throws `IllegalStateException` for `uri"https://test.wikipedia.org/w/api.php"` and `uri"http://localhost.example.org/api.php"`.
@@ -211,8 +211,8 @@ Expected: the URL `http://localhost:8080/api.php`; `ExampleWiki MediaWiki 1.43.{
 // Live-API tests (Integration) and disposable-container tests (Container) run only on request.
 lazy val integrationSettings = Seq(
   Test / testOptions ++= Seq(
-    "SCALAWIKI_INTEGRATION" -> "ua.org.wikimedia.scalawiki.Integration",
-    "SCALAWIKI_CONTAINER" -> "ua.org.wikimedia.scalawiki.Container"
+    "MEDIAWIKI4S_INTEGRATION" -> "ua.org.wikimedia.mediawiki4s.Integration",
+    "MEDIAWIKI4S_CONTAINER" -> "ua.org.wikimedia.mediawiki4s.Container"
   ).collect {
     case (variable, tag) if !sys.env.get(variable).contains("1") =>
       Tests.Argument(TestFrameworks.ScalaTest, "-l", tag)
@@ -234,13 +234,13 @@ lazy val integrationSettings = Seq(
 **Interfaces:**
 - Produces:
   ```scala
-  // package ua.org.wikimedia.scalawiki.session
-  private[scalawiki] final case class CookieJar private (
+  // package ua.org.wikimedia.mediawiki4s.session
+  private[mediawiki4s] final case class CookieJar private (
       host: String, path: String, secure: Boolean, cookies: Map[String, CookieJar.Stored]):
     def updated(setCookie: Seq[String], now: Instant): CookieJar
     def header(now: Instant): Option[String]     // "a=1; b=2" in name order; None when no cookie is live
     def cleared: CookieJar
-  private[scalawiki] object CookieJar:
+  private[mediawiki4s] object CookieJar:
     final case class Stored(value: String, expires: Option[Instant])
     def forEndpoint(endpoint: Uri): CookieJar    // host, path and scheme of the one URL this jar serves
 
@@ -293,15 +293,15 @@ lazy val integrationSettings = Seq(
   ```scala
   // object Pipeline, added
   val SessionActions: Set[String] = Set("login", "clientlogin", "logout")
-  val DryRunKey: String = "scalawiki-dryrun"
-  def dryRunResponse(request: ApiRequest): ApiResponse   // body {"scalawiki-dryrun":{"action":"…"}}, no warnings, no continuation, batchComplete = true
+  val DryRunKey: String = "mediawiki4s-dryrun"
+  def dryRunResponse(request: ApiRequest): ApiResponse   // body {"mediawiki4s-dryrun":{"action":"…"}}, no warnings, no continuation, batchComplete = true
   def isDryRun(response: ApiResponse): Boolean
   // class Pipeline, changed
   def run(request: ApiRequest, paced: Boolean = true): F[ApiResponse]
   // WikiConfig, one field added after onWarning
   onDryRun: ApiRequest => Unit = WikiConfig.logDryRun
   // object WikiConfig, added
-  val logDryRun: ApiRequest => Unit   // System.Logger "ua.org.wikimedia.scalawiki", level INFO: the action and the parameter names, never a value
+  val logDryRun: ApiRequest => Unit   // System.Logger "ua.org.wikimedia.mediawiki4s", level INFO: the action and the parameter names, never a value
   ```
 - Rules:
   - `encode`: a parameter named `token` is emitted last, after the fixed parameters. The failure for a `token = Some(t)` without a `token` parameter stays.
@@ -334,7 +334,7 @@ lazy val integrationSettings = Seq(
 **Interfaces:**
 - Produces:
   ```scala
-  // package ua.org.wikimedia.scalawiki.session
+  // package ua.org.wikimedia.mediawiki4s.session
   enum Credentials:                                   // verbatim from the spec
     case BotPassword(user: String, password: String)
     case OAuth2(accessToken: String)
@@ -351,20 +351,20 @@ lazy val integrationSettings = Seq(
     def hasRight(right: String): Boolean
     def highLimits: Boolean                           // hasRight("apihighlimits")
   object UserInfo:
-    private[scalawiki] val request: ApiRequest        // query, meta=userinfo, uiprop=groups|rights|ratelimits
-    private[scalawiki] def decode(response: ApiResponse): UserInfo
+    private[mediawiki4s] val request: ApiRequest        // query, meta=userinfo, uiprop=groups|rights|ratelimits
+    private[mediawiki4s] def decode(response: ApiResponse): UserInfo
 
-  private[scalawiki] final class TokenWallet[F[_]](
+  private[mediawiki4s] final class TokenWallet[F[_]](
       fetch: String => F[String], runtime: ApiRuntime[F], monad: MonadError[F]):
     def get(tokenType: String): F[String]
     def invalidate(tokenType: String, stale: String): F[Unit]   // forgets the token only while it still equals `stale`
     def clear: F[Unit]
 
-  // package ua.org.wikimedia.scalawiki, in WikiError.scala
+  // package ua.org.wikimedia.mediawiki4s, in WikiError.scala
   final case class LoginFailed(result: String, reason: Option[String])
       extends WikiError(s"login failed: $result${reason.fold("")(": " + _)}")
   ```
-- `Credentials.from`: a value that is absent or blank is unset. Both `SCALAWIKI_BOT_USER` and `SCALAWIKI_BOT_PASSWORD` set gives `BotPassword`; otherwise `SCALAWIKI_OAUTH2_TOKEN` set gives `OAuth2`; otherwise `None`.
+- `Credentials.from`: a value that is absent or blank is unset. Both `MEDIAWIKI4S_BOT_USER` and `MEDIAWIKI4S_BOT_PASSWORD` set gives `BotPassword`; otherwise `MEDIAWIKI4S_OAUTH2_TOKEN` set gives `OAuth2`; otherwise `None`.
 - `UserInfo.decode` reads `query.userinfo`: `anonymous` is true when `anon` is true; `groups` and `rights` absent give empty sets; `ratelimits` that is not an object gives an empty map.
 - `TokenWallet`: a `Cell[F, Map[String, String]]` plus a one-permit `Limiter`. `get` returns the cached token without the permit; otherwise, inside the permit, it looks again and fetches only if the token is still absent. A failed fetch caches nothing.
 
@@ -378,7 +378,7 @@ lazy val integrationSettings = Seq(
 ```
 
 - [ ] **Step 2: Write the failing tests.** `CredentialsSpec`:
-  - `"Credentials.from" should "prefer a complete bot password, then the OAuth 2 token"`: with all three variables set, `Some(BotPassword("ExampleAdmin@ExampleBot", "not-a-real-password"))`; with only `SCALAWIKI_OAUTH2_TOKEN -> "example-access-token"`, `Some(OAuth2("example-access-token"))`; with `SCALAWIKI_BOT_USER` alone plus the token, the `OAuth2`; with `SCALAWIKI_BOT_USER -> "x", SCALAWIKI_BOT_PASSWORD -> "  "` and with `Map.empty`, `None`.
+  - `"Credentials.from" should "prefer a complete bot password, then the OAuth 2 token"`: with all three variables set, `Some(BotPassword("ExampleAdmin@ExampleBot", "not-a-real-password"))`; with only `MEDIAWIKI4S_OAUTH2_TOKEN -> "example-access-token"`, `Some(OAuth2("example-access-token"))`; with `MEDIAWIKI4S_BOT_USER` alone plus the token, the `OAuth2`; with `MEDIAWIKI4S_BOT_USER -> "x", MEDIAWIKI4S_BOT_PASSWORD -> "  "` and with `Map.empty`, `None`.
   - `"Credentials" should "never print a secret"`: `BotPassword("ExampleAdmin@ExampleBot", "not-a-real-password").toString shouldBe "BotPassword(ExampleAdmin@ExampleBot, ***)"`; `OAuth2("example-access-token").toString shouldBe "OAuth2(***)"`; `s"${Option(OAuth2("example-access-token"))}" should not include "example-access-token"`.
 
   `UserInfoSpec`:
@@ -418,12 +418,12 @@ lazy val integrationSettings = Seq(
     def logout: F[Unit]
 
   // session/SessionCore.scala
-  private[scalawiki] final class SessionCore[F[_]](
+  private[mediawiki4s] final class SessionCore[F[_]](
       config: WikiConfig, pipeline: Pipeline[F], runtime: ApiRuntime[F], monad: MonadError[F])
       extends Session[F]:
     def execute(request: ApiRequest, paced: Boolean = true): F[ApiResponse]
     def multiValueLimit: F[Int]                  // 500 when the logged-in user has apihighlimits, else 50; no request
-  private[scalawiki] object SessionCore:
+  private[mediawiki4s] object SessionCore:
     final case class State(
         credentials: Option[Credentials] = None, user: Option[UserInfo] = None, generation: Long = 0)
     val loginTokenRequest: ApiRequest            // query, meta=tokens, type=login
@@ -440,8 +440,8 @@ lazy val integrationSettings = Seq(
 
   // Wiki, added or changed
   def session: Session[F]
-  private[scalawiki] def core: SessionCore[F]
-  private[scalawiki] def multiValueLimit: F[Int]   // now core.multiValueLimit
+  private[mediawiki4s] def core: SessionCore[F]
+  private[mediawiki4s] def multiValueLimit: F[Int]   // now core.multiValueLimit
 
   // testkit
   object Step:                                     // added; a pair given by the caller replaces a default of the same name
@@ -502,7 +502,7 @@ lazy val integrationSettings = Seq(
   - `it should "send nothing with OAuth 2 and when not logged in, and drop the bearer header"`: after the OAuth login above and `logout`, a `qAnon` request has no `authorization` header; on a fresh `wiki()` `logout` sends nothing.
   - `it should "forget the session even when the logout request fails"`: the logout step answering `err("permissiondenied")`: `logout` throws `ApiError`; the following `qAnon` request succeeds.
 
-  `SessionContainerSpec` (`taggedAs Container`; add to `ContainerWiki`: `def credentials: Credentials.BotPassword`, built from `SCALAWIKI_CONTAINER_BOT_USER` and `SCALAWIKI_CONTAINER_BOT_PASSWORD`, `IllegalStateException` naming the variable that is unset; and `def loggedIn(backend: Backend[Identity] = DefaultSyncBackend()): Wiki[Identity]`):
+  `SessionContainerSpec` (`taggedAs Container`; add to `ContainerWiki`: `def credentials: Credentials.BotPassword`, built from `MEDIAWIKI4S_CONTAINER_BOT_USER` and `MEDIAWIKI4S_CONTAINER_BOT_PASSWORD`, `IllegalStateException` naming the variable that is unset; and `def loggedIn(backend: Backend[Identity] = DefaultSyncBackend()): Wiki[Identity]`):
   - `"login" should "succeed with the bot password and report rights"`: `info = wiki.session.login(ContainerWiki.credentials)`: `(info.name, info.anonymous, info.highLimits) shouldBe ("ExampleAdmin", false, true)`; `wiki.multiValueLimit shouldBe 500`; `wiki.request(ApiRequest("query", "meta" -> Multi(Seq("siteinfo"))))` succeeds (the wiki accepts `assert=user`).
   - `it should "fail with LoginFailed on a wrong password"`: `intercept[LoginFailed](wiki.session.login(Credentials.BotPassword(ContainerWiki.credentials.user, "0" * 32)))` has `result shouldBe "Failed"` and `reason` defined.
   - `"logout" should "leave an anonymous session"`: after login and `logout`, `wiki.session.userInfo.anonymous shouldBe true`.
@@ -636,7 +636,7 @@ lazy val integrationSettings = Seq(
     final case class RateLimited(attempts: Int) extends EditError(s"rate limited after $attempts attempts")
     final case class ReadOnly(attempts: Int) extends EditError(s"read-only after $attempts attempts")
     final case class Other(error: WikiError) extends EditError(error.getMessage)
-    private[scalawiki] def from(error: WikiError): WikiError
+    private[mediawiki4s] def from(error: WikiError): WikiError
   ```
 - Rules:
   - The request is `ApiRequest("edit", params.toParams, write = true, token = Some("csrf"))`. `toParams` yields the parameters in the order the methods were called, `title` or `pageid` first; calling a method again replaces its value in place; a flag set to `false` is omitted; times are ISO 8601 in UTC to the second (`2026-01-01T00:00:00Z`); `tags` is a `Multi`.
@@ -687,7 +687,7 @@ lazy val integrationSettings = Seq(
   - `it should "leave failures that are not API errors alone"`: `step(Reply.status(403, "denied"))` gives `HttpError(403, None, "denied")`.
   - `it should "decode a dry run to the would-be request"`: on `TestWiki.config.copy(dryRun = true)` with no step: `wiki.call(call) shouldBe EditResult.DryRun(call.request)`.
   - `"ApiCall.mapError" should "default to the error itself"`: `ApiCall(ApiRequest("query"))(_ => 1).mapError(ApiError("x", "y")) shouldBe ApiError("x", "y")`.
-- [ ] **Step 3:** Run `sbt "core/testOnly ua.org.wikimedia.scalawiki.modules.EditSpec"`. Expected: does not compile.
+- [ ] **Step 3:** Run `sbt "core/testOnly ua.org.wikimedia.mediawiki4s.modules.EditSpec"`. Expected: does not compile.
 - [ ] **Step 4:** Implement `ModuleError`, `ApiCall.mapError`, the `Wiki.call` change, `EditResult` and the binding.
 - [ ] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS (11 new tests).
 - [ ] **Step 6:** Commit: `git add core && git commit -m "feat: Edit binding with EditResult and a sealed EditError"`.
@@ -717,7 +717,7 @@ lazy val integrationSettings = Seq(
   - `save`: `text(title)`, then one edit. Page found: `EditParams(title).text(text).summary(summary).baserevid(page.revId).starttimestamp(page.timestamp).nocreate()`. Page missing: `EditParams(title).text(text).summary(summary).createonly()`. A conflict is not retried: replacing a whole page blindly is the caller's decision.
   - `edit`: `text(title)`; a missing page fails with `EditError.Missing(title)` and sends no edit; `transform` runs inside `F`; when it returns the content unchanged the result is `EditResult.Unchanged(page.pageId, page.title)` and no edit is sent; otherwise the edit of `save`'s "page found" form with the new text. On `EditError.Conflict` it reads the page again and applies `transform` to the fresh content, up to `ConflictRetries` times; the conflict of the last attempt is the failure. No other failure is retried.
   - `addSection`: one request, no read: `EditParams(title).section("new").sectiontitle(heading).text(text).summary(summary)`. A missing page is created.
-  - Neither `basetimestamp` nor `md5` is sent. `PageOps` reaches the wiki's `MonadError[F]` the way its Project 2 methods do; if `Wiki` does not expose it, add `private[scalawiki] def monad: MonadError[F]`.
+  - Neither `basetimestamp` nor `md5` is sent. `PageOps` reaches the wiki's `MonadError[F]` the way its Project 2 methods do; if `Wiki` does not expose it, add `private[mediawiki4s] def monad: MonadError[F]`.
   - `pageJson` is `{"batchcomplete":true,"query":{"pages":[{"pageid":…,"ns":0,"title":"…","revisions":[{"revid":…,"parentid":0,"timestamp":"…","slots":{"main":{"contentmodel":"wikitext","contentformat":"text/x-wiki","content":"…"}}}]}]}}`; `missingJson` is `{"batchcomplete":true,"query":{"pages":[{"ns":0,"title":"…","missing":true}]}}`. If Project 2's decoder needs another member, add it here.
 
 - [ ] **Step 1: Write the failing tests** (`T` = `"2026-01-01T00:00:00Z"`; `read(rev, content)` = `TestSession.readText("Sandbox")(Reply.json(TestSession.pageJson("Sandbox", 7, rev, T, content)))`; `missing` = `TestSession.readText("Sandbox")(Reply.json(TestSession.missingJson("Sandbox")))`; `write(rev, text)(reply)` = `Step.write("action" -> "edit", "title" -> "Sandbox", "text" -> text, "summary" -> "s", "baserevid" -> rev.toString, "starttimestamp" -> T, "nocreate" -> "")(reply)`; `saved` = `Reply.fixture("/edit", "saved")`; `conflict` = `Reply.fixture("/errors", "editconflict")`; `csrf` = `TestSession.csrf()`; `edits(fx)` as in Task 7):
@@ -810,7 +810,7 @@ lazy val integrationSettings = Seq(
   def upload(fileName: String, bytes: Array[Byte], text: String, comment: String,
       options: UploadOptions): F[UploadResult]
   // class Wiki
-  private[scalawiki] def callUnpaced[R](call: ApiCall[R]): F[R]    // as call, through core.execute(request, paced = false)
+  private[mediawiki4s] def callUnpaced[R](call: ApiCall[R]): F[R]    // as call, through core.execute(request, paced = false)
   ```
 - Rules:
   - Every request is `ApiRequest("upload", params.toParams, files, write = true, token = Some("csrf"))`. `file` attaches `FilePart("file", filename, contentType, bytes)`; `chunk` attaches `FilePart("chunk", filename, "application/octet-stream", bytes)`; `publish` attaches nothing.
@@ -903,13 +903,13 @@ done
 - Modify: `CLAUDE.md` (`GEMINI.md` and `QWEN.md` are symlinks and follow it), `CONTRIBUTING.md`
 
 - [ ] **Step 1:** In `CLAUDE.md`:
-  - **Privacy rules**, "No contact in code": credentials come from `SCALAWIKI_BOT_USER` with `SCALAWIKI_BOT_PASSWORD`, or `SCALAWIKI_OAUTH2_TOKEN` (`Credentials.fromEnv`); no test contains credentials for a real wiki and no test writes to one; the container's passwords are generated when it starts and are never written to the repository.
+  - **Privacy rules**, "No contact in code": credentials come from `MEDIAWIKI4S_BOT_USER` with `MEDIAWIKI4S_BOT_PASSWORD`, or `MEDIAWIKI4S_OAUTH2_TOKEN` (`Credentials.fromEnv`); no test contains credentials for a real wiki and no test writes to one; the container's passwords are generated when it starts and are never written to the repository.
   - **Build & Development Commands:** add `scripts/mediawiki-container.sh up`, `eval "$(scripts/mediawiki-container.sh env)"`, `sbt test` (now with the `Container` specs), `scripts/mediawiki-container.sh down`.
   - **Layering:** the session layer (`session/SessionCore.scala`, the only caller of `Pipeline.run`: cookies, login, tokens, `assert`, repair-once); `wiki.session`; the write half of `wiki.pages`; `modules/Edit.scala` and `modules/Upload.scala`; dry run and write pacing.
   - **Testing:** `TestSession.loggedIn`, `Step.user`, `Step.write`; the tag `Container` beside `Integration`; `ContainerWiki` and its loopback guard.
   - **Known gaps:** remove the line about no session, tokens or cookies, the line that `dryRun` is not acted on, and Project 2's line that the multi-value limit is 50 until Project 3 reads `apihighlimits`. Add: no `clientlogin` and no OAuth 2 authorisation-code flow; an upload holds the whole file in memory and does not resume; no `{{bots}}` exclusion check; only `edit` and `upload` are typed writes.
-- [ ] **Step 2:** In `CONTRIBUTING.md`, add a section "Tests that write" after "CI": the four `SCALAWIKI_CONTAINER…` variables and the three credential variables with what each is for; the container commands; that CI's `build` job does not start the container; and the rule, verbatim: "No test contains credentials for a real wiki, and no test logs in to or writes to a real wiki. A test that needs a session is scripted (`TestSession`) or tagged `Container`."
-- [ ] **Step 3:** Run `grep -nE "SCALAWIKI_(BOT_USER|BOT_PASSWORD|OAUTH2_TOKEN|CONTAINER|CONTAINER_URL)" CLAUDE.md CONTRIBUTING.md | wc -l`. Expected: at least 8. Run `grep -n "No session, tokens or cookies" CLAUDE.md`. Expected: no output.
+- [ ] **Step 2:** In `CONTRIBUTING.md`, add a section "Tests that write" after "CI": the four `MEDIAWIKI4S_CONTAINER…` variables and the three credential variables with what each is for; the container commands; that CI's `build` job does not start the container; and the rule, verbatim: "No test contains credentials for a real wiki, and no test logs in to or writes to a real wiki. A test that needs a session is scripted (`TestSession`) or tagged `Container`."
+- [ ] **Step 3:** Run `grep -nE "MEDIAWIKI4S_(BOT_USER|BOT_PASSWORD|OAUTH2_TOKEN|CONTAINER|CONTAINER_URL)" CLAUDE.md CONTRIBUTING.md | wc -l`. Expected: at least 8. Run `grep -n "No session, tokens or cookies" CLAUDE.md`. Expected: no output.
 - [ ] **Step 4:** Commit: `git add CLAUDE.md CONTRIBUTING.md && git commit -m "docs: session, writes, the container and the rule on credentials"`.
 
 ### Task 13: Full verification
@@ -927,7 +927,7 @@ scripts/mediawiki-container.sh down
 
 Expected: 13 tests pass, both times (the second run proves the specs do not depend on a clean wiki); after `down`, `docker compose -f docker/mediawiki/compose.yml ps -q` prints nothing.
 
-- [ ] **Step 3:** Run `git grep -nE "wikipedia\.org|wikimedia\.org" -- "core/src/test/scala/**/*ContainerSpec.scala" core/src/test/scala/ua/org/wikimedia/scalawiki/session`. Expected: no output (no session or container spec names a real wiki). Run `git grep -n "write = true" -- "core/src/test/scala/**/*IntegrationSpec.scala"`. Expected: no output.
+- [ ] **Step 3:** Run `git grep -nE "wikipedia\.org|wikimedia\.org" -- "core/src/test/scala/**/*ContainerSpec.scala" core/src/test/scala/ua/org/wikimedia/mediawiki4s/session`. Expected: no output (no session or container spec names a real wiki). Run `git grep -n "write = true" -- "core/src/test/scala/**/*IntegrationSpec.scala"`. Expected: no output.
 - [ ] **Step 4:** Run `git grep -n "pipeline\.run(" -- core/src/main/scala` and `git grep -n "ignorewarnings()" -- core/src/main/scala`. Expected: the first prints only lines of `session/SessionCore.scala`; the second prints one line, inside `PageOps.upload`, guarded by `options.ignoreWarnings`.
 - [ ] **Step 5:** Run `git status --short build.sbt core testkit docker scripts CLAUDE.md CONTRIBUTING.md`. Expected: empty, or formatting fixes from Step 1. Stage those paths with `git add -A build.sbt core testkit docker scripts CLAUDE.md CONTRIBUTING.md` and run `python3 scripts/check-private-strings.py --staged`. Expected: no hit. A hit is fixed in the file, never bypassed and never quoted.
 - [ ] **Step 6:** Run `python3 scripts/check-private-strings.py --range origin/main..HEAD`. Expected: no file or message hit from this plan's commits.

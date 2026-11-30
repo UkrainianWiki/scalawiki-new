@@ -14,13 +14,13 @@
 
 - Names and signatures of the spec's "Cross-project contract" are used verbatim. This plan only adds members; each addition is listed under "Decisions this plan adds to the spec".
 - `core` keeps depending only on sttp client4 and upickle. `ext-wikibase` and `ext-wikimedia` depend only on `core`. `codegen`, `examples` and `smoke` are never published and nothing published depends on them.
-- Published coordinates: organisation `ua.org.wikimedia`; artifacts `scalawiki-core`, `scalawiki-testkit`, `scalawiki-cats`, `scalawiki-zio`, `scalawiki-pekko`, `scalawiki-ext-wikibase`, `scalawiki-ext-wikimedia` (each with the `_3` suffix); one version for all of them, taken from the tag `v{version}`; `versionScheme` is `early-semver`; the first release is `0.1.0`.
+- Published coordinates: organisation `ua.org.wikimedia`; artifacts `mediawiki4s-core`, `mediawiki4s-testkit`, `mediawiki4s-cats`, `mediawiki4s-zio`, `mediawiki4s-pekko`, `mediawiki4s-ext-wikibase`, `mediawiki4s-ext-wikimedia` (each with the `_3` suffix); one version for all of them, taken from the tag `v{version}`; `versionScheme` is `early-semver`; the first release is `0.1.0`.
 - JVM only, class files for Java 17. Scala.js and Scala Native are not attempted.
 - Minimum MediaWiki 1.43 for `core`. The packs describe the wiki they were recorded from: `www.wikidata.org` (`wikibase`) and `commons.wikimedia.org` (`wikimedia`).
 - Generated code and `docs/coverage.md` are produced only by `sbt generateModules` and `sbt coverageReport`, are checked in, and are never edited by hand; CI regenerates both and fails on a difference. Recorded snapshots and generated output are committed in their own commits, apart from hand-written changes.
 - A snapshot stores no value that people define on a wiki (tag names, wiki ids, language codes, global group names, badge items): the set's `enumsAsString` list turns those parameters into plain strings before anything is written (Task 8).
-- A Wikimedia wiki is crawled only by hand, by a maintainer, with an operator contact in `SCALAWIKI_USER_AGENT`: two GET requests per set, one set at a time, at least 60 s between two crawls, no retry loop. No workflow crawls a Wikimedia wiki.
-- No test writes to or logs in to a real wiki. Writes and logins are scripted (`TestSession`) or tagged `Container` (`SCALAWIKI_CONTAINER=1`); `Integration` specs only read.
+- A Wikimedia wiki is crawled only by hand, by a maintainer, with an operator contact in `MEDIAWIKI4S_USER_AGENT`: two GET requests per set, one set at a time, at least 60 s between two crawls, no retry loop. No workflow crawls a Wikimedia wiki.
+- No test writes to or logs in to a real wiki. Writes and logins are scripted (`TestSession`) or tagged `Container` (`MEDIAWIKI4S_CONTAINER=1`); `Integration` specs only read.
 - Credentials come only from the environment or the caller, never from code, configuration, fixtures or tests. Release secrets exist only as secrets of the GitHub environment `release`.
 - No file, commit message, POM or workflow carries a name of a person, a personal address, a home folder or a local path. This plan writes `{project-url}` for the project page URL inside `UserAgent.Default` (`MAIN/WikiConfig.scala`) and `{org-account}` for the account segment of that URL; a file that needs them copies them from there. The POM's `developers` entry names `{org-account}` only, with an empty address.
 - Third-party actions are pinned by full commit SHA with the tag in a trailing comment. Only `private-strings.yml` and `release.yml` read a secret.
@@ -42,15 +42,15 @@
 - **`LogEvent`, `ParseResult`, `ExpandResult`, `CompareResult`, `MoveResult.Moved` and the Wikibase models carry `raw`**, because their payload depends on the log type, the requested props, the pages moved along or the entity type. No other new model holds `ujson`.
 - **`globaluserinfo` lives in the Wikimedia pack** (CentralAuth is not part of MediaWiki core); `userinfo` is the core binding `modules.UserInfo` over `session.UserInfo`.
 - **CirrusSearch needs no pack code.** Its seven modules are all internal; what it adds to `search` are values of `srsort`, `srqiprofile` and `srqdprofile`, which `SearchParams` accepts as strings because Project 4 lists them as open enums.
-- **Packs:** directories `ext-wikibase` and `ext-wikimedia`; packages `ua.org.wikimedia.scalawiki.wikibase` and `ua.org.wikimedia.scalawiki.wikimedia` (generated code in their `generated` subpackage); registries `WikibaseRegistry` and `WikimediaRegistry`.
+- **Packs:** directories `ext-wikibase` and `ext-wikimedia`; packages `ua.org.wikimedia.mediawiki4s.wikibase` and `ua.org.wikimedia.mediawiki4s.wikimedia` (generated code in their `generated` subpackage); registries `WikibaseRegistry` and `WikimediaRegistry`.
 - **One `wikimedia` set, recorded from `commons.wikimedia.org` alone.** Commons has every module the pack types or generates (CentralAuth, GlobalUsage, PageImages, TextExtracts, GeoData, PageViewInfo); a merged snapshot would describe a wiki that does not exist, and two sets would generate the same classes twice.
 - **A set selects modules by the `source` that `paraminfo` reports**, which is not always the extension that owns the module: on Wikidata the repository's modules (`wbgetentities`, `wbeditentity`, …) report `WikibaseClient`, and GlobalUsage reports `Global Usage`. This is why a capability check cannot use `siteinfo`.
 - **Capability check by `paraminfo`.** `wiki.site.missingModules` and `wiki.site.require` ask the target wiki for the module paths (answers cached per `Wiki`). Without the check: an unknown action fails with `ModuleUnavailable` through the binding's `mapError`; the query engine fails with `ModuleUnavailable` when the wiki reports a requested prop or generator as unrecognised; a list run through `wiki.pager` keeps Project 4's behaviour (no items, warning surfaced).
 - **`enumsAsString`**, an optional key of `set.json`, is the one change to `codegen`'s snapshot recorder. `Naming`, `Renderer`, `Generator` and `Output` are not changed.
 - **Wikimedia sets are refreshed by hand.** A crawl is two requests (`siteinfo`, then `paraminfo` with `main+**`, which a Wikimedia wiki answers in one response). CI cannot do it: a compliant User-Agent carries an operator contact, which must not be in the repository, and runner addresses share one rate limit.
-- **`clientlogin`:** `Credentials` gains `Account(user, password)`, read from `SCALAWIKI_ACCOUNT_USER` with `SCALAWIKI_ACCOUNT_PASSWORD` after the two existing sources; `Session` gains `clientLogin`; `login(Account)` is the same flow with a responder that aborts. A lost session is not repaired for `Account`, as for `OAuth2`. The request is built as a non-write POST, not with `ClientLoginParams.toRequest`, so that dry run and write pacing never touch a login.
-- **Lockstep versions.** All artifacts share one version and must be used at one version; `private[scalawiki]` members are the interface between them and are outside the compatibility gates.
-- **Compatibility baseline in one place:** `CompatBaseline` in `build.sbt`, `None` until the first release, overridable with `-Dscalawiki.compat.baseline={version}` for a probe.
+- **`clientlogin`:** `Credentials` gains `Account(user, password)`, read from `MEDIAWIKI4S_ACCOUNT_USER` with `MEDIAWIKI4S_ACCOUNT_PASSWORD` after the two existing sources; `Session` gains `clientLogin`; `login(Account)` is the same flow with a responder that aborts. A lost session is not repaired for `Account`, as for `OAuth2`. The request is built as a non-write POST, not with `ClientLoginParams.toRequest`, so that dry run and write pacing never touch a login.
+- **Lockstep versions.** All artifacts share one version and must be used at one version; `private[mediawiki4s]` members are the interface between them and are outside the compatibility gates.
+- **Compatibility baseline in one place:** `CompatBaseline` in `build.sbt`, `None` until the first release, overridable with `-Dmediawiki4s.compat.baseline={version}` for a probe.
 - **TASTy-MiMa runs with overrides** (`tasty-mima` 1.4.1, `tasty-query` 1.10.0): sbt-tasty-mima 1.4.0 alone stops at "TASTy signature has wrong version" on Scala 3.8 and later.
 - **Coverage is derived, not listed.** `sbt coverageReport` counts a module as typed when a hand-written binding file exports its generated class (`export generated.{Module}Params`) and states `Response tier: fixed` or `selected` in its scaladoc, both of which the binding shape already requires.
 - **No documentation generator.** Every Scala block of `README.md` and of the migration guide is a run of lines of a compiled file of the unpublished `examples` project, checked by a test.
@@ -58,7 +58,7 @@
 
 ## File structure
 
-Roots: `MAIN` = `core/src/main/scala/ua/org/wikimedia/scalawiki`, `TEST` = `core/src/test/scala/ua/org/wikimedia/scalawiki`, `RES` = `core/src/test/resources`, `KIT` = `testkit/src/main/scala/ua/org/wikimedia/scalawiki/testkit`, `CG` = `codegen/src/main/scala/ua/org/wikimedia/scalawiki/codegen`, `CGT` = `codegen/src/test/scala/ua/org/wikimedia/scalawiki/codegen`, `WB` = `ext-wikibase/src/main/scala/ua/org/wikimedia/scalawiki/wikibase`, `WBT` = `ext-wikibase/src/test/scala/ua/org/wikimedia/scalawiki/wikibase`, `WM` = `ext-wikimedia/src/main/scala/ua/org/wikimedia/scalawiki/wikimedia`, `WMT` = `ext-wikimedia/src/test/scala/ua/org/wikimedia/scalawiki/wikimedia`, `EX` = `examples/src/main/scala/ua/org/wikimedia/scalawiki/examples`.
+Roots: `MAIN` = `core/src/main/scala/ua/org/wikimedia/mediawiki4s`, `TEST` = `core/src/test/scala/ua/org/wikimedia/mediawiki4s`, `RES` = `core/src/test/resources`, `KIT` = `testkit/src/main/scala/ua/org/wikimedia/mediawiki4s/testkit`, `CG` = `codegen/src/main/scala/ua/org/wikimedia/mediawiki4s/codegen`, `CGT` = `codegen/src/test/scala/ua/org/wikimedia/mediawiki4s/codegen`, `WB` = `ext-wikibase/src/main/scala/ua/org/wikimedia/mediawiki4s/wikibase`, `WBT` = `ext-wikibase/src/test/scala/ua/org/wikimedia/mediawiki4s/wikibase`, `WM` = `ext-wikimedia/src/main/scala/ua/org/wikimedia/mediawiki4s/wikimedia`, `WMT` = `ext-wikimedia/src/test/scala/ua/org/wikimedia/mediawiki4s/wikimedia`, `EX` = `examples/src/main/scala/ua/org/wikimedia/mediawiki4s/examples`.
 
 | Path | Change | Responsibility |
 |---|---|---|
@@ -93,16 +93,16 @@ Roots: `MAIN` = `core/src/main/scala/ua/org/wikimedia/scalawiki`, `TEST` = `core
 | `.github/workflows/build.yml` | modify | job `generated` also checks the report; jobs `smoke` and `compat` |
 | `.github/workflows/snapshot-refresh.yml` | modify | regenerates and commits `docs/coverage.md` |
 | `.github/workflows/release.yml` | create | publishes from a tag |
-| `EX/{QuickStart,Streaming,LoginAndEdit,Tiers,Migration}.scala`, `examples/src/test/scala/ua/org/wikimedia/scalawiki/examples/DocSnippetsSpec.scala` | create | every documented code block, compiled; the test that ties the documents to it |
+| `EX/{QuickStart,Streaming,LoginAndEdit,Tiers,Migration}.scala`, `examples/src/test/scala/ua/org/wikimedia/mediawiki4s/examples/DocSnippetsSpec.scala` | create | every documented code block, compiled; the test that ties the documents to it |
 | `README.md`, `docs/migration-from-legacy.md`, `docs/compatibility.md`, `docs/releasing.md`, `docs/mediawiki-client-code-entry.md` | create | user documentation, policy, release procedure, the catalogue entry for the owner to post |
 | `CLAUDE.md`, `CONTRIBUTING.md` | modify | final state |
 
 Conventions of the test steps: each test is given as its name, then its assertions. `fx(dir, name)` is `Fixtures.load`. Unless a task says otherwise, `backend = ScriptedBackend.sync(steps*)` and `wiki = Wiki(TestWiki.config, backend)`; `ok`, `err(code)` and `fx = TestSession.loggedIn(steps*)` are Project 3's (`fx.wiki`, `fx.sent`, `fx.time`). `check(request, names*)` and `modules(names*)` are the helpers of `BindingsOracleSpec`. `t` = `Instant.parse("2026-01-02T03:04:05Z")`.
 
-Recording a read fixture (network once, with an operator agent in `SCALAWIKI_USER_AGENT`):
+Recording a read fixture (network once, with an operator agent in `MEDIAWIKI4S_USER_AGENT`):
 
 ```bash
-rec() { curl -sS --get -A "${SCALAWIKI_USER_AGENT:?set an operator User-Agent}" "https://$1/w/api.php" \
+rec() { curl -sS --get -A "${MEDIAWIKI4S_USER_AGENT:?set an operator User-Agent}" "https://$1/w/api.php" \
   --data-urlencode format=json --data-urlencode formatversion=2 "${@:2}" | python3 -m json.tool --indent 2; }
 ```
 
@@ -118,7 +118,7 @@ A recorded file is sanitised by hand before it is saved: every key and the struc
 - [ ] **Step 2: Generated request sides.** Run:
 
 ```bash
-M=core/src/main/scala/ua/org/wikimedia/scalawiki; G=$M/modules/generated
+M=core/src/main/scala/ua/org/wikimedia/mediawiki4s; G=$M/modules/generated
 ls $G/{Parse,ExpandTemplates,Compare,Move,Delete,Undelete,Protect,Purge,LogEvents,RecentChanges,AllPages,Backlinks,Search,UserInfo,ClientLogin}Params.scala
 grep -hE "^  def apply\(" $G/{Move,Undelete,Protect,Search,ExpandTemplates}Params.scala
 grep -lE "def toGeneratorParams" $G/{RecentChanges,AllPages,Backlinks,Search,LogEvents}Params.scala
@@ -134,15 +134,15 @@ grep -nE "def (login|userInfo|token|logout)\b" $M/session/Session.scala
 grep -nE "final case class State|def loginRequest|val loginTokenRequest" $M/session/SessionCore.scala
 grep -n "val SessionActions" $M/api/Pipeline.scala; grep -n "val Default" $M/WikiConfig.scala
 grep -nE "def (info|titleCodec)\b" $M/SiteOps.scala; grep -nE "def (generator|apply)\[A\]" $M/query/ListModule.scala
-grep -n "ADMIN_PASSWORD" docker/mediawiki/setup.sh; grep -n "def credentials" core/src/test/scala/ua/org/wikimedia/scalawiki/ContainerWiki.scala
+grep -n "ADMIN_PASSWORD" docker/mediawiki/setup.sh; grep -n "def credentials" core/src/test/scala/ua/org/wikimedia/mediawiki4s/ContainerWiki.scala
 ```
 
 Expected: at least one line from every `grep`; four methods on `Session`; `ADMIN_PASSWORD` is generated in `setup.sh` and not yet exported.
 - [ ] **Step 4: What Project 4 left.** Run:
 
 ```bash
-grep -nE "final case class SetConfig|def write\(" codegen/src/main/scala/ua/org/wikimedia/scalawiki/codegen/Snapshot.scala
-grep -n "def unmatched" codegen/src/main/scala/ua/org/wikimedia/scalawiki/codegen/NameFiles.scala
+grep -nE "final case class SetConfig|def write\(" codegen/src/main/scala/ua/org/wikimedia/mediawiki4s/codegen/Snapshot.scala
+grep -n "def unmatched" codegen/src/main/scala/ua/org/wikimedia/mediawiki4s/codegen/NameFiles.scala
 grep -nE "snapshotParamInfo|generateModules" build.sbt; ls snapshots/core/set.json snapshots/core/manifest.json
 ls .github/workflows; grep -nE "^  (build|generated):" .github/workflows/build.yml
 git grep -lE "^export generated\.[A-Za-z]+Params" -- $M/modules | wc -l; git grep -L "Response tier:" -- $M/modules/*.scala
@@ -152,28 +152,15 @@ Expected: the case class and `write`; `unmatched`; both aliases; both files; `bu
 - [ ] **Step 5:** Run `ls README.md LICENSE 2>&1; cat project/build.properties; grep -n "ThisBuild / version" build.sbt`. Expected: both files missing; an sbt version below 1.11; the line `ThisBuild / version := "0.1.0-SNAPSHOT"`. If `README.md` or `LICENSE` exists, Tasks 13 and 16 modify it instead of creating it.
 - [ ] **Step 6:** If any expectation fails, stop and report which: this plan does not rebuild what an earlier project should have left.
 
-### Task 2: Rename (only if the owner has chosen a new name)
+### Task 2: Rename (done before Project 0)
 
-**Owner action:** choose the final project name, or confirm `scalawiki`. With `scalawiki` confirmed, skip this task. With a new name, the owner renames the repository first and gives three spellings: `{name}` (lower case, for packages and artifacts), `{Name}` (the User-Agent product) and `{NAME}` (the environment prefix). After this task the rest of the plan reads `scalawiki`, `ScalaWiki` and `SCALAWIKI_` as those three.
+The owner chose the name `mediawiki4s` on 2026-11-30 and the rename was made then, before Project 0: the package is `ua.org.wikimedia.mediawiki4s`, the artifacts are `mediawiki4s-{module}`, the environment prefix is `MEDIAWIKI4S_`, the User-Agent product is `mediawiki4s/0.1`. This plan and the others were rewritten with the new name at the same time.
 
-**Files:** every file the table names; no file outside it.
+Not renamed, on purpose: `scripts/check-private-strings.py`, `.githooks/`, `.github/workflows/private-strings.yml` and what they read (`SCALAWIKI_PRIVATE_STRINGS_FILE`, `SCALAWIKI_PRIVATE_STRINGS`, the list file `scalawiki/private-strings` in the user's configuration folder with its `private-strings.samples`, the secret `PRIVATE_STRINGS`): the list lives outside the repository and is shared with another project.
 
-| What | From | To | Where |
-|---|---|---|---|
-| package | `ua.org.wikimedia.scalawiki` | `ua.org.wikimedia.{name}` | the directory `ua/org/wikimedia/scalawiki` under every `src/main/scala` and `src/test/scala`; `package`, `import` and `private[scalawiki]`; the two tag names in `integrationSettings`; `mainClass` of `codegen`; `output`, `package`, `testOutput` of every `set.json`; the logger name; the package names that `codegen` prints and its golden files |
-| artifacts | `scalawiki-{module}` | `{name}-{module}` | `name :=` lines of `build.sbt` |
-| environment | `SCALAWIKI_USER_AGENT`, `SCALAWIKI_INTEGRATION`, `SCALAWIKI_CONTAINER`, `SCALAWIKI_CONTAINER_URL`, `SCALAWIKI_CONTAINER_PORT`, `SCALAWIKI_CONTAINER_BOT_USER`, `SCALAWIKI_CONTAINER_BOT_PASSWORD`, `SCALAWIKI_SERVER`, `SCALAWIKI_BOT_USER`, `SCALAWIKI_BOT_PASSWORD`, `SCALAWIKI_OAUTH2_TOKEN` | the same with `{NAME}_` | code, `build.sbt`, `scripts/mediawiki-container.sh`, `docker/mediawiki/`, workflows, `CLAUDE.md`, `CONTRIBUTING.md` |
-| User-Agent | `ScalaWiki/0.1 ({project-url})`, `scalawiki-codegen` | `{Name}/0.1 ({new project url})`, `{name}-codegen` | `UserAgent.Default`, `CG/Main.scala`, the tests that pin them |
-| markers | `scalawiki-chunk`, `scalawiki-dryrun`, `scalawiki-user-agent-contact`, compose project `scalawiki-mediawiki`, `scalawiki.env`, `scalawiki-snapshot-refresh` | the same with `{name}` | `QueryRun`, `Pipeline`, `docker/mediawiki/`, `snapshot-refresh.yml`, the tests that pin them |
-| generated files | headers and package lines | regenerated | `sbt generateModules`, committed alone |
+**Owner action, still open:** rename the repository itself. The project page address in `UserAgent.Default`, in the publish settings of Task 13 and in the documentation of Task 16 follows it.
 
-Must not change: `scripts/check-private-strings.py`, `.githooks/`, `.github/workflows/private-strings.yml` and what they read (`SCALAWIKI_PRIVATE_STRINGS_FILE`, `SCALAWIKI_PRIVATE_STRINGS`, the list file `scalawiki/private-strings` in the user's configuration folder with its `private-strings.samples`, the secret `PRIVATE_STRINGS`): the list lives outside the repository and is shared with another project. Also unchanged: the organisation `ua.org.wikimedia`, everything under `docs/superpowers/`, and the snapshot files other than `set.json`.
-
-- [ ] **Step 1:** Move the directories with `git mv`, then replace the strings of the table, row by row.
-- [ ] **Step 2:** Run `sbt generateModules`.
-- [ ] **Step 3:** Run `git grep -in "scalawiki" -- . ':!docs/superpowers' ':!scripts/check-private-strings.py' ':!.githooks' | grep -viE "private[-_]strings"`. Expected: no output.
-- [ ] **Step 4:** Run `sbt clean test scalafmtCheckAll`, then `python3 scripts/check-private-strings.py --self-test`. Expected: PASS; the self-test still finds the list where it was.
-- [ ] **Step 5:** Two commits: the hand-written files with `refactor: rename the project to {name}`, then the generated directories alone with `chore: regenerate under the new package`.
+- [ ] **Step 1:** Run `git grep -in "scalawiki" -- . ':!docs/superpowers' ':!reports' ':!scripts/check-private-strings.py' ':!.githooks' | grep -viE "private[-_\\/]strings|scalawiki-new"`. Expected: no output. A hit is a file written with the old name after the rename; fix it in the commit that introduced it.
 
 ### Task 3: Read lists and `userinfo`
 
@@ -186,7 +173,7 @@ Must not change: `scripts/check-private-strings.py`, `.githooks/`, `.github/work
 - Consumes: `ListModule.apply`, `ListModule.generator`, `GeneratorModule` (Project 2); the generated `LogEventsParams`, `RecentChangesParams`, `AllPagesParams`, `BacklinksParams`, `SearchParams`, `UserInfoParams`; `session.UserInfo.request` and `decode` (Project 3).
 - Produces:
   ```scala
-  // package ua.org.wikimedia.scalawiki.model
+  // package ua.org.wikimedia.mediawiki4s.model
   final case class PageRef(pageId: Long, ns: Int, title: String)
   final case class BacklinkPage(pageId: Long, ns: Int, title: String,
       redirect: Boolean,                      // the linking page is a redirect
@@ -214,7 +201,7 @@ Must not change: `scripts/check-private-strings.py`, `.githooks/`, `.github/work
       timestamp: Option[Instant], comment: Option[String], tags: Option[List[String]],
       logId: Option[Long], logType: Option[String], logAction: Option[String])                 // rcprop=loginfo
 
-  // package ua.org.wikimedia.scalawiki.modules; each file has `export generated.{Module}Params`
+  // package ua.org.wikimedia.mediawiki4s.modules; each file has `export generated.{Module}Params`
   /** Response tier: fixed (`model.LogEvent`). Not a generator. */
   object LogEvents:
     def apply(params: LogEventsParams = LogEventsParams().limitMax): ListModule[LogEvent]
@@ -275,7 +262,7 @@ Must not change: `scripts/check-private-strings.py`, `.githooks/`, `.github/work
 - Consumes: `ApiCall` (Project 1); the generated `ParseParams`, `ExpandTemplatesParams`, `CompareParams` and their `toRequest`.
 - Produces:
   ```scala
-  // package ua.org.wikimedia.scalawiki.model
+  // package ua.org.wikimedia.mediawiki4s.model
   final case class ParsedLink(ns: Int, title: String, exists: Boolean)
   final case class ParsedCategory(category: String, sortKey: String, hidden: Boolean, missing: Boolean)
   final case class ParseResult(
@@ -296,7 +283,7 @@ Must not change: `scripts/check-private-strings.py`, `.githooks/`, `.github/work
       diffSize: Option[Long],                               // prop=diffsize
       raw: ujson.Obj)
 
-  // package ua.org.wikimedia.scalawiki.modules; each file has `export generated.{Module}Params`
+  // package ua.org.wikimedia.mediawiki4s.modules; each file has `export generated.{Module}Params`
   /** Response tier: fixed (`model.ParseResult`). Failures: `ApiError` (`missingtitle`, `nosuchrevid`, `nosuchsection`). */
   object Parse:
     def apply(params: ParseParams): ApiCall[ParseResult]
@@ -344,7 +331,7 @@ Must not change: `scripts/check-private-strings.py`, `.githooks/`, `.github/work
 - Consumes: `ModuleError`, `ApiCall.mapError`, the dry-run marker (`Pipeline.isDryRun`), `Step.write`, `TestSession` (Project 3); the generated `MoveParams`, `DeleteParams`, `UndeleteParams`, `ProtectParams`, `PurgeParams` and their `toRequest`.
 - Produces:
   ```scala
-  // package ua.org.wikimedia.scalawiki.model
+  // package ua.org.wikimedia.mediawiki4s.model
   enum MoveResult:
     case Moved(from: String, to: String, redirectCreated: Boolean,
         talkFrom: Option[String], talkTo: Option[String],     // present when the talk page moved too
@@ -366,7 +353,7 @@ Must not change: `scripts/check-private-strings.py`, `.githooks/`, `.github/work
     case Purged(pages: Vector[PurgedPage])
     case DryRun(request: ApiRequest)
 
-  // package ua.org.wikimedia.scalawiki.modules; each file has `export generated.{Module}Params`
+  // package ua.org.wikimedia.mediawiki4s.modules; each file has `export generated.{Module}Params`
   /** Response tier: fixed (`model.MoveResult`). Failures: `MoveError`. */
   object Move:
     def apply(params: MoveParams): ApiCall[MoveResult]
@@ -394,7 +381,7 @@ Must not change: `scripts/check-private-strings.py`, `.githooks/`, `.github/work
   sealed abstract class UndeleteError(message: String) extends ModuleError(message)  // NothingToRestore(info)
   sealed abstract class ProtectError(message: String) extends ModuleError(message)   // Missing(info), InvalidLevel(code, info), InvalidExpiry(code, info)
   ```
-  Each error type has a companion object that holds its cases, as `final case class`es like `EditError`'s (every `info` and `code` is a `String`): the ones named above and the common `NotAllowed(code: String, info: String)`, `Blocked(info: String)`, `RateLimited(attempts: Int)`, `ReadOnly(attempts: Int)`, `Other(error: WikiError)`; and `private[scalawiki] def from(error: WikiError): WikiError`, which is the binding's `mapError`.
+  Each error type has a companion object that holds its cases, as `final case class`es like `EditError`'s (every `info` and `code` is a `String`): the ones named above and the common `NotAllowed(code: String, info: String)`, `Blocked(info: String)`, `RateLimited(attempts: Int)`, `ReadOnly(attempts: Int)`, `Other(error: WikiError)`; and `private[mediawiki4s] def from(error: WikiError): WikiError`, which is the binding's `mapError`.
 - Rules:
   - Every request is `params.toRequest`: `post = true`, `write = true`, and `token = Some("csrf")` for all but `purge`, which has none. `purge` is therefore paced by `writeInterval` and gated by dry run like the others. `Protect(title, protections, expiry, reason)` is `ProtectParams(protections.map((a, l) => s"$a=$l")).title(title).expiry(expiry).reason(reason)`.
   - Decoding: a dry-run marker gives `DryRun(request)`; otherwise the object `move`, `delete`, `undelete` or `protect`, or the array `purge`. In a `protect` answer each element of `protections` has `expiry` and one other key: that key is the action, its value the level, an empty value `None`. In `purge`, `missing` and `invalidreason` are read as they are and `title` is required.
@@ -473,7 +460,7 @@ Must not change: `scripts/check-private-strings.py`, `.githooks/`, `.github/work
   ```scala
   // session/Credentials.scala: one case added to the enum; toString "Account(ExampleAdmin, ***)"
   case Account(user: String, password: String)        // a main-account password, for clientlogin
-  // Credentials.from: …, else SCALAWIKI_ACCOUNT_USER with SCALAWIKI_ACCOUNT_PASSWORD gives Account
+  // Credentials.from: …, else MEDIAWIKI4S_ACCOUNT_USER with MEDIAWIKI4S_ACCOUNT_PASSWORD gives Account
 
   // session/Session.scala: one method added
   def clientLogin(account: Credentials.Account)(respond: ClientLogin.Challenge => F[ClientLogin.Answer]): F[UserInfo]
@@ -504,8 +491,8 @@ Must not change: `scripts/check-private-strings.py`, `.githooks/`, `.github/work
     val MaxRestarts: Int = 1
     def decode(response: ApiResponse): Status                       // DecodeError for an unknown status
     def move(status: Status, rounds: Int, restarts: Int): Move      // the whole machine, pure
-    private[scalawiki] def firstRequest(account: Credentials.Account, token: String, returnUrl: String): ApiRequest
-    private[scalawiki] def continueRequest(fields: Map[String, String], token: String): ApiRequest
+    private[mediawiki4s] def firstRequest(account: Credentials.Account, token: String, returnUrl: String): ApiRequest
+    private[mediawiki4s] def continueRequest(fields: Map[String, String], token: String): ApiRequest
   ```
 - `decode` reads the object `clientlogin`: `status`; `username` for `PASS`; `message` and `messagecode` for `FAIL` and `RESTART`; `message` and `requests` for `UI`; `redirecttarget` and `requests` for `REDIRECT`. A request has `id`, `required`, `provider`, `account` and the object `fields`, whose entries (in the order sent) hold `type`, `label`, `help` and the flags `optional` and `sensitive`.
 - `move`:
@@ -541,13 +528,13 @@ Must not change: `scripts/check-private-strings.py`, `.githooks/`, `.github/work
   - `"a lost session" should "not be repaired for an account login"`: after the plain login, `Step.user("action" -> "query", "list" -> "allpages")(err("assertuserfailed"))`: `intercept[ApiError](…).code shouldBe "assertuserfailed"`; `backend.assertExhausted()`.
   - `"logout" should "post the csrf token after an account login"`: after the plain login, `TestSession.csrf(), Step.api("action" -> "logout", "token" -> TestSession.CsrfToken)(Reply.json("{}"))`: `logout` succeeds; `backend.assertExhausted()`.
 
-  In `CredentialsSpec`: `Credentials.from(Map("SCALAWIKI_ACCOUNT_USER" -> "ExampleAdmin", "SCALAWIKI_ACCOUNT_PASSWORD" -> "not-a-real-password")) shouldBe Some(Credentials.Account("ExampleAdmin", "not-a-real-password"))`; with the two bot variables also set the result is a `BotPassword`; with only `SCALAWIKI_ACCOUNT_USER` it is `None`; `Credentials.Account("ExampleAdmin", "not-a-real-password").toString shouldBe "Account(ExampleAdmin, ***)"`.
+  In `CredentialsSpec`: `Credentials.from(Map("MEDIAWIKI4S_ACCOUNT_USER" -> "ExampleAdmin", "MEDIAWIKI4S_ACCOUNT_PASSWORD" -> "not-a-real-password")) shouldBe Some(Credentials.Account("ExampleAdmin", "not-a-real-password"))`; with the two bot variables also set the result is a `BotPassword`; with only `MEDIAWIKI4S_ACCOUNT_USER` it is `None`; `Credentials.Account("ExampleAdmin", "not-a-real-password").toString shouldBe "Account(ExampleAdmin, ***)"`.
 
   In `BindingsOracleSpec`: for `r = ClientLogin.firstRequest(Credentials.Account("ExampleAdmin", "not-a-real-password"), "t+\\", "https://example.org/w/api.php")`: `check(r.copy(params = r.params.filterNot(p => Set("username", "password")(p._1))), "clientlogin") shouldBe empty` (the two fields are dynamic parameters, which `paraminfo` does not list); the same for `ClientLogin.continueRequest(Map.empty, "t+\\")`.
 - [ ] **Step 2:** Run `sbt "core/testOnly *ClientLoginSpec *CredentialsSpec"`. Expected: does not compile.
 - [ ] **Step 3:** Implement `ClientLogin`, the `Account` case, `Session.clientLogin` and the flow. Do not touch the bodies of the bot-password and OAuth 2 logins; the compiler's exhaustivity warnings point at the two matches on `Credentials` that need the new case.
 - [ ] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS; every case of Project 3's `SessionSpec` and `SessionRepairSpec` passes unchanged.
-- [ ] **Step 5: Container.** In `docker/mediawiki/setup.sh`, add two lines to the environment file: `export SCALAWIKI_CONTAINER_ADMIN_USER=ExampleAdmin` and `export SCALAWIKI_CONTAINER_ADMIN_PASSWORD=${ADMIN_PASSWORD}`. In `ContainerWiki`, add `def account: Credentials.Account`, built from the two variables, `IllegalStateException` naming the one that is unset. `ClientLoginContainerSpec` (`taggedAs Container`):
+- [ ] **Step 5: Container.** In `docker/mediawiki/setup.sh`, add two lines to the environment file: `export MEDIAWIKI4S_CONTAINER_ADMIN_USER=ExampleAdmin` and `export MEDIAWIKI4S_CONTAINER_ADMIN_PASSWORD=${ADMIN_PASSWORD}`. In `ContainerWiki`, add `def account: Credentials.Account`, built from the two variables, `IllegalStateException` naming the one that is unset. `ClientLoginContainerSpec` (`taggedAs Container`):
   - `"clientlogin" should "log in with the account password"`: `info = ContainerWiki.wiki().session.login(ContainerWiki.account)`: `(info.name, info.anonymous) shouldBe ("ExampleAdmin", false)`.
   - `it should "fail with FAIL on a wrong password"`: `intercept[LoginFailed](wiki.session.login(Credentials.Account("ExampleAdmin", "0" * 32))).result shouldBe "FAIL"`.
   - `it should "log out to an anonymous session"`: after `login` and `logout`, `wiki.session.userInfo.anonymous shouldBe true`.
@@ -566,7 +553,7 @@ Must not change: `scripts/check-private-strings.py`, `.githooks/`, `.github/work
 - Consumes: `ModuleError` (Project 3), `ModuleMeta` (Project 4), `modules.ParamInfo` (Project 1), `Wiki.multiValueLimit`, `ApiRuntime.unsafeCell`, `QueryTestKit.counter` (Project 2).
 - Produces:
   ```scala
-  // package ua.org.wikimedia.scalawiki.modules
+  // package ua.org.wikimedia.mediawiki4s.modules
   /** The target wiki does not have this module: the extension is absent, or the module is disabled. */
   final case class ModuleUnavailable(path: String) extends ModuleError(s"the wiki does not have the module $path")
   object ModuleUnavailable:
@@ -574,7 +561,7 @@ Must not change: `scripts/check-private-strings.py`, `.githooks/`, `.github/work
     def fromError(meta: ModuleMeta)(error: WikiError): WikiError
     /** For the decoder of a `meta=` or `list=` binding: throws when the wiki did not recognise the module. */
     def check(meta: ModuleMeta, response: ApiResponse): Unit
-    private[scalawiki] def unrecognized(response: ApiResponse): Set[String]
+    private[mediawiki4s] def unrecognized(response: ApiResponse): Set[String]
 
   // class SiteOps, added
   def missingModules(modules: Seq[ModuleMeta]): F[Vector[ModuleMeta]]   // those the wiki lacks, in input order
@@ -614,17 +601,17 @@ Must not change: `scripts/check-private-strings.py`, `.githooks/`, `.github/work
   ```scala
   // build.sbt
   lazy val extWikibase = project.in(file("ext-wikibase")).dependsOn(core % "compile->compile;test->test")
-    .settings(integrationSettings, name := "scalawiki-ext-wikibase",
+    .settings(integrationSettings, name := "mediawiki4s-ext-wikibase",
       libraryDependencies += "org.scalatest" %% "scalatest" % ScalaTestVersion % Test)
   lazy val extWikimedia = project.in(file("ext-wikimedia")).dependsOn(core % "compile->compile;test->test")
-    .settings(integrationSettings, name := "scalawiki-ext-wikimedia",
+    .settings(integrationSettings, name := "mediawiki4s-ext-wikimedia",
       libraryDependencies += "org.scalatest" %% "scalatest" % ScalaTestVersion % Test)
   // root: add extWikibase, extWikimedia to .aggregate(...)
 
   // CG/Snapshot.scala: one field added at the end of SetConfig; set.json key "enumsAsString", optional
   enumsAsString: Vector[String] = Vector.empty
 
-  // TEST/modules/GeneratedSetBehaviours.scala, package ua.org.wikimedia.scalawiki.modules
+  // TEST/modules/GeneratedSetBehaviours.scala, package ua.org.wikimedia.mediawiki4s.modules
   abstract class GeneratedSetBehaviours(set: String, registry: ModuleSet, examples: Vector[ParamsExample])
       extends AnyFlatSpec with Matchers
   // TEST/modules/GeneratedParamsSpec.scala becomes
@@ -646,7 +633,7 @@ Must not change: `scripts/check-private-strings.py`, `.githooks/`, `.github/work
 
 ### Task 9: Record the Wikibase and Wikimedia snapshots and generate the packs
 
-**Owner action:** provide an operator User-Agent for the crawl in the implementer's environment as `SCALAWIKI_USER_AGENT` (client name, version, and a contact page or address, per the Wikimedia User-Agent policy). It is never written to a file. Without it this task stops at Step 2.
+**Owner action:** provide an operator User-Agent for the crawl in the implementer's environment as `MEDIAWIKI4S_USER_AGENT` (client name, version, and a contact page or address, per the Wikimedia User-Agent policy). It is never written to a file. Without it this task stops at Step 2.
 
 **Files:**
 - Create (hand-kept): `snapshots/wikibase/set.json`, `snapshots/wikimedia/set.json`
@@ -657,20 +644,20 @@ Must not change: `scripts/check-private-strings.py`, `.githooks/`, `.github/work
 
 **Interfaces:**
 - Consumes: `sbt "snapshotParamInfo {set} {endpoint}"`, `sbt generateModules` (Project 4); `enumsAsString`, `GeneratedSetBehaviours` (Task 8).
-- Produces: `ua.org.wikimedia.scalawiki.wikibase.generated.WikibaseRegistry` and `ua.org.wikimedia.scalawiki.wikimedia.generated.WikimediaRegistry`, each with one `{Module}Params` per module of its set that is not internal.
+- Produces: `ua.org.wikimedia.mediawiki4s.wikibase.generated.WikibaseRegistry` and `ua.org.wikimedia.mediawiki4s.wikimedia.generated.WikimediaRegistry`, each with one `{Module}Params` per module of its set that is not internal.
 - `snapshots/wikimedia/set.json`, exactly (no `mediawiki` key: Wikimedia runs weekly branches):
   ```json
   {
     "enumsAsString": ["add", "excludegroup", "group", "remove", "site", "tags"],
     "moduleSources": ["CentralAuth", "GeoData", "Global Usage", "PageImages", "PageViewInfo", "TextExtracts"],
-    "output": "ext-wikimedia/src/main/scala/ua/org/wikimedia/scalawiki/wikimedia/generated",
-    "package": "ua.org.wikimedia.scalawiki.wikimedia.generated",
+    "output": "ext-wikimedia/src/main/scala/ua/org/wikimedia/mediawiki4s/wikimedia/generated",
+    "package": "ua.org.wikimedia.mediawiki4s.wikimedia.generated",
     "registry": "WikimediaRegistry",
     "source": "commons.wikimedia.org",
-    "testOutput": "ext-wikimedia/src/test/scala/ua/org/wikimedia/scalawiki/wikimedia/generated"
+    "testOutput": "ext-wikimedia/src/test/scala/ua/org/wikimedia/mediawiki4s/wikimedia/generated"
   }
   ```
-- `snapshots/wikibase/set.json`: the same keys with `"enumsAsString": ["badges", "fromsite", "language", "languages", "linksite", "site", "sitefilter", "sites", "tags", "tosite"]`, `"moduleSources": ["PropertySuggester", "WikibaseClient", "WikibaseLexeme", "WikibaseQualityConstraints"]`, the `ext-wikibase/…/wikibase/generated` paths, package `ua.org.wikimedia.scalawiki.wikibase.generated`, registry `WikibaseRegistry`, source `www.wikidata.org`.
+- `snapshots/wikibase/set.json`: the same keys with `"enumsAsString": ["badges", "fromsite", "language", "languages", "linksite", "site", "sitefilter", "sites", "tags", "tosite"]`, `"moduleSources": ["PropertySuggester", "WikibaseClient", "WikibaseLexeme", "WikibaseQualityConstraints"]`, the `ext-wikibase/…/wikibase/generated` paths, package `ua.org.wikimedia.mediawiki4s.wikibase.generated`, registry `WikibaseRegistry`, source `www.wikidata.org`.
 - Lines added to `module-names.tsv` (shown as `path=Name`; in the file a tab separates the two), merged in sort order:
   ```text
   centralauthtoken=CentralAuthToken createlocalaccount=CreateLocalAccount deleteglobalaccount=DeleteGlobalAccount
@@ -697,7 +684,7 @@ Must not change: `scripts/check-private-strings.py`, `.githooks/`, `.github/work
 - [ ] **Step 2: Record**, one set at a time:
 
 ```bash
-test -n "$SCALAWIKI_USER_AGENT" || { echo "ask the owner for an operator User-Agent"; exit 1; }
+test -n "$MEDIAWIKI4S_USER_AGENT" || { echo "ask the owner for an operator User-Agent"; exit 1; }
 sbt "snapshotParamInfo wikimedia https://commons.wikimedia.org/w/api.php"
 sleep 60
 sbt "snapshotParamInfo wikibase https://www.wikidata.org/w/api.php"
@@ -744,7 +731,7 @@ Expected: no line for a name of the two `enumsAsString` lists; every listed valu
 - Consumes: `PropModule`, `ApiCall`, `ModuleUnavailable.check`, the engine rule of Task 7; the generated `GlobalUserInfoParams`, `GlobalUsageParams`, `PageImagesParams`, `ExtractsParams`.
 - Produces:
   ```scala
-  // package ua.org.wikimedia.scalawiki.wikimedia.model
+  // package ua.org.wikimedia.mediawiki4s.wikimedia.model
   final case class LocalAccount(wiki: String, url: Option[String], editCount: Option[Long],
       registration: Option[Instant], attached: Option[Instant], method: Option[String])   // attached: `timestamp`
   final case class GlobalUser(id: Long, name: String, home: Option[String], registration: Option[Instant],
@@ -757,7 +744,7 @@ Expected: no line for a name of the two `enumsAsString` lists; every listed valu
   final case class ImageSource(source: String, width: Int, height: Int)
   final case class PageImage(name: Option[String], thumbnail: Option[ImageSource], original: Option[ImageSource])
 
-  // package ua.org.wikimedia.scalawiki.wikimedia; each file has `export generated.{Module}Params`
+  // package ua.org.wikimedia.mediawiki4s.wikimedia; each file has `export generated.{Module}Params`
   /** Response tier: fixed (`model.GlobalUser`); None for a name without a global account. CentralAuth. */
   object GlobalUserInfo:
     def apply(params: GlobalUserInfoParams): ApiCall[Option[GlobalUser]]
@@ -821,7 +808,7 @@ Expected: no line for a name of the two `enumsAsString` lists; every listed valu
 - Consumes: `ApiCall`, `ModuleUnavailable.fromError` (Task 7); the generated `WbGetEntitiesParams`, `WbSearchEntitiesParams` and their `toRequest`.
 - Produces:
   ```scala
-  // package ua.org.wikimedia.scalawiki.wikibase.model
+  // package ua.org.wikimedia.mediawiki4s.wikibase.model
   enum WikibaseEntity:
     case Found(id: String, entityType: String,
         pageId: Option[Long], lastRevId: Option[Long], modified: Option[Instant],     // props=info
@@ -832,7 +819,7 @@ Expected: no line for a name of the two `enumsAsString` lists; every listed valu
   final case class WbSearchPage(hits: Vector[WbSearchHit],
       next: Option[Long])                      // `search-continue`: the value for the `continue` parameter
 
-  // package ua.org.wikimedia.scalawiki.wikibase; each file has `export generated.{Module}Params`
+  // package ua.org.wikimedia.mediawiki4s.wikibase; each file has `export generated.{Module}Params`
   /** Response tier: fixed, carrying the entity as JSON. This pack has no Wikibase datamodel and no typed edits. */
   object WbGetEntities:
     val MaxIds: Int = 50
@@ -897,7 +884,7 @@ Expected: no line for a name of the two `enumsAsString` lists; every listed valu
 
     | Module | Tier | Binding |
     |---|---|---|
-    | `edit` | fixed | `core/src/main/scala/ua/org/wikimedia/scalawiki/modules/Edit.scala` |
+    | `edit` | fixed | `core/src/main/scala/ua/org/wikimedia/mediawiki4s/modules/Edit.scala` |
     ```
 
 - [ ] **Step 1: Write the failing tests** (a temporary root with a copy of Project 4's golden set under `snapshots/sample` whose `set.json` has `"output": "bind/generated"`; `bind/Samples.scala` containing the two lines ``/** Response tier: fixed (`X`). */`` and `export generated.SamplesParams`; `bind/Helper.scala` containing `object Helper`):
@@ -916,13 +903,13 @@ Expected: no line for a name of the two `enumsAsString` lists; every listed valu
 
 **Files:**
 - Create: `model/` (sbt project; sources moved, none written)
-- Move: `core/src/main/scala/ua/org/wikimedia/scalawiki/title/` and `…/record/` to `model/src/main/scala/ua/org/wikimedia/scalawiki/`
+- Move: `core/src/main/scala/ua/org/wikimedia/mediawiki4s/title/` and `…/record/` to `model/src/main/scala/ua/org/wikimedia/mediawiki4s/`
 - Modify: `build.sbt`
-- Delete: `core/src/test/scala/ua/org/wikimedia/scalawiki/record/SharedModelPuritySpec.scala`
+- Delete: `core/src/test/scala/ua/org/wikimedia/mediawiki4s/record/SharedModelPuritySpec.scala`
 
 **Interfaces:**
 - Consumes: the shared model of Project 2 (packages `title` and `record`, free of sttp and of the `api`, `query`, `session`, `modules` and `model` packages).
-- Produces: sbt project `model` with `name := "scalawiki-model"`, whose only library dependency is `"com.lihaoyi" %% "upickle"` at the version `core` resolves today (read it with `sbt "core/dependencyTree"`); `core.dependsOn(model)`; `model` in the root aggregate. Package names do not change, so no import changes anywhere. It is the eighth published artifact: Tasks 13, 14 and 16 list it with the other seven. Later modules for dumps and database access depend on it and not on `core`.
+- Produces: sbt project `model` with `name := "mediawiki4s-model"`, whose only library dependency is `"com.lihaoyi" %% "upickle"` at the version `core` resolves today (read it with `sbt "core/dependencyTree"`); `core.dependsOn(model)`; `model` in the root aggregate. Package names do not change, so no import changes anywhere. It is the eighth published artifact: Tasks 13, 14 and 16 list it with the other seven. Later modules for dumps and database access depend on it and not on `core`.
 
 - [ ] **Step 1:** Add the project to `build.sbt` and move the two folders with `git mv`. Tests stay in `core`, which sees the model through its dependency.
 - [ ] **Step 2:** Run `sbt -Dsbt.color=false model/compile`. Expected: success. A failure here names an import the purity test of Project 2 did not catch; move that code to `core`, not the dependency to `model`.
@@ -953,14 +940,14 @@ Expected: no line for a name of the two `enumsAsString` lists; every listed valu
     scalacOptions ++= Seq("-java-output-version", "17")
   ))
   ```
-  `publish / skip := true` on `root` and `codegen`. One `description` per published project: `core` "MediaWiki Action API client for Scala 3: request pipeline, query engine, session and typed module bindings"; `testkit` "Scripted sttp backend and fixtures for testing code that uses scalawiki"; `cats` "fs2 streams and a cats-effect runtime for scalawiki"; `zio` "ZIO streams and runtime for scalawiki"; `pekko` "Pekko Streams sources for scalawiki"; `extWikibase` "Wikibase modules for scalawiki, generated from a wikidata.org snapshot"; `extWikimedia` "Wikimedia extension modules for scalawiki, generated from a commons.wikimedia.org snapshot".
-- `smoke/` is its own build, not a project of the root build: `scalaVersion := sys.props("smoke.scala")`, one dependency `"ua.org.wikimedia" %% s"scalawiki-$m" % sys.props("smoke.version")` for each of `core`, `testkit`, `cats`, `zio`, `pekko`, `ext-wikibase`, `ext-wikimedia`, and the same `sbt.version`. `Smoke.scala` has `@main def smoke(): Unit`, uses only public API, and:
+  `publish / skip := true` on `root` and `codegen`. One `description` per published project: `core` "MediaWiki Action API client for Scala 3: request pipeline, query engine, session and typed module bindings"; `testkit` "Scripted sttp backend and fixtures for testing code that uses mediawiki4s"; `cats` "fs2 streams and a cats-effect runtime for mediawiki4s"; `zio` "ZIO streams and runtime for mediawiki4s"; `pekko` "Pekko Streams sources for mediawiki4s"; `extWikibase` "Wikibase modules for mediawiki4s, generated from a wikidata.org snapshot"; `extWikimedia` "Wikimedia extension modules for mediawiki4s, generated from a commons.wikimedia.org snapshot".
+- `smoke/` is its own build, not a project of the root build: `scalaVersion := sys.props("smoke.scala")`, one dependency `"ua.org.wikimedia" %% s"mediawiki4s-$m" % sys.props("smoke.version")` for each of `core`, `testkit`, `cats`, `zio`, `pekko`, `ext-wikibase`, `ext-wikimedia`, and the same `sbt.version`. `Smoke.scala` has `@main def smoke(): Unit`, uses only public API, and:
   1. runs `wiki.query.titles(Seq("Example page")).prop(Info()).pages.all` on `Wiki(TestWiki.config, ScriptedBackend.sync(Step.api("action" -> "query", "prop" -> "info", "titles" -> "Example page")(Reply.json("""{"batchcomplete":true,"query":{"pages":[{"pageid":101,"ns":0,"title":"Example page","lastrevid":5001}]}}"""))))` and requires that the rows' `info.lastrevid` are `Vector(Some(5001L))` (a named-tuple field read from outside the library);
   2. builds, without running them, `Move("A", "B", "r")`, `GlobalUserInfo.byName("ExampleUser")` and `WbGetEntities.byIds(Seq("Q101"))`, and imports `cats.syntax.{*, given}`, `zio.syntax.{*, given}` and `pekko.syntax.*` of the library;
   3. prints `smoke ok`.
 
 - [ ] **Step 1:** Bump sbt, add the plugin, run `sbt -Dsbt.color=false test scalafmtCheckAll`. Expected: PASS on sbt 1.13.1. If a plugin of the build fails to load, raise that plugin to its latest release for sbt 1 and say so in the commit message.
-- [ ] **Step 2:** Add the settings and `LICENSE` (the unmodified text of the Apache License, Version 2.0, without an appendix). Run `sbt -Dsbt.color=false "print core/version" core/makePom` and read the POM under `core/target`. Expected: a version derived from git (`0.0.0+…-SNAPSHOT` without a tag); the POM has `groupId` `ua.org.wikimedia`, `artifactId` `scalawiki-core_3`, `name`, `description`, `url`, one licence, `scm`, and one developer whose `id` and `name` are `{org-account}`; `grep -c "@" core/target/scala-*/scalawiki-core_3-*.pom` prints 0.
+- [ ] **Step 2:** Add the settings and `LICENSE` (the unmodified text of the Apache License, Version 2.0, without an appendix). Run `sbt -Dsbt.color=false "print core/version" core/makePom` and read the POM under `core/target`. Expected: a version derived from git (`0.0.0+…-SNAPSHOT` without a tag); the POM has `groupId` `ua.org.wikimedia`, `artifactId` `mediawiki4s-core_3`, `name`, `description`, `url`, one licence, `scm`, and one developer whose `id` and `name` are `{org-account}`; `grep -c "@" core/target/scala-*/mediawiki4s-core_3-*.pom` prints 0.
 - [ ] **Step 3: The version follows the tag.** Run `git tag v0.0.0-probe && sbt -Dsbt.color=false "print core/version"; git tag -d v0.0.0-probe`. Expected: `0.0.0-probe`, followed by a `+…` suffix while the working tree has uncommitted changes. The tag is local and is deleted in the same command; it is never pushed.
 - [ ] **Step 4: Write `smoke/`** and run:
 
@@ -990,7 +977,7 @@ Expected: eight artifacts published locally; `smoke ok` twice (`3.10.1` stands f
 - `build.sbt`:
   ```scala
   // The last released version. None until the first release; Task 15 sets it.
-  val CompatBaseline: Option[String] = sys.props.get("scalawiki.compat.baseline").orElse(None)
+  val CompatBaseline: Option[String] = sys.props.get("mediawiki4s.compat.baseline").orElse(None)
   lazy val compatSettings = Seq(
     mimaPreviousArtifacts := {
       val (org, module) = (organization.value, moduleName.value)
@@ -999,13 +986,13 @@ Expected: eight artifacts published locally; `smoke ok` twice (`3.10.1` stands f
     tastyMiMaPreviousArtifacts := mimaPreviousArtifacts.value,
     tastyMiMaVersionOverride := Some("1.4.1"),
     tastyMiMaTastyQueryVersionOverride := Some("1.10.0"),
-    tastyMiMaConfig ~= (_.withMoreArtifactPrivatePackages(java.util.Arrays.asList("ua.org.wikimedia.scalawiki")))
+    tastyMiMaConfig ~= (_.withMoreArtifactPrivatePackages(java.util.Arrays.asList("ua.org.wikimedia.mediawiki4s")))
   )
   addCommandAlias("compatCheck", "mimaReportBinaryIssues; tastyMiMaReportIssues")
   ```
   `compatSettings` goes on `core`, `testkit`, `cats`, `zio`, `pekko`, `extWikibase`, `extWikimedia`. With an empty set both tasks succeed ("mimaPreviousArtifacts is empty, not analyzing binary compatibility"). `tasty-query` 1.10.0 reads TASTy up to Scala 3.10; a build on a newer Scala raises that override to the release that names it.
 - `docs/compatibility.md` states, in this order:
-  1. **Versions.** Every artifact of a release has the same version; a classpath holds them at one version. `private[scalawiki]` members are the interface between the artifacts and are not covered by anything below.
+  1. **Versions.** Every artifact of a release has the same version; a classpath holds them at one version. `private[mediawiki4s]` members are the interface between the artifacts and are not covered by anything below.
   2. **Scheme.** `early-semver`. Before `1.0.0`, `0.y.z` to `0.y.(z+1)` is binary and TASTy compatible and `0.(y+1).0` may break; from `1.0.0`, only a new major version may break.
   3. **What "typed" promises.** A generated `{Module}Params` method sends the wire name and the value form that the set's snapshot documents; it does not promise that the target wiki accepts them (`wiki.site.require` answers that). A fixed-tier field that is not `Option` was present in every recorded response of the request the binding sends; an `Option` field is `None` when the property was not requested or the server left it out; unknown keys are ignored. A selected-tier row has exactly the selected fields.
   4. **What the gates see.** MiMa compares class files; TASTy-MiMa compares signatures as the compiler sees them. A named tuple erases to a tuple, so a renamed, added or retyped field of a selected row is invisible to MiMa: TASTy-MiMa reports it, and the compile-time tests of Project 2 fail first.
@@ -1015,8 +1002,8 @@ Expected: eight artifacts published locally; `smoke ok` twice (`3.10.1` stands f
 
 - [ ] **Step 1:** Add the plugins, the settings and the alias. Run `sbt -Dsbt.color=false compatCheck`. Expected: success, with the "is empty" line for each of the eight projects.
 - [ ] **Step 2: Publish a probe baseline.** Run `sbt -Dsbt.color=false 'set ThisBuild / version := "0.0.0-PROBE"' publishLocal`. Create a throw-away branch `compat-probe`; nothing of it is kept.
-- [ ] **Step 3: A named-tuple change.** In `MAIN/modules/Info.scala`, change the label of the `talkid` field to `"talkpageid"` (its key stays `talkid`). Run `sbt -Dsbt.color=false -Dscalawiki.compat.baseline=0.0.0-PROBE core/mimaReportBinaryIssues`. Expected: success (MiMa does not see it). Run `sbt -Dsbt.color=false -Dscalawiki.compat.baseline=0.0.0-PROBE core/tastyMiMaReportIssues`. Expected: FAIL with an `IncompatibleTypeChange` that names `Info.talkid`. If instead it stops with "TASTy signature has wrong version", raise `tastyMiMaTastyQueryVersionOverride` to the tasty-query release that supports the build's Scala and repeat; if no such release exists, record that in `docs/compatibility.md` under point 4, leave the task `tastyMiMaReportIssues` out of `compatCheck`, and report it. Run `git checkout -- core`.
-- [ ] **Step 4: An addition.** Add the value `"example-added"` to the `type` list of the parameter `dir` in `snapshots/core/modules/query+allcategories.json`, run `sbt generateModules`, then `sbt -Dsbt.color=false -Dscalawiki.compat.baseline=0.0.0-PROBE compatCheck`. Expected: success. Run `git checkout -- core snapshots`.
+- [ ] **Step 3: A named-tuple change.** In `MAIN/modules/Info.scala`, change the label of the `talkid` field to `"talkpageid"` (its key stays `talkid`). Run `sbt -Dsbt.color=false -Dmediawiki4s.compat.baseline=0.0.0-PROBE core/mimaReportBinaryIssues`. Expected: success (MiMa does not see it). Run `sbt -Dsbt.color=false -Dmediawiki4s.compat.baseline=0.0.0-PROBE core/tastyMiMaReportIssues`. Expected: FAIL with an `IncompatibleTypeChange` that names `Info.talkid`. If instead it stops with "TASTy signature has wrong version", raise `tastyMiMaTastyQueryVersionOverride` to the tasty-query release that supports the build's Scala and repeat; if no such release exists, record that in `docs/compatibility.md` under point 4, leave the task `tastyMiMaReportIssues` out of `compatCheck`, and report it. Run `git checkout -- core`.
+- [ ] **Step 4: An addition.** Add the value `"example-added"` to the `type` list of the parameter `dir` in `snapshots/core/modules/query+allcategories.json`, run `sbt generateModules`, then `sbt -Dsbt.color=false -Dmediawiki4s.compat.baseline=0.0.0-PROBE compatCheck`. Expected: success. Run `git checkout -- core snapshots`.
 - [ ] **Step 5: A removed enum case.** Remove the value `"descending"` from the same list, run `sbt generateModules`, then the same `compatCheck`. Expected: FAIL; MiMa's report names `AllCategoriesParams` and `Descending`, and TASTy-MiMa's a `MissingTermMember` for `AllCategoriesParams.Dir.Descending`. (If a binding of the tree uses that case, compilation fails first, which is Project 4's gate; pick an enum value of a module without a hand-written binding.) Run `git checkout -- core snapshots`, delete the branch, and run `rm -r ~/.ivy2/local/ua.org.wikimedia`.
 - [ ] **Step 6: Job `compat`** in `build.yml`, beside `build`, with the same triggers, permissions, pins and setup, no secret: one step `sbt -Dsbt.color=false compatCheck`. Because `Snapshot refresh` dispatches `Build` on its branch, a refresh that breaks compatibility fails this job in its pull request.
 - [ ] **Step 7:** Write `docs/compatibility.md`. Run `sbt test scalafmtCheckAll`. Expected: PASS.
@@ -1054,28 +1041,28 @@ Expected: eight artifacts published locally; `smoke ok` twice (`3.10.1` stands f
 ### Task 16: Documentation
 
 **Files:**
-- Create: `README.md`, `docs/migration-from-legacy.md`, `docs/mediawiki-client-code-entry.md`, `EX/{QuickStart,Streaming,LoginAndEdit,Tiers,Migration}.scala`, `examples/src/test/scala/ua/org/wikimedia/scalawiki/examples/DocSnippetsSpec.scala`
+- Create: `README.md`, `docs/migration-from-legacy.md`, `docs/mediawiki-client-code-entry.md`, `EX/{QuickStart,Streaming,LoginAndEdit,Tiers,Migration}.scala`, `examples/src/test/scala/ua/org/wikimedia/mediawiki4s/examples/DocSnippetsSpec.scala`
 - Modify: `build.sbt`, `CLAUDE.md`, `CONTRIBUTING.md`
 
 **Interfaces:**
 - Consumes: the public API of every earlier task and project.
-- Produces: `lazy val examples = project.in(file("examples")).dependsOn(core % "compile->compile;test->test", cats, extWikibase, extWikimedia).settings(name := "scalawiki-examples", publish / skip := true, Test / fork := true, Test / baseDirectory := (ThisBuild / baseDirectory).value, libraryDependencies += "org.scalatest" %% "scalatest" % ScalaTestVersion % Test)`, aggregated by `root`.
+- Produces: `lazy val examples = project.in(file("examples")).dependsOn(core % "compile->compile;test->test", cats, extWikibase, extWikimedia).settings(name := "mediawiki4s-examples", publish / skip := true, Test / fork := true, Test / baseDirectory := (ThisBuild / baseDirectory).value, libraryDependencies += "org.scalatest" %% "scalatest" % ScalaTestVersion % Test)`, aggregated by `root`.
 - `DocSnippetsSpec` reads `README.md` and `docs/migration-from-legacy.md` from the working directory. A block is the text between a line ```` ```scala ```` and the next ```` ``` ````. A block is covered when its lines, with trailing spaces removed and its common indentation dropped, occur as consecutive lines (compared the same way) in one file under `examples/src/main/scala`.
 - `README.md` has these second-level headings, in this order: `Install`, `Quick start`, `Streaming`, `Logging in and editing`, `Three response tiers`, `Extension packs`, `Etiquette defaults`, `Compatibility`, `Not in scope`.
   - *Before the first heading:* what the library is, in three sentences: a Scala 3 client for the MediaWiki Action API; every module is reachable, the most used are typed; protocol concerns are handled once.
   - *Install:* the eight coordinates, the Scala and Java minimum, and the compiler message of Task 13, Step 4 with what it means.
   - *Quick start:* one block of at most 20 lines, `Identity`, from `EX/QuickStart.scala`: `Wiki("commons.wikimedia.org")`; `wiki.query.generator(CategoryMembers(…)).prop(Info()).prop(Revisions(Revisions.ids ++ Revisions.timestamp)).pages.take(10)`; a `match` on `PageResult.Found` that reads `row.info.lastrevid` and `row.revisions.head.timestamp`; `wiki.pages.text("…")`.
-  - *Streaming:* one block from `EX/Streaming.scala`: `import ua.org.wikimedia.scalawiki.cats.syntax.{*, given}` and `wiki.pager(CategoryMembers("…")).stream`; one sentence each for `zstream` and `source`.
+  - *Streaming:* one block from `EX/Streaming.scala`: `import ua.org.wikimedia.mediawiki4s.cats.syntax.{*, given}` and `wiki.pager(CategoryMembers("…")).stream`; one sentence each for `zstream` and `source`.
   - *Logging in and editing:* one block from `EX/LoginAndEdit.scala`: `Credentials.fromEnv`, `wiki.session.login`, `wiki.pages.edit(title, summary)(transform)`, a `case EditError.Conflict`, and `WikiConfig(dryRun = true)`; the three pairs of credential variables; one sentence on `clientLogin` and its responder.
   - *Three response tiers:* raw (`wiki.request(ApiRequest(…))` and `{Module}Params.toRequest`), fixed, selected, one block from `EX/Tiers.scala`; a link to `docs/coverage.md`.
   - *Extension packs:* the two artifacts, what each types, `wiki.site.require`, `ModuleUnavailable`, that a pack describes Wikidata or Commons on the day of its snapshot, and that Wikibase edits and a datamodel are not provided.
-  - *Etiquette defaults:* `maxlag=5`; one request at a time per wiki (up to 3); 10 s between writes; retries with back-off and `Retry-After`; `assert=user` once logged in; the default User-Agent names only the project, and an operator sets `SCALAWIKI_USER_AGENT`, for example `ExampleBot/1.0 (https://example.org/ExampleBot; bot@example.org)`; the warning when it is missing on a Wikimedia host; `{{bots}}` and `{{nobots}}` exclusion is the caller's responsibility.
+  - *Etiquette defaults:* `maxlag=5`; one request at a time per wiki (up to 3); 10 s between writes; retries with back-off and `Retry-After`; `assert=user` once logged in; the default User-Agent names only the project, and an operator sets `MEDIAWIKI4S_USER_AGENT`, for example `ExampleBot/1.0 (https://example.org/ExampleBot; bot@example.org)`; the warning when it is missing on a Wikimedia host; `{{bots}}` and `{{nobots}}` exclusion is the caller's responsibility.
   - *Compatibility:* two sentences and a link to `docs/compatibility.md`. *Not in scope:* the list of this plan's Global Constraints.
 - `docs/migration-from-legacy.md`: one section per row, the old shape in words, the new call as a block from `EX/Migration.scala`. No legacy code is copied and no person is named.
 
   | Legacy pattern | New call |
   |---|---|
-  | a bot obtained per host from a process-wide cache, logged in from `SCALAWIKI_LOGIN` and `SCALAWIKI_PASSWORD` | `Wiki(host)` or `Wiki(config, backend)`, then `wiki.session.login(Credentials.fromEnv.get)`; a bot password in `SCALAWIKI_BOT_USER` and `SCALAWIKI_BOT_PASSWORD` |
+  | a bot obtained per host from a process-wide cache, logged in from `SCALAWIKI_LOGIN` and `SCALAWIKI_PASSWORD` | `Wiki(host)` or `Wiki(config, backend)`, then `wiki.session.login(Credentials.fromEnv.get)`; a bot password in `MEDIAWIKI4S_BOT_USER` and `MEDIAWIKI4S_BOT_PASSWORD` |
   | a generator (`categorymembers`, `embeddedin`) with `info`, `revisions` and `imageinfo`, accumulated in memory | `wiki.query.generator(CategoryMembers(…)).prop(Info()).prop(Revisions(…)).prop(ImageInfo(…)).pages`, as a pager or a stream |
   | ids first, then details in hand-made slices of 50 | `wiki.query.pageIds(ids).prop(…).pages`: batched by 50, or 500 with `apihighlimits` |
   | a cheap listing of page id, revision id and timestamp to detect changes | `wiki.pages.revisionIds(generator)` |
@@ -1086,7 +1073,7 @@ Expected: eight artifacts published locally; `smoke ok` twice (`3.10.1` stands f
   | a new section on a talk page | `wiki.pages.addSection(title, heading, text, summary)` |
   | upload of a local file with a hard-coded media type | `wiki.pages.upload(fileName, bytes, text, comment)`, `UploadOptions(ignoreWarnings = true)` |
   | user lookups and contributions | `Users.byNames`, `UserContribs.byUser`, `AllUsers` through `wiki.pager` |
-  | `globaluserinfo` | `GlobalUserInfo.byName` from `scalawiki-ext-wikimedia` |
+  | `globaluserinfo` | `GlobalUserInfo.byName` from `mediawiki4s-ext-wikimedia` |
   | subcategories; pages that transclude a template; links and language links | `CategoryMembers` with the `type` case `CategoryMembersParams.Type.Subcat`; `EmbeddedIn(title)`; `Links()`, `LangLinks()` as props |
   | a hand-built parameter map posted directly | `wiki.request(ApiRequest(action, params*))` |
   | a response cache around the bot | none in the library: cache in the caller, keyed by `wiki.pages.revisionIds` |
@@ -1113,7 +1100,7 @@ Expected: eight artifacts published locally; `smoke ok` twice (`3.10.1` stands f
   - **Testing:** `GeneratedSetBehaviours`, `DocSnippetsSpec`, the jobs `smoke` and `compat`.
   - **Roadmap:** the six projects are complete; the section becomes one sentence pointing at the design and `docs/compatibility.md`.
   - **Known gaps:** remove "no `clientlogin`", "only `edit` and `upload` are typed writes" and "extension modules and Wikimedia snapshots are Project 5". Keep or add: no OAuth 2 authorisation-code flow; an upload holds the file in memory; no `{{bots}}` check; no response cache; `searchinfo` and a Wikibase datamodel are raw; a pack reflects one wiki's configuration on one day; JVM only.
-- [ ] **Step 5: `CONTRIBUTING.md`.** New section "Extension packs" after "Generated code": the two sets and what `moduleSources` and `enumsAsString` mean; the refresh procedure (the commands and rules of Task 9, Steps 2 and 3; who may run it; never from CI); the review of recorded values. New sections "Compatibility" and "Releasing", each two sentences and a link. In "CI", add the jobs `smoke` and `compat` and the workflow `Release`. In "Tests that write", add `SCALAWIKI_CONTAINER_ADMIN_USER`, `SCALAWIKI_CONTAINER_ADMIN_PASSWORD`, `SCALAWIKI_ACCOUNT_USER` and `SCALAWIKI_ACCOUNT_PASSWORD`.
+- [ ] **Step 5: `CONTRIBUTING.md`.** New section "Extension packs" after "Generated code": the two sets and what `moduleSources` and `enumsAsString` mean; the refresh procedure (the commands and rules of Task 9, Steps 2 and 3; who may run it; never from CI); the review of recorded values. New sections "Compatibility" and "Releasing", each two sentences and a link. In "CI", add the jobs `smoke` and `compat` and the workflow `Release`. In "Tests that write", add `MEDIAWIKI4S_CONTAINER_ADMIN_USER`, `MEDIAWIKI4S_CONTAINER_ADMIN_PASSWORD`, `MEDIAWIKI4S_ACCOUNT_USER` and `MEDIAWIKI4S_ACCOUNT_PASSWORD`.
 - [ ] **Step 6:** Run `sbt test scalafmtCheckAll`. Expected: PASS, `DocSnippetsSpec` included. Run `grep -c "No \`clientlogin\`" CLAUDE.md`. Expected: 0.
 - [ ] **Step 7:** Commit: `git add build.sbt examples README.md docs/migration-from-legacy.md docs/mediawiki-client-code-entry.md CLAUDE.md CONTRIBUTING.md && git commit -m "docs: README, migration guide, compiled examples and the final contributor notes"`.
 
@@ -1133,11 +1120,11 @@ Expected: Project 3's 13 tests and this plan's 7 (4 of Task 5, 3 of Task 6) pass
 - [ ] **Step 3: Regenerate and diff.** Run `sbt generateModules coverageReport`, then `git status --porcelain`. Expected: no output. Run `grep -E "^\| (core|wikibase|wikimedia) " docs/coverage.md`. Expected: three rows whose last columns are 32, 2 and 4.
 - [ ] **Step 4: Compatibility.** Run `sbt -Dsbt.color=false compatCheck`. Expected: success (against the baseline once Task 15, Step 5 is done; with the "is empty" lines before).
 - [ ] **Step 5: Consumer.** Run the first four commands of Task 13, Step 4 and its last. Expected: `smoke ok` twice.
-- [ ] **Step 6: Live reads**, with an operator agent in `SCALAWIKI_USER_AGENT`: `SCALAWIKI_INTEGRATION=1 sbt test`. Expected: the `Integration` cases pass, those of Tasks 3, 10 and 11 included. A case that fails because a public wiki changed its extensions is reported, not deleted.
+- [ ] **Step 6: Live reads**, with an operator agent in `MEDIAWIKI4S_USER_AGENT`: `MEDIAWIKI4S_INTEGRATION=1 sbt test`. Expected: the `Integration` cases pass, those of Tasks 3, 10 and 11 included. A case that fails because a public wiki changed its extensions is reported, not deleted.
 - [ ] **Step 7: Boundaries.** Run:
 
 ```bash
-git grep -nE "wikipedia\.org|wikimedia\.org|wikidata\.org|mediawiki\.org" -- "*ContainerSpec.scala" core/src/test/scala/ua/org/wikimedia/scalawiki/session
+git grep -nE "wikipedia\.org|wikimedia\.org|wikidata\.org|mediawiki\.org" -- "*ContainerSpec.scala" core/src/test/scala/ua/org/wikimedia/mediawiki4s/session
 git grep -n "write = true" -- "*IntegrationSpec.scala"
 git grep -nE "dependsOn\((codegen|examples)" -- build.sbt; git grep -n "secrets\." -- .github/workflows
 ```
