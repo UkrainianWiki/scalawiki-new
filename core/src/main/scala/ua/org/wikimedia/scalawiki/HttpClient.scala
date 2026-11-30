@@ -7,8 +7,8 @@ import sttp.shared.Identity
 
 object HttpClient {
 
-  /** Names the project page only. A contact (a bot page or an address, as the Wikimedia
-    * User-Agent policy asks) comes from SCALAWIKI_USER_AGENT, never from the code, e.g.
+  /** Names the project page only. A contact (a bot page or an address, as the Wikimedia User-Agent
+    * policy asks) comes from SCALAWIKI_USER_AGENT, never from the code, e.g.
     * `ExampleBot/1.0 (https://example.org/ExampleBot; bot@example.org)`.
     */
   val DefaultUserAgent = "ScalaWiki/0.1 (https://github.com/UkrainianWiki/scalawiki-new)"

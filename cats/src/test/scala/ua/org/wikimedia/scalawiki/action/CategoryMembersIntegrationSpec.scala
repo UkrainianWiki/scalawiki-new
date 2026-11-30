@@ -12,7 +12,7 @@ import ua.org.wikimedia.scalawiki.cats.syntax._
 @Slow
 class CategoryMembersIntegrationSpec extends AnyFlatSpec with Matchers {
 
-  private val host     = "commons.wikimedia.org"
+  private val host = "commons.wikimedia.org"
   private val category = "Category:Images from Wiki Loves Earth 2025 in Peru"
 
   "categoryMembersStream" should "emit members lazily and support early termination" in {

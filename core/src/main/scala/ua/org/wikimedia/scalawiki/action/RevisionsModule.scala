@@ -49,11 +49,11 @@ trait RevisionsModule[F[_]] extends Site with HttpClient[F] {
       if (fetchContent) "ids|timestamp|user|userid|comment|content"
       else "ids|timestamp|user|userid|comment"
     val base = baseUrl.withParams(
-      "action"        -> "query",
-      "prop"          -> "revisions",
-      "rvprop"        -> rvprop,
-      "rvlimit"       -> limit.toString,
-      "format"        -> "json",
+      "action" -> "query",
+      "prop" -> "revisions",
+      "rvprop" -> rvprop,
+      "rvlimit" -> limit.toString,
+      "format" -> "json",
       "formatversion" -> "2"
     )
     val withTargets =

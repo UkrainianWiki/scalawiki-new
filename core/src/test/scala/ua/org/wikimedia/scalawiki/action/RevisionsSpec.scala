@@ -10,10 +10,10 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
   private def loadFixture(name: String): String =
     TestFixtures.loadFixture("/revisions", name)
 
-  private val page1Json           = loadFixture("page1")
-  private val page2Json           = loadFixture("page2")
-  private val page1NoContentJson  = loadFixture("page1_no_content")
-  private val page2NoContentJson  = loadFixture("page2_no_content")
+  private val page1Json = loadFixture("page1")
+  private val page2Json = loadFixture("page2")
+  private val page1NoContentJson = loadFixture("page1_no_content")
+  private val page2NoContentJson = loadFixture("page2_no_content")
 
   "revisionsByTitle" should "auto-paginate and collect revisions" in {
     val stub = SyncBackendStub
@@ -22,7 +22,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
       .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
       .thenRespondAdjust(page2Json)
 
-    val wiki  = Wiki("test.wikipedia.org", stub)
+    val wiki = Wiki("test.wikipedia.org", stub)
     val pages = wiki.revisionsByTitle(Seq("Main Page"))
 
     pages should have size 1
@@ -39,7 +39,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
       .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
       .thenRespondAdjust(page2Json)
 
-    val wiki  = Wiki("test.wikipedia.org", stub)
+    val wiki = Wiki("test.wikipedia.org", stub)
     val pages = wiki.revisionsById(Seq(15580374L))
 
     pages should have size 1
@@ -62,7 +62,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
       )
       .thenRespondAdjust(page2NoContentJson)
 
-    val wiki  = Wiki("test.wikipedia.org", stub)
+    val wiki = Wiki("test.wikipedia.org", stub)
     val pages = wiki.revisionsByTitle(Seq("Main Page"))
     pages should have size 1
     pages.head.revisions should have size 2
@@ -82,7 +82,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
       )
       .thenRespondAdjust(page2Json)
 
-    val wiki  = Wiki("test.wikipedia.org", stub)
+    val wiki = Wiki("test.wikipedia.org", stub)
     val pages = wiki.revisionsByTitle(Seq("Main Page"), fetchContent = true)
     pages should have size 1
     pages.head.revisions should have size 2
@@ -102,7 +102,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
       )
       .thenRespondAdjust(page2NoContentJson)
 
-    val wiki  = Wiki("test.wikipedia.org", stub)
+    val wiki = Wiki("test.wikipedia.org", stub)
     val pages = wiki.revisionsById(Seq(15580374L))
     pages should have size 1
     pages.head.revisions should have size 2
@@ -122,7 +122,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
       )
       .thenRespondAdjust(page2Json)
 
-    val wiki  = Wiki("test.wikipedia.org", stub)
+    val wiki = Wiki("test.wikipedia.org", stub)
     val pages = wiki.revisionsById(Seq(15580374L), fetchContent = true)
     pages should have size 1
     pages.head.revisions should have size 2

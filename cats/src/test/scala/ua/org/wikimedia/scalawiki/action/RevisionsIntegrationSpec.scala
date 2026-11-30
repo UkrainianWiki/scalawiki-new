@@ -12,7 +12,7 @@ import ua.org.wikimedia.scalawiki.cats.syntax._
 @Slow
 class RevisionsIntegrationSpec extends AnyFlatSpec with Matchers {
 
-  private val host  = "test.wikipedia.org"
+  private val host = "test.wikipedia.org"
   private val title = "Sandbox"
 
   "revisionsStreamByTitle" should "emit revisions lazily" in {

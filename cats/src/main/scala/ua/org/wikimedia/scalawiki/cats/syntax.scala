@@ -4,7 +4,12 @@ import cats.effect.Async
 import fs2.{Chunk, Stream}
 import sttp.model.Uri
 import ua.org.wikimedia.scalawiki.Wiki
-import ua.org.wikimedia.scalawiki.model.{CategoryMember, CategoryMembersResponse, Page, RevisionsResponse}
+import ua.org.wikimedia.scalawiki.model.{
+  CategoryMember,
+  CategoryMembersResponse,
+  Page,
+  RevisionsResponse
+}
 
 import scala.language.implicitConversions
 
@@ -27,10 +32,10 @@ final class WikiCatsSyntax[F[_]](private val wiki: Wiki[F]) {
   ): Stream[F, CategoryMember] = {
     val startUrl = wiki.buildUrl(title, limit)
     Stream.unfoldChunkEval[F, Option[Uri], CategoryMember](Some(startUrl)) {
-      case None => F.pure(None)
+      case None      => F.pure(None)
       case Some(url) =>
         F.map(wiki.get[CategoryMembersResponse](url)) { response =>
-          val chunk   = Chunk.from(response.members)
+          val chunk = Chunk.from(response.members)
           val nextUrl = response.continue.map(token => wiki.buildUrl(title, limit, Some(token)))
           Some((chunk, nextUrl))
         }
@@ -57,7 +62,7 @@ final class WikiCatsSyntax[F[_]](private val wiki: Wiki[F]) {
       url: Option[String] => Uri
   )(implicit F: Async[F]): Stream[F, Page] =
     Stream.unfoldChunkEval[F, Option[Option[String]], Page](Some(None)) {
-      case None => F.pure(None)
+      case None        => F.pure(None)
       case Some(token) =>
         F.map(wiki.get[RevisionsResponse](url(token))) { response =>
           val chunk = Chunk.from(response.pages)

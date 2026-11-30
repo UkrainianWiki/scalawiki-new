@@ -6,7 +6,12 @@ import scala.concurrent.{ExecutionContext, Future}
 import scala.language.implicitConversions
 import sttp.model.Uri
 import ua.org.wikimedia.scalawiki.Wiki
-import ua.org.wikimedia.scalawiki.model.{CategoryMember, CategoryMembersResponse, Page, RevisionsResponse}
+import ua.org.wikimedia.scalawiki.model.{
+  CategoryMember,
+  CategoryMembersResponse,
+  Page,
+  RevisionsResponse
+}
 
 object syntax extends PekkoSyntax
 
@@ -22,7 +27,7 @@ final class WikiPekkoSyntax(private val wiki: Wiki[Future]) {
   ): Source[CategoryMember, NotUsed] =
     Source
       .unfoldAsync(Option(wiki.buildUrl(title, limit)): Option[Uri]) {
-        case None => Future.successful(None)
+        case None      => Future.successful(None)
         case Some(url) =>
           wiki.get[CategoryMembersResponse](url).map { response =>
             val nextUrl = response.continue.map(t => wiki.buildUrl(title, limit, Some(t)))
@@ -50,7 +55,7 @@ final class WikiPekkoSyntax(private val wiki: Wiki[Future]) {
   )(implicit ec: ExecutionContext): Source[Page, NotUsed] =
     Source
       .unfoldAsync(Some(None): Option[Option[String]]) {
-        case None => Future.successful(None)
+        case None        => Future.successful(None)
         case Some(token) =>
           wiki.get[RevisionsResponse](url(token)).map { response =>
             val nextToken = response.continue.map(Some(_))

@@ -4,13 +4,15 @@ import scala.NamedTuple.*
 import scala.collection.immutable.Map as IMap
 
 case class Props[Fields <: AnyNamedTuple](
-  iipropParts: Set[String],
-  private val builders: Vector[ujson.Value => Any]
+    iipropParts: Set[String],
+    private val builders: Vector[ujson.Value => Any]
 ):
   def iipropStr: String = iipropParts.toList.sorted.mkString("|")
 
   def build(v: ujson.Value): Fields =
-    Tuple.fromArray(builders.iterator.map(_(v)).toArray.asInstanceOf[Array[Object]]).asInstanceOf[Fields]
+    Tuple
+      .fromArray(builders.iterator.map(_(v)).toArray.asInstanceOf[Array[Object]])
+      .asInstanceOf[Fields]
 
   def ++[F2 <: AnyNamedTuple](other: Props[F2]): Props[Concat[Fields, F2]] =
     Props(iipropParts ++ other.iipropParts, builders ++ other.builders)
@@ -55,16 +57,33 @@ object Props:
     Props(Set("mediatype"), Vector(v => v.obj.get("mediatype").map(_.str).getOrElse("")))
 
   val metadata: Props[(metadata: List[MetadataItem])] =
-    Props(Set("metadata"), Vector(v => v.obj.get("metadata").map(MetadataItem.listFromValue).getOrElse(Nil)))
+    Props(
+      Set("metadata"),
+      Vector(v => v.obj.get("metadata").map(MetadataItem.listFromValue).getOrElse(Nil))
+    )
 
   val commonmetadata: Props[(commonMetadata: List[MetadataItem])] =
-    Props(Set("commonmetadata"), Vector(v => v.obj.get("commonmetadata").map(MetadataItem.listFromValue).getOrElse(Nil)))
+    Props(
+      Set("commonmetadata"),
+      Vector(v => v.obj.get("commonmetadata").map(MetadataItem.listFromValue).getOrElse(Nil))
+    )
 
   val extmetadata: Props[(extMetadata: ExtMetaMap)] =
-    Props(Set("extmetadata"), Vector(v => v.obj.get("extmetadata").map(ExtMetadataValue.mapFromValue).getOrElse(IMap.empty[String, ExtMetadataValue])))
+    Props(
+      Set("extmetadata"),
+      Vector(v =>
+        v.obj
+          .get("extmetadata")
+          .map(ExtMetadataValue.mapFromValue)
+          .getOrElse(IMap.empty[String, ExtMetadataValue])
+      )
+    )
 
   val archivename: Props[(archiveName: String)] =
-    Props(Set("archivename"), Vector(v => v.obj.get("archivename").filter(_ != ujson.Null).map(_.str).getOrElse("")))
+    Props(
+      Set("archivename"),
+      Vector(v => v.obj.get("archivename").filter(_ != ujson.Null).map(_.str).getOrElse(""))
+    )
 
   val bitdepth: Props[(bitDepth: Int)] =
     Props(Set("bitdepth"), Vector(v => v.obj.get("bitdepth").map(_.num.toInt).getOrElse(0)))

@@ -2,7 +2,12 @@ package ua.org.wikimedia.scalawiki.zio
 
 import sttp.model.Uri
 import ua.org.wikimedia.scalawiki.Wiki
-import ua.org.wikimedia.scalawiki.model.{CategoryMember, CategoryMembersResponse, Page, RevisionsResponse}
+import ua.org.wikimedia.scalawiki.model.{
+  CategoryMember,
+  CategoryMembersResponse,
+  Page,
+  RevisionsResponse
+}
 import zio.{Task, ZIO, Chunk => ZChunk}
 import zio.stream.ZStream
 

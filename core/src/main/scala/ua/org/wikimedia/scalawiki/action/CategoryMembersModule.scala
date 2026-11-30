@@ -34,11 +34,11 @@ trait CategoryMembersModule[F[_]] extends Site with HttpClient[F] {
   ): Uri =
     baseUrl
       .withParams(
-        "action"        -> "query",
-        "list"          -> "categorymembers",
-        "cmtitle"       -> title,
-        "cmlimit"       -> limit.toString,
-        "format"        -> "json",
+        "action" -> "query",
+        "list" -> "categorymembers",
+        "cmtitle" -> title,
+        "cmlimit" -> limit.toString,
+        "format" -> "json",
         "formatversion" -> "2"
       )
       .addParam("cmcontinue", cmcontinue)

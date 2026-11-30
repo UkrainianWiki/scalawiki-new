@@ -42,7 +42,7 @@ class CategoryMembersSpec extends AnyFlatSpec with Matchers with CatsEffectTestH
     val singlePageStub = ioStub
       .whenRequestMatches(_.uri.params.get("cmcontinue").isEmpty)
       .thenRespondAdjust(page1Json)
-    val wiki2  = Wiki[IO]("test.wikipedia.org", singlePageStub)
+    val wiki2 = Wiki[IO]("test.wikipedia.org", singlePageStub)
     val result = wiki2.categoryMembersStream("Category:Test").take(2).compile.toList.unsafeRunSync()
     result should have size 2
     result.map(_.title) shouldBe List("Article One", "Article Two")
