@@ -1,6 +1,6 @@
 package ua.org.wikimedia.mediawiki4s.zio
 
-import _root_.zio.{Task, ZIO}
+import _root_.zio.{Duration, Task, ZIO}
 import java.util.concurrent.atomic.AtomicInteger
 import scala.concurrent.duration.*
 import ua.org.wikimedia.mediawiki4s.ZioEffectTestHelpers
@@ -27,4 +27,9 @@ class ZioRuntimeSpec extends ApiRuntimeBehaviours[Task] with ZioEffectTestHelper
     }
     run(ZIO.collectAllParDiscard(tasks))
     maxInFlight.get shouldBe 2
+
+    // an interrupted holder gives its permit back
+    val single = runtime.unsafeLimiter(1)
+    run(single.withPermit(ZIO.never).timeout(Duration.fromMillis(50))) shouldBe None
+    run(single.withPermit(ZIO.succeed(7)).timeout(Duration.fromSeconds(1))) shouldBe Some(7)
   }

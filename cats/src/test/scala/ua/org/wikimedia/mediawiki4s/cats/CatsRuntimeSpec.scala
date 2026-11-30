@@ -28,4 +28,9 @@ class CatsRuntimeSpec extends ApiRuntimeBehaviours[IO] with CatsEffectTestHelper
     }
     run(tasks.parSequence_)
     maxInFlight.get shouldBe 2
+
+    // a cancelled holder gives its permit back
+    val single = runtime.unsafeLimiter(1)
+    run(single.withPermit(IO.never[Int]).timeout(50.millis).attempt).isLeft shouldBe true
+    run(single.withPermit(IO(7)).timeout(1.second)) shouldBe 7
   }
