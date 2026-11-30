@@ -893,6 +893,24 @@ Expected: no line for a name of the two `enumsAsString` lists; every listed valu
 - [ ] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
 - [ ] **Step 6:** Two commits: `git add codegen build.sbt .github/workflows && git commit -m "feat: coverage report of modules reachable, generated and typed"`; `git add docs/coverage.md && git commit -m "chore: generated coverage report"`. Then run `sbt generateModules coverageReport && git status --porcelain docs core ext-wikibase ext-wikimedia`. Expected: no output.
 
+### Task 12a: The shared model as its own artifact
+
+**Files:**
+- Create: `model/` (sbt project; sources moved, none written)
+- Move: `core/src/main/scala/ua/org/wikimedia/scalawiki/title/` and `…/record/` to `model/src/main/scala/ua/org/wikimedia/scalawiki/`
+- Modify: `build.sbt`
+- Delete: `core/src/test/scala/ua/org/wikimedia/scalawiki/record/SharedModelPuritySpec.scala`
+
+**Interfaces:**
+- Consumes: the shared model of Project 2 (packages `title` and `record`, free of sttp and of the `api`, `query`, `session`, `modules` and `model` packages).
+- Produces: sbt project `model` with `name := "scalawiki-model"`, whose only library dependency is `"com.lihaoyi" %% "upickle"` at the version `core` resolves today (read it with `sbt "core/dependencyTree"`); `core.dependsOn(model)`; `model` in the root aggregate. Package names do not change, so no import changes anywhere. It is the eighth published artifact: Tasks 13, 14 and 16 list it with the other seven. Later modules for dumps and database access depend on it and not on `core`.
+
+- [ ] **Step 1:** Add the project to `build.sbt` and move the two folders with `git mv`. Tests stay in `core`, which sees the model through its dependency.
+- [ ] **Step 2:** Run `sbt -Dsbt.color=false model/compile`. Expected: success. A failure here names an import the purity test of Project 2 did not catch; move that code to `core`, not the dependency to `model`.
+- [ ] **Step 3:** Run `sbt "model/dependencyTree"`. Expected: no `sttp` artifact in the output.
+- [ ] **Step 4:** Delete `SharedModelPuritySpec` (compiling `model` without sttp now enforces the rule). Run `sbt -Dsbt.color=false test scalafmtCheckAll`. Expected: all pass.
+- [ ] **Step 5:** Commit: `git add -A && git commit -m "build: the shared model (title, record) as its own artifact"`.
+
 ### Task 13: Publish settings and the consumer smoke project
 
 **Owner action:** confirm the licence (this plan assumes Apache License 2.0) and the organisation `ua.org.wikimedia` (it needs a verified namespace on the Central Portal, see Task 15). With another choice, the two values of Step 2 change and nothing else does.
@@ -936,7 +954,7 @@ S=$(sbt -Dsbt.color=false -error "print core/scalaVersion" | tail -1)
 rm -r ~/.ivy2/local/ua.org.wikimedia
 ```
 
-Expected: seven artifacts published locally; `smoke ok` twice (`3.10.1` stands for the newest Scala 3 release on the day; when the build itself is on it, the second run repeats the first); the third command (`3.7.4` stands for any minor older than the build's) fails with the compiler's message that a TASTy file was produced by a more recent release, which is what a consumer on an older minor sees. Note the message's first line for the README of Task 16.
+Expected: eight artifacts published locally; `smoke ok` twice (`3.10.1` stands for the newest Scala 3 release on the day; when the build itself is on it, the second run repeats the first); the third command (`3.7.4` stands for any minor older than the build's) fails with the compiler's message that a TASTy file was produced by a more recent release, which is what a consumer on an older minor sees. Note the message's first line for the README of Task 16.
 - [ ] **Step 5: Job `smoke`** in `build.yml`, beside `build`: the same triggers, `permissions: contents: read`, pinned actions and Java setup, `timeout-minutes: 30`, checkout with `fetch-depth: 0` and `persist-credentials: false`, no secret; `strategy.matrix.scala: ["build", "3.10.1"]`; steps: the `publishLocal` command of Step 4; a step that resolves `build` to the value of `core/scalaVersion`; `sbt -Dsmoke.scala=… -Dsmoke.version=0.0.0-SMOKE run` in `smoke`.
 - [ ] **Step 6:** Run `sbt test scalafmtCheckAll` and the YAML check of Project 4's Task 13, Step 4. Expected: PASS; `grep -n "secrets\." .github/workflows/build.yml` prints nothing.
 - [ ] **Step 7:** Commit: `git add project build.sbt LICENSE smoke .github/workflows/build.yml && git commit -m "build: publish settings, versions from tags, and a consumer smoke project"`.
@@ -976,7 +994,7 @@ Expected: seven artifacts published locally; `smoke ok` twice (`3.10.1` stands f
   6. **Not promised:** source compatibility (a new enum case can make a `match` without a default non-exhaustive; a new field of a fixed-tier case class is a breaking change and is made only in a breaking version, which is why those models carry `Option` fields and, where the payload varies, `raw`); what a wiki answers; `codegen`, `examples`, `smoke`, the layout of `snapshots/`.
   7. **Platforms.** Built with the Scala version of `build.sbt`; a consumer needs that minor or a newer one. Java 17 or later. No Scala.js, no Scala Native. MediaWiki 1.43 or later for `core`.
 
-- [ ] **Step 1:** Add the plugins, the settings and the alias. Run `sbt -Dsbt.color=false compatCheck`. Expected: success, with the "is empty" line for each of the seven projects.
+- [ ] **Step 1:** Add the plugins, the settings and the alias. Run `sbt -Dsbt.color=false compatCheck`. Expected: success, with the "is empty" line for each of the eight projects.
 - [ ] **Step 2: Publish a probe baseline.** Run `sbt -Dsbt.color=false 'set ThisBuild / version := "0.0.0-PROBE"' publishLocal`. Create a throw-away branch `compat-probe`; nothing of it is kept.
 - [ ] **Step 3: A named-tuple change.** In `MAIN/modules/Info.scala`, change the label of the `talkid` field to `"talkpageid"` (its key stays `talkid`). Run `sbt -Dsbt.color=false -Dscalawiki.compat.baseline=0.0.0-PROBE core/mimaReportBinaryIssues`. Expected: success (MiMa does not see it). Run `sbt -Dsbt.color=false -Dscalawiki.compat.baseline=0.0.0-PROBE core/tastyMiMaReportIssues`. Expected: FAIL with an `IncompatibleTypeChange` that names `Info.talkid`. If instead it stops with "TASTy signature has wrong version", raise `tastyMiMaTastyQueryVersionOverride` to the tasty-query release that supports the build's Scala and repeat; if no such release exists, record that in `docs/compatibility.md` under point 4, leave the task `tastyMiMaReportIssues` out of `compatCheck`, and report it. Run `git checkout -- core`.
 - [ ] **Step 4: An addition.** Add the value `"example-added"` to the `type` list of the parameter `dir` in `snapshots/core/modules/query+allcategories.json`, run `sbt generateModules`, then `sbt -Dsbt.color=false -Dscalawiki.compat.baseline=0.0.0-PROBE compatCheck`. Expected: success. Run `git checkout -- core snapshots`.
@@ -1026,7 +1044,7 @@ Expected: seven artifacts published locally; `smoke ok` twice (`3.10.1` stands f
 - `DocSnippetsSpec` reads `README.md` and `docs/migration-from-legacy.md` from the working directory. A block is the text between a line ```` ```scala ```` and the next ```` ``` ````. A block is covered when its lines, with trailing spaces removed and its common indentation dropped, occur as consecutive lines (compared the same way) in one file under `examples/src/main/scala`.
 - `README.md` has these second-level headings, in this order: `Install`, `Quick start`, `Streaming`, `Logging in and editing`, `Three response tiers`, `Extension packs`, `Etiquette defaults`, `Compatibility`, `Not in scope`.
   - *Before the first heading:* what the library is, in three sentences: a Scala 3 client for the MediaWiki Action API; every module is reachable, the most used are typed; protocol concerns are handled once.
-  - *Install:* the seven coordinates, the Scala and Java minimum, and the compiler message of Task 13, Step 4 with what it means.
+  - *Install:* the eight coordinates, the Scala and Java minimum, and the compiler message of Task 13, Step 4 with what it means.
   - *Quick start:* one block of at most 20 lines, `Identity`, from `EX/QuickStart.scala`: `Wiki("commons.wikimedia.org")`; `wiki.query.generator(CategoryMembers(…)).prop(Info()).prop(Revisions(Revisions.ids ++ Revisions.timestamp)).pages.take(10)`; a `match` on `PageResult.Found` that reads `row.info.lastrevid` and `row.revisions.head.timestamp`; `wiki.pages.text("…")`.
   - *Streaming:* one block from `EX/Streaming.scala`: `import ua.org.wikimedia.scalawiki.cats.syntax.{*, given}` and `wiki.pager(CategoryMembers("…")).stream`; one sentence each for `zstream` and `source`.
   - *Logging in and editing:* one block from `EX/LoginAndEdit.scala`: `Credentials.fromEnv`, `wiki.session.login`, `wiki.pages.edit(title, summary)(transform)`, a `case EditError.Conflict`, and `WikiConfig(dryRun = true)`; the three pairs of credential variables; one sentence on `clientLogin` and its responder.

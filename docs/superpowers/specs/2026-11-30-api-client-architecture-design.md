@@ -3,7 +3,9 @@
 One design for the six projects that take the library from four hand-written read modules to a
 client that reaches every MediaWiki Action API module and types the ones people use. Each project
 has its own plan under `docs/superpowers/plans/2026-11-30-p{N}-*.md`; this document is the spec all
-six plans argue from.
+six plans argue from. It also outlines what comes after them, so that the six projects do not close
+the door on it: an object layer (project 6) and modules for other sources of wiki data (the
+Wikidata entity model, dumps, database access, a markup parser). Those have no plans yet.
 
 Status: proposed on 2026-11-30, not yet approved by the owner. Every entry in "Decisions" marked
 *call* was made without the owner's input and is open to correction.
@@ -50,7 +52,10 @@ Evidence this design rests on (research of 2026-11-30, written up in
 ## Non-goals
 
 - Typing the response of every module. Untyped modules stay reachable as JSON.
-- Wikitext parsing, dump reading, a bot framework, a response cache, OAuth 1.0a, the REST API.
+- In projects 0 to 5: wikitext parsing, dump reading, database access, a Wikidata entity model and
+  an object layer. They are outlined under "Project 6" and "Later modules", and projects 2 and 5
+  prepare the shared model they need.
+- At all: a bot framework, a response cache, OAuth 1.0a, the REST API.
 - Compatibility with the legacy scalawiki DSL. The legacy *usage patterns* are supported instead.
 - MediaWiki older than 1.43, `formatversion=1`, `rawcontinue`.
 
@@ -115,6 +120,9 @@ the TASTy contract, and IDE support is weaker than for plain code.
 | 12 | The four existing public methods and the per-action stream methods are replaced, not kept as aliases | call |
 | 13 | Generation comes after the core, the query engine and writes are proven by hand on a dozen modules | from the research roadmap |
 | 14 | Which failures of a write are retried (see the pipeline rules) | call |
+| 15 | Selected rows stay the API's result type; each typed module also offers a record selection and a conversion into a fixed, source-independent record | call, after the owner asked for dumps and database access to stay possible |
+| 16 | Dumps (XML, SQL, JSON), database access, the Wikidata entity model and a markup parser are separate later modules on the shared model, each with its own design when taken up | owner, 2026-11-30 |
+| 17 | The high-level object layer is its own project and artifact on top of the query engine, not part of `core` | owner, 2026-11-30 |
 
 ## Architecture
 
@@ -128,6 +136,12 @@ Five layers. Each typed layer is a total wrapper over the one below: every typed
 | 3. Query engine | page set plus props, lists, meta; continuation merge until `batchcomplete`; batching by 50 or 500; title map; `Pager` | hand-written | 1 (pager), 2 |
 | 4. Module bindings | parameter builders, enums, registry; field descriptors, result models, per-action errors | generated (requests), curated (responses) | 2, 3, 4, 5 |
 | 5. Convenience and adapters | `wiki.pages`, `wiki.site`; title codec; fs2, ZIO, Pekko adapters | hand-written, small | 1, 2, 3 |
+| 6. Object layer | page, category, file and user handles; relations between them; explicit batch loading | hand-written, separate artifact | 6 |
+
+Beside the layers sits the **shared model**: the packages `title` and `record`. They describe wiki
+data independently of where it came from, so that the API, dumps and a database can produce the
+same values. They import nothing from sttp and nothing from `api`, `query`, `session`, `modules` or
+`model` (the API-shaped result models, which may refer to requests).
 
 ### Package and file layout
 
@@ -146,17 +160,19 @@ Base package `ua.org.wikimedia.scalawiki`, all under `core/src/main/scala/ua/org
 | `api/ApiRuntime.scala` | `ApiRuntime[F]`, `Cell`, `Limiter`, instances for `Identity` and `Future` | 1 |
 | `api/Pager.scala` | `Pager[F, A]`, `Batch[A]` | 1 |
 | `query/` | `QueryBuilder`, `QueryRun`, `PageSet`, `PropModule`, `ListModule`, `Fields`, `Row`, `PageResult`, `TitleMap` | 2 |
-| `title/` | `Namespace`, `Title`, `TitleCodec`, `SiteInfo` | 2 |
+| `title/` | `Namespace`, `Title`, `TitleCodec`, `SiteInfo`; part of the shared model | 2 |
 | `session/` | `Credentials`, `Session`, `CookieJar`, `TokenWallet`, `UserInfo` | 3 |
 | `modules/` | one file per module binding, hand-written part | 1, 2, 3, 5 |
 | `modules/generated/` | generated parameter builders, enums, `ModuleRegistry` (package `…modules.generated`; each binding file re-exports its class with `export generated.{Module}Params`) | 4 |
 | `modules/ModuleMeta.scala` | `WireValue`, `ModuleGroup`, `ParamMeta`, `ModuleMeta`, `ModuleSet` | 4 |
-| `model/` | fixed-shape result models (existing models move or stay here) | all |
+| `model/` | fixed-shape result models of API modules (existing models move or stay here) | all |
+| `record/` | source-independent records: `PageRecord`, `RevisionRecord`, `FileVersionRecord`, `Contributor`; part of the shared model | 2 |
 
 Other sbt projects: `testkit` (published, project 1), `codegen` (unpublished, project 4),
 `ext-wikibase` and `ext-wikimedia` (project 5). `cats`, `zio`, `pekko` keep one adapter file each.
 `core`'s tests compile `testkit/src/main/scala` directly, because sbt forbids the project cycle
-`core` (test) to `testkit` to `core`. `paraminfo` snapshots live in `snapshots/{set}/` at the repository
+`core` (test) to `testkit` to `core`. Project 5 moves the shared model into its own artifact, `model`
+(`scalawiki-model`, depending on upickle only), which `core` depends on. `paraminfo` snapshots live in `snapshots/{set}/` at the repository
 root, one set per source of modules (`core` first; extension packs add their own). A set recorded
 from a live wiki lists in `enumsAsString` the parameters whose values people define on the wiki;
 they are stored as strings, so no on-wiki name enters the repository. `examples` (unpublished,
@@ -465,6 +481,44 @@ final class SiteOps[F[_]] /* file SiteOps.scala; project 2 */:
 private[scalawiki] def multiValueLimit: F[Int]
 ```
 
+Shared model (project 2 creates it; project 5 moves it to its own artifact):
+
+```scala
+package ua.org.wikimedia.scalawiki.record
+
+/** Who made a revision or an upload, as far as the source tells. */
+enum Contributor:
+  case Registered(id: Long, name: String)
+  case Anonymous(name: String)       // an IP address, as the source gives it
+  case Hidden                        // suppressed
+object Contributor:
+  /** Hidden wins, then anonymous; a registered contributor needs both id and name; else None. */
+  def from(user: Option[String], userId: Option[Long], hidden: Boolean, anonymous: Boolean): Option[Contributor]
+
+/** Identity is required; everything a source may not carry is an Option. */
+final case class PageRecord(pageId: Long, ns: Int, title: String,
+    redirect: Option[Boolean] = None, latestRevId: Option[Long] = None, length: Option[Long] = None,
+    contentModel: Option[String] = None, touched: Option[Instant] = None)
+
+final case class RevisionRecord(revId: Long, pageId: Option[Long], parentId: Option[Long],
+    timestamp: Instant, contributor: Option[Contributor], comment: Option[String],
+    minor: Option[Boolean], bytes: Option[Long], sha1: Option[String],
+    content: Option[String], contentModel: Option[String])
+
+final case class FileVersionRecord(timestamp: Option[Instant], contributor: Option[Contributor],
+    comment: Option[String], bytes: Option[Long], width: Option[Int], height: Option[Int],
+    sha1: Option[String], mime: Option[String], url: Option[String], archiveName: Option[String])
+```
+
+A typed module that has a matching record offers a *record selection* (a `Fields` value that asks
+for exactly what the record needs) and a conversion: `Revisions.recordFields` with
+`Revisions.toRecord`, `Revisions.recordFieldsWithContent` with `Revisions.toRecordWithContent`,
+`Info.toRecord`, `ImageInfo.recordFields` with `ImageInfo.toRecord`. A caller who wants exact types
+selects fields; a caller who wants values comparable with a dump or a database asks for records.
+`TitleCodec` can be built from parts as well as from a `SiteInfo`
+(`TitleCodec(namespaces, aliases, interwiki)`), because a dump header carries namespaces and the
+case rule but not the rest of `siteinfo`.
+
 The disposable MediaWiki container is created by project 3 and reused by project 4:
 `docker/mediawiki/compose.yml` and `docker/mediawiki/setup.sh` (stock MediaWiki 1.43 image, SQLite,
 one admin account and one bot password, both with made-up names) and
@@ -513,7 +567,9 @@ or 500; `TitleMap`; `PageResult`; `Fields` with compile-time distinctness, repla
 `Props`; a compile-time gate that measures a 30-field selection before the representation is
 fixed; bindings for `info`, `revisions` (with content and slots), `imageinfo`, `categoryinfo`,
 `categorymembers` and `embeddedin` (both as list and as generator); `meta=siteinfo`, `Namespace`,
-`Title` and `TitleCodec`; `wiki.pages` reads (`text`, `exists`, `revisionIds`) and `wiki.site`.
+`Title` and `TitleCodec`; `wiki.pages` reads (`text`, `exists`, `revisionIds`) and `wiki.site`; the source-independent
+records of the shared model with the record selections and conversions, and a test that the
+shared model stays free of HTTP and query imports.
 Done when: a generator plus `info|revisions|imageinfo` is one typed call that streams complete
 pages with bounded memory.
 
@@ -546,10 +602,105 @@ Scope: fixed-tier responses for the remaining commonly used core actions (`parse
 `expandtemplates`, `compare`, `move`, `delete`, `undelete`, `protect`, `purge`, `logevents`,
 `recentchanges`, `allpages`, `search`, `backlinks`, `userinfo`); `ext-wikibase` and `ext-wikimedia`
 packs generated from Wikimedia snapshots (`globaluserinfo` is in the latter); `clientlogin`; MiMa and TASTy-MiMa;
-README, a migration guide from the legacy usage patterns, published artifacts and a stated
-compatibility policy.
+the shared model moved into the `model` artifact; README, a migration guide from the legacy usage
+patterns, published artifacts and a stated compatibility policy.
 Done when: artifacts are published and coverage is reported as two numbers, modules reachable and
 modules typed.
+
+### Project 6: object layer
+
+No plan yet. Its own artifact (`scalawiki-objects`, package `…scalawiki.objects`), built only on the
+public API of layers 3 to 5; it adds no protocol code. It can start once project 4 has typed the
+link and user modules, and does not block project 5.
+
+Purpose: let a caller move between related things without knowing which API module serves the
+relation. The lower levels stay public and are what the object layer is written in, so a caller can
+drop down at any point.
+
+- **Handles** are immutable values that hold a wiki and an identity and nothing loaded: `PageRef`,
+  `CategoryRef`, `FileRef`, `UserRef`. `wiki.page(title)`, `wiki.category(name)`, `wiki.file(name)`
+  and `wiki.user(name)` are extension methods from `import …objects.*`, so `Wiki` itself stays
+  closed.
+- **Reading** returns an effect: `page.text`, `page.info`, `page.exists`, `file.versions`,
+  `user.info`.
+- **Relations** return a `Pager` of handles: `page.categories`, `page.links`, `page.backlinks`,
+  `page.transclusions`, `page.langlinks`, `page.revisions`, `category.members`,
+  `category.subcategories`, `category.files`, `file.usage`, `user.contributions`. Relations served
+  by an extension (`file.globalUsage`, a page's Wikidata item) come from the pack that owns the
+  module.
+- **Batch loading is explicit.** A pager or collection of handles is resolved through the query
+  engine in batches (`refs.load(_.prop(Info()).prop(Revisions(…)))`), giving handles paired with
+  typed rows or records. No method issues one request per handle behind the caller's back, and no
+  field access performs I/O. This is the lesson of the lazily loading, mutable page objects of
+  older clients.
+- **Writing** delegates to `wiki.pages`: `page.save`, `page.edit(summary)(transform)`,
+  `file.upload`.
+
+Done when: the legacy read and write patterns and the README examples can be written without
+naming an API module.
+
+### Later modules
+
+Each is a separate artifact that depends on the shared model and not on HTTP, and gets its own
+design when it is taken up. Nothing here is scheduled. What is stated as fact about formats is to
+be verified at that point.
+
+**Wikidata entity model** (in `ext-wikibase`, a pure sub-package). Items, properties, statements,
+snaks, data values, references, terms and site links, decoded from the Wikibase JSON entity format.
+One decoder serves `wbgetentities`, the JSON entity dumps and, later, the Wikibase REST API.
+Project 5 leaves `wbgetentities` carrying raw JSON so that this model can replace it without
+another representation in between. Typed entity edits come with it. The query service (SPARQL) is
+a separate, small client and is not part of this.
+
+**Dumps.** Three formats, three readers, one module family (`dumps-xml`, `dumps-sql`,
+`dumps-json`), each exposing a resource-safe iterator with its own stream adapters; `Pager` is for
+continuation over HTTP and is not reused here.
+
+| Format | What it holds | What the reader yields | What it shares |
+|---|---|---|---|
+| XML | page and revision exports (current pages, full history, stubs) | a header with namespaces and the case rule, then `PageRecord` with its `RevisionRecord`s | `TitleCodec` built from the header; the records |
+| SQL | one table per file as `INSERT` statements (`page`, `categorylinks`, `pagelinks`, `templatelinks`, `imagelinks`, `langlinks`, `redirect`, `page_props`, `linktarget` and others) | typed table rows | the table-row types of database access; conversion of rows to records where a row holds enough |
+| JSON | Wikibase entity dumps (Wikidata, Commons media info), one entity per line; search-index dumps with one document per page; HTML dumps as line-delimited JSON | entities; page documents | the Wikidata entity model; `PageRecord` for page documents |
+
+**Database access** (`db`). Queries against wiki replicas or one's own MediaWiki database over
+JDBC; credentials from the environment. It shares the table-row types with the SQL dump reader.
+Those row types are a candidate for generation from MediaWiki's abstract schema description, the
+way request parameters are generated from `paraminfo`; replica views differ from the base tables,
+so the generator would need a list of exceptions. Titles in the database use underscores and a
+separate namespace column, which `Title` and `TitleCodec` already model.
+
+The choice of a Scala database library is open and is made in that module's design. The structure
+keeps it from being a one-way door, the same way `core` stays free of an effect library:
+
+- The base `db` module holds what no library owns: the row types, column metadata (table, column,
+  SQL type, nullability), a set of ready queries as SQL text with typed parameters and a row
+  decoder each, and a runner over plain JDBC, which is enough for `Identity` and blocking use.
+- A library adapter is a thin optional module, as `cats`, `zio` and `pekko` are for streams. For a
+  library that works from SQL text (doobie, Magnum, ScalikeJDBC, Anorm) it wraps the ready queries
+  and decoders. For a library with its own table definitions (Slick, Quill, ScalaSql) those
+  definitions are generated from the same column metadata, so they cannot drift from the row types.
+- Criteria to settle then: Scala 3 support on the build's version, MariaDB (replicas) and SQLite
+  (the test container), whether callers need a typed query builder or ready queries are enough,
+  fit with `F[_]` and the three stream libraries, maintenance, and compile-time cost.
+- Drivers that speak one database's wire protocol natively and bypass JDBC are out unless they
+  cover MariaDB.
+
+The legacy project's Slick mirror was removed and is not a starting point.
+
+**Markup** (`wikitext`). A syntax tree for wikitext with a lossless printer as the stable
+interface, and parsers behind it:
+
+1. A structural parser of our own for what bots read and write: templates with their parameters,
+   links, headings, tables, tags, comments and `nowiki`. Pure and dependency-free, so it works on
+   dump text. This is the first backend.
+2. Server-side parsing for what only MediaWiki can decide: `action=parse` (sections, links,
+   templates, the preprocessor parse tree) and `action=expandtemplates`, both typed in project 5,
+   and Parsoid HTML, whose annotations carry template calls and convert back to wikitext.
+3. An adapter to an existing JVM parser as an option. The legacy project parses templates and
+   tables with Sweble; its current maintenance state was not checked.
+
+API results stay free of markup semantics: a revision's `content` is a string, and parsing it is
+this module's job.
 
 ## Testing
 
