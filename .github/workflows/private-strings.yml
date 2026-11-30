@@ -9,7 +9,7 @@ name: Private strings
 on:
   pull_request:
   push:
-    branches: [main-1]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -28,7 +28,7 @@ jobs:
         run: >-
           echo "::notice::A PR from a fork gets no secrets, so the private-strings list checks are
           skipped. Before merging, a maintainer runs scripts/check-private-strings.py
-          --range origin/main-1..HEAD on the PR's branch (CONTRIBUTING.md, Private strings)."
+          --range origin/main..HEAD on the PR's branch (CONTRIBUTING.md, Private strings)."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
