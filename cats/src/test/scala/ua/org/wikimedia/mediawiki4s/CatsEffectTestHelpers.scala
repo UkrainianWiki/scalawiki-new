@@ -7,6 +7,9 @@ import sttp.client4.impl.cats.CatsMonadAsyncError
 trait CatsEffectTestHelpers {
   implicit val ioRuntime: _root_.cats.effect.unsafe.IORuntime = global
 
-  protected def ioStub: sttp.client4.testing.BackendStub[IO] =
-    sttp.client4.testing.BackendStub[IO](new CatsMonadAsyncError[IO])
+  /** The sttp monad of `IO`, for a scripted backend. */
+  val monad: CatsMonadAsyncError[IO] = new CatsMonadAsyncError[IO]
+
+  /** Runs the effect and rethrows its failure. */
+  def run[A](fa: => IO[A]): A = fa.unsafeRunSync()
 }

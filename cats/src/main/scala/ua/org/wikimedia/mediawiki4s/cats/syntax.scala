@@ -1,97 +1,47 @@
 package ua.org.wikimedia.mediawiki4s.cats
 
+import _root_.cats.Functor
+import _root_.cats.effect.{Async, Ref, SyncIO}
+import _root_.cats.effect.std.Semaphore
 import fs2.{Chunk, Stream}
-import sttp.model.Uri
-import ua.org.wikimedia.mediawiki4s.LegacyWiki
-import ua.org.wikimedia.mediawiki4s.model.{
-  CategoryMember,
-  CategoryMembersResponse,
-  Page,
-  RevisionsResponse
-}
+import scala.concurrent.duration.FiniteDuration
+import ua.org.wikimedia.mediawiki4s.api.{ApiRuntime, Cell, Continuation, Limiter, Pager}
 
-import scala.language.implicitConversions
+/** cats-effect and fs2 support: `import ua.org.wikimedia.mediawiki4s.cats.syntax.{*, given}`. */
+object syntax:
 
-object syntax extends CatsSyntax
+  /** Sleeps and reads time on `F`'s own clock, so `TestControl` can drive it. */
+  given catsApiRuntime[F[_]](using F: Async[F]): ApiRuntime[F] = new ApiRuntime[F]:
+    def sleep(duration: FiniteDuration): F[Unit] = F.sleep(duration)
 
-trait CatsSyntax {
-  implicit final def wikiCatsSyntax[F[_]](wiki: LegacyWiki[F]): WikiCatsSyntax[F] =
-    new WikiCatsSyntax(wiki)
-}
+    def monotonic: F[FiniteDuration] = F.monotonic
 
-final class WikiCatsSyntax[F[_]](private val wiki: LegacyWiki[F]) {
+    // Ref.unsafe allocates the reference and runs nothing
+    def unsafeCell[A](initial: A): Cell[F, A] =
+      val ref = Ref.unsafe[F, A](initial)
+      new Cell[F, A]:
+        def get: F[A] = ref.get
+        def modify[B](f: A => (A, B)): F[B] = ref.modify(f)
 
-  /** Stream category members lazily, one API page per fs2 chunk.
-    *
-    * Requires only cats.Functor[F]. The next HTTP request is only issued when the stream consumer
-    * exhausts the current chunk.
-    */
-  def categoryMembersStream(title: String, limit: Int = 500)(implicit
-      F: cats.Functor[F]
-  ): Stream[F, CategoryMember] = {
-    unfoldPages[CategoryMember] { token =>
-      F.map(wiki.get[CategoryMembersResponse](wiki.categoryMembersUrl(title, limit, token))) {
-        response => (Chunk.from(response.members), response.continue)
-      }
-    }
-  }
+    // Semaphore.in runs in SyncIO, which only allocates the semaphore's state reference
+    def unsafeLimiter(permits: Int): Limiter[F] =
+      val semaphore = Semaphore.in[SyncIO, F](permits.toLong).unsafeRunSync()
+      new Limiter[F]:
+        // the permit is released on success, failure and cancellation
+        def withPermit[A](fa: => F[A]): F[A] = semaphore.permit.surround(F.defer(fa))
 
-  /** Stream revisions lazily by page title, one API response per chunk.
-    *
-    * Emits one [[ua.org.wikimedia.mediawiki4s.model.Page]] fragment per API response, so the same
-    * title can appear more than once, each time with a later slice of its revisions. This keeps the
-    * stream lazy; use `revisionsByTitle` in core to get fragments merged by title.
-    *
-    * `limit` is the page size of each request (`rvlimit`, sent for a single target only), not a cap
-    * on the total: the stream follows `rvcontinue` lazily through the whole history, so bound it
-    * with `take`.
-    */
-  def revisionsStreamByTitle(
-      titles: Seq[String],
-      limit: Int = 10,
-      fetchContent: Boolean = false
-  )(implicit F: cats.Functor[F]): Stream[F, Page] =
-    revisionsStream(token => wiki.revisionsUrl(titles, Nil, limit, token, fetchContent))
+    def loop[S, B](initial: S)(step: S => F[Either[S, B]]): F[B] =
+      F.tailRecM(initial)(state => F.defer(step(state)))
 
-  /** Stream revisions lazily by page ID, one API response per chunk.
-    *
-    * Emits one [[ua.org.wikimedia.mediawiki4s.model.Page]] fragment per API response, so the same
-    * page can appear more than once, each time with a later slice of its revisions. This keeps the
-    * stream lazy; use `revisionsByPageId` in core to get fragments merged by page.
-    *
-    * `limit` is the page size of each request (`rvlimit`, sent for a single target only), not a cap
-    * on the total: the stream follows `rvcontinue` lazily through the whole history, so bound it
-    * with `take`.
-    */
-  def revisionsStreamByPageId(
-      pageIds: Seq[Long],
-      limit: Int = 10,
-      fetchContent: Boolean = false
-  )(implicit F: cats.Functor[F]): Stream[F, Page] =
-    revisionsStream(token => wiki.revisionsUrl(Nil, pageIds, limit, token, fetchContent))
-
-  private def revisionsStream(
-      url: Option[String] => Uri
-  )(implicit F: cats.Functor[F]): Stream[F, Page] =
-    unfoldPages[Page] { token =>
-      F.map(wiki.get[RevisionsResponse](url(token))) { response =>
-        (Chunk.from(response.pages), response.continue)
-      }
-    }
-
-  /** One request per step; the next request is issued only after the chunk is consumed.
-    *
-    * `unfoldLoopEval` calls `step(None)` when the stream is built, so construction is suspended: a
-    * throw while building a request (such as a failed `require`) becomes a stream error.
-    */
-  private def unfoldPages[O](
-      step: Option[String] => F[(Chunk[O], Option[String])]
-  )(implicit F: cats.Functor[F]): Stream[F, O] =
-    Stream.suspend {
-      Stream
-        .unfoldLoopEval[F, Option[String], Chunk[O]](None) { token =>
-          F.map(step(token)) { case (chunk, next) => (chunk, next.map(Some(_))) }
+  extension [F[_], A](pager: Pager[F, A])
+    /** The pager's items, one chunk per response. Nothing is requested until the stream runs, and
+      * the next response only once the previous chunk is consumed.
+      */
+    def stream(using F: Functor[F]): Stream[F, A] =
+      Stream.suspend(
+        Stream.unfoldChunkLoopEval[F, Option[Continuation], A](None) { continuation =>
+          F.map(pager.step(continuation)) { batch =>
+            (Chunk.from(batch.items), batch.next.map(Some(_)))
+          }
         }
-        .flatMap(Stream.chunk)
-    }
-}
+      )

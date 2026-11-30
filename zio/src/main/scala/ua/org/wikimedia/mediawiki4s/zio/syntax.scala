@@ -1,89 +1,50 @@
 package ua.org.wikimedia.mediawiki4s.zio
 
-import sttp.model.Uri
-import ua.org.wikimedia.mediawiki4s.LegacyWiki
-import ua.org.wikimedia.mediawiki4s.model.{
-  CategoryMember,
-  CategoryMembersResponse,
-  Page,
-  RevisionsResponse
-}
-import zio.{Task, ZIO, Chunk => ZChunk}
+import scala.concurrent.duration.*
+import ua.org.wikimedia.mediawiki4s.api.{ApiRuntime, Cell, Continuation, Limiter, Pager}
+import zio.{Chunk, Clock, Duration, Ref, Semaphore, Task, Unsafe, ZIO}
 import zio.stream.ZStream
 
-import scala.language.implicitConversions
+/** ZIO and ZIO Streams support: `import ua.org.wikimedia.mediawiki4s.zio.syntax.{*, given}`. */
+object syntax:
 
-object syntax extends ZioSyntax
+  /** Sleeps and reads time through ZIO's `Clock`, so `TestClock` can drive it. */
+  given zioApiRuntime: ApiRuntime[Task] = new ApiRuntime[Task]:
+    def sleep(duration: FiniteDuration): Task[Unit] = ZIO.sleep(Duration.fromScala(duration))
 
-trait ZioSyntax {
-  implicit final def wikiZioSyntax(wiki: LegacyWiki[Task]): WikiZioSyntax =
-    new WikiZioSyntax(wiki)
-}
+    def monotonic: Task[FiniteDuration] = Clock.nanoTime.map(_.nanos)
 
-final class WikiZioSyntax(private val wiki: LegacyWiki[Task]) {
+    // Ref.unsafe.make allocates the reference and runs nothing
+    def unsafeCell[A](initial: A): Cell[Task, A] =
+      val ref = Unsafe.unsafe(implicit u => Ref.unsafe.make(initial))
+      new Cell[Task, A]:
+        def get: Task[A] = ref.get
+        def modify[B](f: A => (A, B)): Task[B] = ref.modify(f(_).swap) // ZIO's is A => (B, A)
 
-  def categoryMembersStream(
-      title: String,
-      limit: Int = 500
-  ): ZStream[Any, Throwable, CategoryMember] = {
-    val startUrl = wiki.categoryMembersUrl(title, limit)
-    ZStream.unfoldChunkZIO(Some(startUrl): Option[Uri]) {
-      case None =>
-        ZIO.succeed(Option.empty[(ZChunk[CategoryMember], Option[Uri])])
-      case Some(url) =>
-        wiki.get[CategoryMembersResponse](url).map { response =>
-          val chunk = ZChunk.from(response.members)
-          val nextUrl =
-            response.continue.map(token => wiki.categoryMembersUrl(title, limit, Some(token)))
-          Some((chunk, nextUrl))
+    // Semaphore.unsafe.make allocates the semaphore's state and runs nothing
+    def unsafeLimiter(permits: Int): Limiter[Task] =
+      val semaphore = Unsafe.unsafe(implicit u => Semaphore.unsafe.make(permits.toLong))
+      new Limiter[Task]:
+        // the permit is released on success, failure and interruption
+        def withPermit[A](fa: => Task[A]): Task[A] = semaphore.withPermit(ZIO.suspend(fa))
+
+    // ZIO.iterate runs on the runtime's own while-loop; it stops only at a Right
+    def loop[S, B](initial: S)(step: S => Task[Either[S, B]]): Task[B] =
+      ZIO
+        .iterate(Left(initial): Either[S, B])(_.isLeft) {
+          case Left(state) => ZIO.suspend(step(state))
+          case done        => ZIO.succeed(done)
         }
-    }
-  }
+        .map(_.toOption.get)
 
-  /** Stream revisions lazily by page title, one API response per chunk.
-    *
-    * Emits one [[ua.org.wikimedia.mediawiki4s.model.Page]] fragment per API response, so the same
-    * title can appear more than once, each time with a later slice of its revisions. This keeps the
-    * stream lazy; use `revisionsByTitle` in core to get fragments merged by title.
-    *
-    * `limit` is the page size of each request (`rvlimit`, sent for a single target only), not a cap
-    * on the total: the stream follows `rvcontinue` lazily through the whole history, so bound it
-    * with `take`.
-    */
-  def revisionsStreamByTitle(
-      titles: Seq[String],
-      limit: Int = 10,
-      fetchContent: Boolean = false
-  ): ZStream[Any, Throwable, Page] =
-    revisionsStream(token => wiki.revisionsUrl(titles, Nil, limit, token, fetchContent))
-
-  /** Stream revisions lazily by page ID, one API response per chunk.
-    *
-    * Emits one [[ua.org.wikimedia.mediawiki4s.model.Page]] fragment per API response, so the same
-    * page can appear more than once, each time with a later slice of its revisions. This keeps the
-    * stream lazy; use `revisionsByPageId` in core to get fragments merged by page.
-    *
-    * `limit` is the page size of each request (`rvlimit`, sent for a single target only), not a cap
-    * on the total: the stream follows `rvcontinue` lazily through the whole history, so bound it
-    * with `take`.
-    */
-  def revisionsStreamByPageId(
-      pageIds: Seq[Long],
-      limit: Int = 10,
-      fetchContent: Boolean = false
-  ): ZStream[Any, Throwable, Page] =
-    revisionsStream(token => wiki.revisionsUrl(Nil, pageIds, limit, token, fetchContent))
-
-  private def revisionsStream(url: Option[String] => Uri): ZStream[Any, Throwable, Page] =
-    ZStream.unfoldChunkZIO(Some(None): Option[Option[String]]) {
-      case None =>
-        ZIO.succeed(Option.empty[(ZChunk[Page], Option[Option[String]])])
-      case Some(token) =>
-        // ZIO.attempt keeps a failed `require` a typed error instead of a defect
-        ZIO.attempt(url(token)).flatMap(wiki.get[RevisionsResponse]).map { response =>
-          val chunk = ZChunk.from(response.pages)
-          val nextToken = response.continue.map(Some(_))
-          Some((chunk, nextToken))
+  extension [A](pager: Pager[Task, A])
+    /** The pager's items, one chunk per response. Nothing is requested until the stream runs, and
+      * the next response only once the previous chunk is consumed.
+      */
+    def zstream: ZStream[Any, Throwable, A] =
+      ZStream.paginateChunkZIO(Option.empty[Continuation]) { continuation =>
+        // ZIO.suspend keeps a throw while building the request a typed failure, not a defect
+        ZIO.suspend(pager.step(continuation)).map { batch =>
+          (Chunk.fromIterable(batch.items), batch.next.map(Some(_)))
         }
-    }
-}
+      }
