@@ -1,8 +1,7 @@
-# Compiles, tests and checks formatting: the three commands a contributor runs locally (CLAUDE.md,
-# "Build & Development Commands"; CONTRIBUTING.md, "CI"). The job uses no secrets, so it also runs
-# for a PR from a fork, and it never sets MEDIAWIKI4S_INTEGRATION, so tests tagged Integration (the
-# ones that call a live wiki) do not run here. The job name is stable, so a branch ruleset can
-# require it.
+# Checks formatting (sources and build files), compiles and tests: the commands a contributor runs
+# locally (CONTRIBUTING.md, "CI"). The job uses no secrets, so it also runs for a PR from a fork,
+# and it never sets MEDIAWIKI4S_INTEGRATION, so tests tagged Integration (the ones that call a live
+# wiki) do not run here. The job name is stable, so a branch ruleset can require it.
 name: Build
 
 on:
@@ -16,7 +15,8 @@ permissions:
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  # a newer push to a pull request replaces its run; every push to main is verified
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -34,7 +34,7 @@ jobs:
           cache: sbt
       - uses: sbt/setup-sbt@20cf087132cf939c160f0e53f87ba33634003e3e # v1.5.16
       - name: Formatting
-        run: sbt -Dsbt.color=false scalafmtCheckAll
+        run: sbt -Dsbt.color=false scalafmtCheckAll scalafmtSbtCheck
       - name: Compile
         run: sbt -Dsbt.color=false Test/compile
       - name: Test

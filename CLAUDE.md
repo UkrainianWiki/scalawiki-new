@@ -21,8 +21,8 @@ MEDIAWIKI4S_INTEGRATION=1 sbt test   # Also run the live-API tests (tagged Integ
 
 Code formatting uses Scalafmt 3.11.5 (max column 100, `scala3` dialect):
 ```bash
-sbt scalafmtAll       # Format all sources
-sbt scalafmtCheckAll  # Check formatting (must pass)
+sbt scalafmtAll scalafmtSbt            # Format all sources and the build files
+sbt scalafmtCheckAll scalafmtSbtCheck  # Check formatting (must pass; CI's build job runs it)
 ```
 
 ## Architecture
