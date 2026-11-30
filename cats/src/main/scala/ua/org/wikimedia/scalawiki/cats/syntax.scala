@@ -79,13 +79,19 @@ final class WikiCatsSyntax[F[_]](private val wiki: Wiki[F]) {
       }
     }
 
-  /** One request per step; the next request is issued only after the chunk is consumed. */
+  /** One request per step; the next request is issued only after the chunk is consumed.
+    *
+    * `unfoldLoopEval` calls `step(None)` when the stream is built, so construction is suspended: a
+    * throw while building a request (such as a failed `require`) becomes a stream error.
+    */
   private def unfoldPages[O](
       step: Option[String] => F[(Chunk[O], Option[String])]
   )(implicit F: cats.Functor[F]): Stream[F, O] =
-    Stream
-      .unfoldLoopEval[F, Option[String], Chunk[O]](None) { token =>
-        F.map(step(token)) { case (chunk, next) => (chunk, next.map(Some(_))) }
-      }
-      .flatMap(Stream.chunk)
+    Stream.suspend {
+      Stream
+        .unfoldLoopEval[F, Option[String], Chunk[O]](None) { token =>
+          F.map(step(token)) { case (chunk, next) => (chunk, next.map(Some(_))) }
+        }
+        .flatMap(Stream.chunk)
+    }
 }

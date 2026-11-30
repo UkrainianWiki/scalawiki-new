@@ -152,4 +152,16 @@ class RevisionsCatsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHel
     pages.map(_.title).distinct shouldBe List("Main Page")
     pages.flatMap(_.revisions) shouldBe merged.head.revisions
   }
+
+  "revisionsByTitle" should "fail inside IO, not when building it, for an empty target" in {
+    val wiki = Wiki[IO]("test.wikipedia.org", ioStub.whenAnyRequest.thenRespondAdjust(page2Json))
+    val result = wiki.revisionsByTitle(Nil).attempt.unsafeRunSync()
+    result.left.toOption.get shouldBe an[IllegalArgumentException]
+  }
+
+  "revisionsStreamByTitle" should "fail as a stream error, not at construction, for an empty target" in {
+    val wiki = Wiki[IO]("test.wikipedia.org", ioStub.whenAnyRequest.thenRespondAdjust(page2Json))
+    val result = wiki.revisionsStreamByTitle(Nil).compile.toList.attempt.unsafeRunSync()
+    result.left.toOption.get shouldBe an[IllegalArgumentException]
+  }
 }

@@ -4,6 +4,7 @@ import org.apache.pekko.NotUsed
 import org.apache.pekko.stream.scaladsl.Source
 import scala.concurrent.{ExecutionContext, Future}
 import scala.language.implicitConversions
+import scala.util.Try
 import sttp.model.Uri
 import ua.org.wikimedia.scalawiki.Wiki
 import ua.org.wikimedia.scalawiki.model.{
@@ -77,7 +78,8 @@ final class WikiPekkoSyntax(private val wiki: Wiki[Future]) {
       .unfoldAsync(Some(None): Option[Option[String]]) {
         case None        => Future.successful(None)
         case Some(token) =>
-          wiki.get[RevisionsResponse](url(token)).map { response =>
+          // a failed `require` while building the url fails the Future, not the caller
+          Future.fromTry(Try(url(token))).flatMap(wiki.get[RevisionsResponse]).map { response =>
             val nextToken = response.continue.map(Some(_))
             Some((nextToken, response.pages))
           }

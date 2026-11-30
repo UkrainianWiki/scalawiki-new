@@ -23,7 +23,8 @@ private[scalawiki] trait PagesByTitle[F[_]] extends HttpClient[F] {
     val monad = backend.monad
     // keyed by `keyOf` (unique per response after normalization); `order` is first-seen order
     def go(token: Option[String], acc: Map[String, P], order: Vector[String]): F[List[P]] =
-      monad.flatMap(get[R](url(token))) { response =>
+      // the url is built inside F so that a failed `require` is an F failure, not a throw
+      monad.flatMap(monad.flatMap(monad.eval(url(token)))(get[R])) { response =>
         val (updatedAcc, updatedOrder) = pages(response).foldLeft((acc, order)) {
           case ((m, o), page) =>
             val key = keyOf(page)

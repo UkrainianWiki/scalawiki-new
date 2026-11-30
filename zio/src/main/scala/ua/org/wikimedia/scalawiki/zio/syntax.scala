@@ -79,7 +79,8 @@ final class WikiZioSyntax(private val wiki: Wiki[Task]) {
       case None =>
         ZIO.succeed(Option.empty[(ZChunk[Page], Option[Option[String]])])
       case Some(token) =>
-        wiki.get[RevisionsResponse](url(token)).map { response =>
+        // ZIO.attempt keeps a failed `require` a typed error instead of a defect
+        ZIO.attempt(url(token)).flatMap(wiki.get[RevisionsResponse]).map { response =>
           val chunk = ZChunk.from(response.pages)
           val nextToken = response.continue.map(Some(_))
           Some((chunk, nextToken))
