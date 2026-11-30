@@ -16,7 +16,7 @@ class CategoryMembersIntegrationSpec extends AnyFlatSpec with Matchers {
     result should not be empty
     result.size should be > 1000
     result.foreach { m =>
-      m.pageid should be > 0
+      m.pageid should be > 0L
       m.title should not be empty
     }
   }
