@@ -48,6 +48,25 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
     urls(1) should include("iicontinue=")
   }
 
+  "imageInfo" should "place a file first seen in a later response after earlier files" in {
+    val stub = SyncBackendStub
+      .whenRequestMatches(_.uri.params.get("iicontinue").isEmpty)
+      .thenRespondAdjust(multiPage1Json)
+      .whenRequestMatches(_.uri.params.get("iicontinue").contains("A.jpg|20240101000000"))
+      .thenRespondAdjust(TestFixtures.loadFixture("/imageinfo", "late_page2"))
+    val wiki = TestWiki("commons.wikimedia.org", stub)
+
+    val result =
+      wiki.imageInfo(
+        Seq("File:A.jpg", "File:Missing.jpg", "File:B.jpg"),
+        Props.timestamp,
+        limit = 3
+      )
+
+    result.map(_.title) shouldBe List("File:A.jpg", "File:Missing.jpg", "File:B.jpg")
+    result.map(_.infos.size) shouldBe List(3, 0, 1)
+  }
+
   "imageInfo" should "request only the latest version by default" in {
     var params = Map.empty[String, String]
     val stub = SyncBackendStub

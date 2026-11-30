@@ -1,0 +1,31 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "pages": [
+      {
+        "pageid": 1002,
+        "ns": 6,
+        "title": "File:B.jpg",
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "timestamp": "2024-04-01T00:00:00Z",
+            "user": "ExampleUploader"
+          }
+        ]
+      },
+      {
+        "pageid": 1001,
+        "ns": 6,
+        "title": "File:A.jpg",
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "timestamp": "2024-01-01T00:00:00Z",
+            "user": "ExampleUploader"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -9,7 +9,7 @@ import scala.NamedTuple.AnyNamedTuple
 
 /** https://www.mediawiki.org/wiki/API:Imageinfo
   */
-trait ImageInfoModule[F[_]] extends Site with HttpClient[F]:
+trait ImageInfoModule[F[_]] extends Site with HttpClient[F] with PagesByTitle[F]:
 
   /** Image info of the given files (at most 50), one entry per file in first-seen order. Each file
     * gets up to `limit` versions, latest first; the default `1` returns only the latest version.
@@ -20,34 +20,15 @@ trait ImageInfoModule[F[_]] extends Site with HttpClient[F]:
       props: Props[I],
       limit: Int = 1
   ): F[List[ImageInfoPage[I]]] =
-    val monad = backend.monad
     given Reader[ImageInfoBatch[I]] = reader[ujson.Value].map(v => parseBatch(v, props))
-    // keyed by title (unique per response after normalization); `order` is first-seen order
-    def go(
-        token: Option[String],
-        acc: Map[String, ImageInfoPage[I]],
-        order: Vector[String]
-    ): F[List[ImageInfoPage[I]]] =
-      monad.flatMap(get[ImageInfoBatch[I]](imageInfoUrl(titles, props.iipropStr, limit, token))) {
-        batch =>
-          val (updatedAcc, updatedOrder) = batch.pages.foldLeft((acc, order)) {
-            case ((m, o), page) =>
-              m.get(page.title) match
-                case Some(existing) =>
-                  val merged =
-                    (
-                      title = existing.title,
-                      missing = existing.missing,
-                      infos = existing.infos ++ page.infos
-                    )
-                  (m.updated(page.title, merged), o)
-                case None => (m.updated(page.title, page), o :+ page.title)
-          }
-          batch.iicontinue match
-            case Some(next) => go(Some(next), updatedAcc, updatedOrder)
-            case None       => monad.unit(updatedOrder.map(updatedAcc).toList)
-      }
-    go(None, Map.empty, Vector.empty)
+    fetchPagesByTitle[ImageInfoBatch[I], ImageInfoPage[I]](
+      token => imageInfoUrl(titles, props.iipropStr, limit, token),
+      _.pages,
+      _.iicontinue,
+      _.title,
+      (existing, later) =>
+        (title = existing.title, missing = existing.missing, infos = existing.infos ++ later.infos)
+    )
 
   private[scalawiki] def imageInfoUrl(
       titles: Seq[String],
