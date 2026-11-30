@@ -129,6 +129,52 @@ class RevisionsSpec extends AnyFlatSpec with Matchers {
     pages.head.revisions.forall(_.content.isDefined) shouldBe true
   }
 
+  "revisionsByTitle" should "stop after one request when a single title reaches limit = 1" in {
+    var requests = 0
+    val stub = SyncBackendStub
+      .whenRequestMatches { _ => requests += 1; true }
+      .thenRespondAdjust(page1Json)
+    val wiki = Wiki("test.wikipedia.org", stub)
+
+    val pages = wiki.revisionsByTitle(Seq("Main Page"), limit = 1)
+
+    requests shouldBe 1
+    pages should have size 1
+    pages.head.revisions.map(_.revid) shouldBe List(1182154321L)
+  }
+
+  "revisionsByPageId" should "follow rvcontinue only until a single id has limit revisions" in {
+    var requests = 0
+    // every response carries a `continue`, so only the limit can end the loop
+    val stub = SyncBackendStub
+      .whenRequestMatches { _ => requests += 1; true }
+      .thenRespondAdjust(page1Json)
+    val wiki = Wiki("test.wikipedia.org", stub)
+
+    val pages = wiki.revisionsByPageId(Seq(15580374L), limit = 3)
+
+    requests shouldBe 3
+    pages.head.revisions should have size 3
+  }
+
+  "revisionsByTitle" should "follow rvcontinue to the end for several titles" in {
+    var requests = 0
+    val stub = SyncBackendStub
+      .whenRequestMatches { req =>
+        requests += 1
+        req.uri.params.get("rvcontinue").isEmpty
+      }
+      .thenRespondAdjust(page1Json)
+      .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
+      .thenRespondAdjust(page2Json)
+    val wiki = Wiki("test.wikipedia.org", stub)
+
+    val pages = wiki.revisionsByTitle(Seq("Main Page", "Other Page"), limit = 1)
+
+    requests shouldBe 2
+    pages.head.revisions should have size 2
+  }
+
   "revisionsByTitle" should "keep response order and include missing and invalid pages" in {
     val stub = SyncBackendStub.whenAnyRequest.thenRespondAdjust(loadFixture("missing"))
     val wiki = Wiki("test.wikipedia.org", stub)

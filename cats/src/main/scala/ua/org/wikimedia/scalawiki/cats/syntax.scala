@@ -41,6 +41,10 @@ final class WikiCatsSyntax[F[_]](private val wiki: Wiki[F]) {
     * Emits one [[ua.org.wikimedia.scalawiki.model.Page]] fragment per API response, so the same
     * title can appear more than once, each time with a later slice of its revisions. This keeps the
     * stream lazy; use `revisionsByTitle` in core to get fragments merged by title.
+    *
+    * `limit` is the page size of each request (`rvlimit`, sent for a single target only), not a cap
+    * on the total: the stream follows `rvcontinue` lazily through the whole history, so bound it
+    * with `take`.
     */
   def revisionsStreamByTitle(
       titles: Seq[String],
@@ -49,7 +53,16 @@ final class WikiCatsSyntax[F[_]](private val wiki: Wiki[F]) {
   )(implicit F: cats.Functor[F]): Stream[F, Page] =
     revisionsStream(token => wiki.revisionsUrl(titles, Nil, limit, token, fetchContent))
 
-  /** Stream revisions lazily by page ID, one API page per fs2 chunk. */
+  /** Stream revisions lazily by page ID, one API response per chunk.
+    *
+    * Emits one [[ua.org.wikimedia.scalawiki.model.Page]] fragment per API response, so the same
+    * page can appear more than once, each time with a later slice of its revisions. This keeps the
+    * stream lazy; use `revisionsByPageId` in core to get fragments merged by page.
+    *
+    * `limit` is the page size of each request (`rvlimit`, sent for a single target only), not a cap
+    * on the total: the stream follows `rvcontinue` lazily through the whole history, so bound it
+    * with `take`.
+    */
   def revisionsStreamByPageId(
       pageIds: Seq[Long],
       limit: Int = 10,

@@ -8,15 +8,17 @@ import ua.org.wikimedia.scalawiki.HttpClient
 /** Shared continuation loop for `prop=` queries whose pages may span several responses. */
 private[scalawiki] trait PagesByTitle[F[_]] extends HttpClient[F] {
 
-  /** Requests `url(None)`, then `url(Some(token))` while `continuation` yields a token, and merges
-    * pages that share a title with `merge(existing, later)`. Pages keep first-seen order.
+  /** Requests `url(None)`, then `url(Some(token))` while `continuation` yields a token and
+    * `isComplete` is false for the pages merged so far, and merges pages that share a title with
+    * `merge(existing, later)`. Pages keep first-seen order.
     */
   private[scalawiki] def fetchPagesByTitle[R: {upickleApi.Reader, IsOption}, P](
       url: Option[String] => Uri,
       pages: R => List[P],
       continuation: R => Option[String],
       titleOf: P => String,
-      merge: (P, P) => P
+      merge: (P, P) => P,
+      isComplete: List[P] => Boolean = (_: List[P]) => false
   ): F[List[P]] = {
     val monad = backend.monad
     // keyed by title (unique per response after normalization); `order` is first-seen order
@@ -30,9 +32,10 @@ private[scalawiki] trait PagesByTitle[F[_]] extends HttpClient[F] {
               case None           => (m.updated(title, page), o :+ title)
             }
         }
+        val merged = updatedOrder.map(updatedAcc).toList
         continuation(response) match {
-          case Some(next) => go(Some(next), updatedAcc, updatedOrder)
-          case None       => monad.unit(updatedOrder.map(updatedAcc).toList)
+          case Some(next) if !isComplete(merged) => go(Some(next), updatedAcc, updatedOrder)
+          case _                                 => monad.unit(merged)
         }
       }
     go(None, Map.empty, Vector.empty)
