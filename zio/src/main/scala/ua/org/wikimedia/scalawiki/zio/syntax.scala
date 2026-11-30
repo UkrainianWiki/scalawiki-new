@@ -1,0 +1,62 @@
+package ua.org.wikimedia.scalawiki.zio
+
+import sttp.model.Uri
+import ua.org.wikimedia.scalawiki.Wiki
+import ua.org.wikimedia.scalawiki.model.{CategoryMember, CategoryMembersResponse, Page, RevisionsResponse}
+import zio.{Task, ZIO, Chunk => ZChunk}
+import zio.stream.ZStream
+
+import scala.language.implicitConversions
+
+object syntax extends ZioSyntax
+
+trait ZioSyntax {
+  implicit final def wikiZioSyntax(wiki: Wiki[Task]): WikiZioSyntax =
+    new WikiZioSyntax(wiki)
+}
+
+final class WikiZioSyntax(private val wiki: Wiki[Task]) {
+
+  def categoryMembersStream(
+      title: String,
+      limit: Int = 500
+  ): ZStream[Any, Throwable, CategoryMember] = {
+    val startUrl = wiki.buildUrl(title, limit)
+    ZStream.unfoldChunkZIO(Some(startUrl): Option[Uri]) {
+      case None =>
+        ZIO.succeed(Option.empty[(ZChunk[CategoryMember], Option[Uri])])
+      case Some(url) =>
+        wiki.get[CategoryMembersResponse](url).map { response =>
+          val chunk = ZChunk.from(response.members)
+          val nextUrl = response.continue.map(token => wiki.buildUrl(title, limit, Some(token)))
+          Some((chunk, nextUrl))
+        }
+    }
+  }
+
+  def revisionsStreamByTitle(
+      titles: Seq[String],
+      limit: Int = 10,
+      fetchContent: Boolean = false
+  ): ZStream[Any, Throwable, Page] =
+    revisionsStream(token => wiki.buildUrl(titles, None, limit, token, fetchContent))
+
+  def revisionsStreamById(
+      ids: Seq[Long],
+      limit: Int = 10,
+      fetchContent: Boolean = false
+  ): ZStream[Any, Throwable, Page] =
+    revisionsStream(token => wiki.buildUrl(Nil, Some(ids), limit, token, fetchContent))
+
+  private def revisionsStream(url: Option[String] => Uri): ZStream[Any, Throwable, Page] =
+    ZStream.unfoldChunkZIO(Some(None): Option[Option[String]]) {
+      case None =>
+        ZIO.succeed(Option.empty[(ZChunk[Page], Option[Option[String]])])
+      case Some(token) =>
+        wiki.get[RevisionsResponse](url(token)).map { response =>
+          val chunk = ZChunk.from(response.pages)
+          val nextToken = response.continue.map(Some(_))
+          Some((chunk, nextToken))
+        }
+    }
+}

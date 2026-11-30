@@ -1,0 +1,186 @@
+{
+  "paraminfo": {
+    "helpformat": "none",
+    "modules": [
+      {
+        "name": "categorymembers",
+        "classname": "MediaWiki\\Api\\ApiQueryCategoryMembers",
+        "path": "query+categorymembers",
+        "group": "list",
+        "prefix": "cm",
+        "source": "MediaWiki",
+        "sourcename": "MediaWiki",
+        "licensetag": "GPL-2.0-or-later",
+        "licenselink": "//test.wikipedia.org/wiki/Special:Version/License/MediaWiki",
+        "readrights": true,
+        "generator": true,
+        "helpurls": [
+          "https://www.mediawiki.org/wiki/Special:MyLanguage/API:Categorymembers"
+        ],
+        "parameters": [
+          {
+            "index": 1,
+            "name": "title",
+            "type": "string",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 2,
+            "name": "pageid",
+            "type": "integer",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 3,
+            "name": "prop",
+            "type": [
+              "ids",
+              "sortkey",
+              "sortkeyprefix",
+              "timestamp",
+              "title",
+              "type"
+            ],
+            "required": false,
+            "default": "ids|title",
+            "multi": true,
+            "lowlimit": 50,
+            "highlimit": 500,
+            "limit": 50
+          },
+          {
+            "index": 4,
+            "name": "namespace",
+            "type": "namespace",
+            "required": false,
+            "multi": true,
+            "lowlimit": 50,
+            "highlimit": 500,
+            "limit": 50,
+            "allspecifier": "*"
+          },
+          {
+            "index": 5,
+            "name": "type",
+            "type": [
+              "file",
+              "page",
+              "subcat"
+            ],
+            "required": false,
+            "default": "page|subcat|file",
+            "multi": true,
+            "lowlimit": 50,
+            "highlimit": 500,
+            "limit": 50
+          },
+          {
+            "index": 6,
+            "name": "continue",
+            "type": "string",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 7,
+            "name": "limit",
+            "type": "limit",
+            "required": false,
+            "default": 10,
+            "multi": false,
+            "min": 1,
+            "max": 500,
+            "highmax": 5000
+          },
+          {
+            "index": 8,
+            "name": "sort",
+            "type": [
+              "sortkey",
+              "timestamp"
+            ],
+            "required": false,
+            "default": "sortkey",
+            "multi": false
+          },
+          {
+            "index": 9,
+            "name": "dir",
+            "type": [
+              "asc",
+              "ascending",
+              "desc",
+              "descending",
+              "newer",
+              "older"
+            ],
+            "required": false,
+            "default": "ascending",
+            "multi": false
+          },
+          {
+            "index": 10,
+            "name": "start",
+            "type": "timestamp",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 11,
+            "name": "end",
+            "type": "timestamp",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 12,
+            "name": "starthexsortkey",
+            "type": "string",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 13,
+            "name": "endhexsortkey",
+            "type": "string",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 14,
+            "name": "startsortkeyprefix",
+            "type": "string",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 15,
+            "name": "endsortkeyprefix",
+            "type": "string",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 16,
+            "name": "startsortkey",
+            "type": "string",
+            "required": false,
+            "deprecated": true,
+            "multi": false
+          },
+          {
+            "index": 17,
+            "name": "endsortkey",
+            "type": "string",
+            "required": false,
+            "deprecated": true,
+            "multi": false
+          }
+        ],
+        "templatedparameters": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,131 @@
+package ua.org.wikimedia.scalawiki.action
+
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
+import sttp.client4.testing.SyncBackendStub
+import ua.org.wikimedia.scalawiki.{TestFixtures, Wiki}
+
+class RevisionsSpec extends AnyFlatSpec with Matchers {
+
+  private def loadFixture(name: String): String =
+    TestFixtures.loadFixture("/revisions", name)
+
+  private val page1Json           = loadFixture("page1")
+  private val page2Json           = loadFixture("page2")
+  private val page1NoContentJson  = loadFixture("page1_no_content")
+  private val page2NoContentJson  = loadFixture("page2_no_content")
+
+  "revisionsByTitle" should "auto-paginate and collect revisions" in {
+    val stub = SyncBackendStub
+      .whenRequestMatches(_.uri.params.get("rvcontinue").isEmpty)
+      .thenRespondAdjust(page1Json)
+      .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
+      .thenRespondAdjust(page2Json)
+
+    val wiki  = Wiki("test.wikipedia.org", stub)
+    val pages = wiki.revisionsByTitle(Seq("Main Page"))
+
+    pages should have size 1
+    val page = pages.head
+    page.title shouldBe "Main Page"
+    page.revisions should have size 2
+    page.revisions.map(_.revid) shouldBe List(1182154321L, 1182154000L)
+  }
+
+  "revisionsById" should "auto-paginate and collect revisions" in {
+    val stub = SyncBackendStub
+      .whenRequestMatches(_.uri.params.get("rvcontinue").isEmpty)
+      .thenRespondAdjust(page1Json)
+      .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
+      .thenRespondAdjust(page2Json)
+
+    val wiki  = Wiki("test.wikipedia.org", stub)
+    val pages = wiki.revisionsById(Seq(15580374L))
+
+    pages should have size 1
+    val page = pages.head
+    page.pageid shouldBe 15580374L
+    page.revisions should have size 2
+    page.revisions.map(_.revid) shouldBe List(1182154321L, 1182154000L)
+  }
+
+  "revisionsByTitle" should "omit content from rvprop by default" in {
+    val stub = SyncBackendStub
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").exists(!_.contains("content")) &&
+          req.uri.params.get("rvcontinue").isEmpty
+      )
+      .thenRespondAdjust(page1NoContentJson)
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").exists(!_.contains("content")) &&
+          req.uri.params.get("rvcontinue").contains("20231027145510|1182154321")
+      )
+      .thenRespondAdjust(page2NoContentJson)
+
+    val wiki  = Wiki("test.wikipedia.org", stub)
+    val pages = wiki.revisionsByTitle(Seq("Main Page"))
+    pages should have size 1
+    pages.head.revisions should have size 2
+    pages.head.revisions.forall(_.content.isEmpty) shouldBe true
+  }
+
+  "revisionsByTitle" should "include content in rvprop when fetchContent = true" in {
+    val stub = SyncBackendStub
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").exists(_.contains("content")) &&
+          req.uri.params.get("rvcontinue").isEmpty
+      )
+      .thenRespondAdjust(page1Json)
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").exists(_.contains("content")) &&
+          req.uri.params.get("rvcontinue").contains("20231027145510|1182154321")
+      )
+      .thenRespondAdjust(page2Json)
+
+    val wiki  = Wiki("test.wikipedia.org", stub)
+    val pages = wiki.revisionsByTitle(Seq("Main Page"), fetchContent = true)
+    pages should have size 1
+    pages.head.revisions should have size 2
+    pages.head.revisions.forall(_.content.isDefined) shouldBe true
+  }
+
+  "revisionsById" should "omit content from rvprop by default" in {
+    val stub = SyncBackendStub
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").exists(!_.contains("content")) &&
+          req.uri.params.get("rvcontinue").isEmpty
+      )
+      .thenRespondAdjust(page1NoContentJson)
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").exists(!_.contains("content")) &&
+          req.uri.params.get("rvcontinue").contains("20231027145510|1182154321")
+      )
+      .thenRespondAdjust(page2NoContentJson)
+
+    val wiki  = Wiki("test.wikipedia.org", stub)
+    val pages = wiki.revisionsById(Seq(15580374L))
+    pages should have size 1
+    pages.head.revisions should have size 2
+    pages.head.revisions.forall(_.content.isEmpty) shouldBe true
+  }
+
+  "revisionsById" should "include content in rvprop when fetchContent = true" in {
+    val stub = SyncBackendStub
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").exists(_.contains("content")) &&
+          req.uri.params.get("rvcontinue").isEmpty
+      )
+      .thenRespondAdjust(page1Json)
+      .whenRequestMatches(req =>
+        req.uri.params.get("rvprop").exists(_.contains("content")) &&
+          req.uri.params.get("rvcontinue").contains("20231027145510|1182154321")
+      )
+      .thenRespondAdjust(page2Json)
+
+    val wiki  = Wiki("test.wikipedia.org", stub)
+    val pages = wiki.revisionsById(Seq(15580374L), fetchContent = true)
+    pages should have size 1
+    pages.head.revisions should have size 2
+    pages.head.revisions.forall(_.content.isDefined) shouldBe true
+  }
+}
