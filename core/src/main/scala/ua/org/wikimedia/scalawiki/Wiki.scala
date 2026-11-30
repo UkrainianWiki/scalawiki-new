@@ -5,7 +5,6 @@ import sttp.shared.Identity
 import ua.org.wikimedia.scalawiki.action.{
   CategoryMembersModule,
   ImageInfoModule,
-  Modules,
   ParamInfoModule,
   RevisionsModule
 }
@@ -30,11 +29,4 @@ object Wiki {
 
   /** Convenience constructor that infers F = Identity from DefaultSyncBackend. */
   def apply(host: String): Wiki[Identity] = new Wiki(host, DefaultSyncBackend())
-
-  def main(args: Array[String]): Unit = {
-    val wiki = Wiki("test.wikipedia.org")
-    println(wiki.paramInfo(Modules.Main))
-    println(wiki.paramInfo(Modules.ParamInfo))
-    println(wiki.paramInfo(Modules.CategoryMembers))
-  }
 }

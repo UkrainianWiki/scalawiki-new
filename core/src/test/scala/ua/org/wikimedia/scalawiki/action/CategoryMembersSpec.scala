@@ -35,6 +35,6 @@ class CategoryMembersSpec extends AnyFlatSpec with Matchers {
   it should "preserve member order across page boundaries" in {
     val wiki = Wiki("test.wikipedia.org", syncStub)
     val result = wiki.categoryMembers("Category:Test")
-    result.map(_.pageid) shouldBe List(1, 2, 3, 4)
+    result.map(_.pageid) shouldBe List(1L, 2L, 3L, 4L)
   }
 }

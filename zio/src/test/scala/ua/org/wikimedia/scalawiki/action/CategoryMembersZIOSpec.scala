@@ -35,7 +35,7 @@ class CategoryMembersZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTes
 
   it should "emit members in order across page boundaries" in {
     val result = runZStream(wikiTask.categoryMembersStream("Category:Test"))
-    result.map(_.pageid) shouldBe List(1, 2, 3, 4)
+    result.map(_.pageid) shouldBe List(1L, 2L, 3L, 4L)
   }
 
   it should "respect the take limit without fetching unnecessary pages" in {
