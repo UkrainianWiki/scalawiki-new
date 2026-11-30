@@ -6,16 +6,16 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.tags.Slow
 import sttp.client4.httpclient.cats.HttpClientCatsBackend
-import ua.org.wikimedia.scalawiki.Wiki
+import ua.org.wikimedia.scalawiki.{Integration, Wiki}
 import ua.org.wikimedia.scalawiki.cats.syntax._
 
 @Slow
-class CategoryMembersIntegrationSpec extends AnyFlatSpec with Matchers {
+class CategoryMembersCatsIntegrationSpec extends AnyFlatSpec with Matchers {
 
-  private val host     = "commons.wikimedia.org"
+  private val host = "commons.wikimedia.org"
   private val category = "Category:Images from Wiki Loves Earth 2025 in Peru"
 
-  "categoryMembersStream" should "emit members lazily and support early termination" in {
+  "categoryMembersStream" should "emit members lazily and support early termination" taggedAs Integration in {
     val result = HttpClientCatsBackend
       .resource[IO]()
       .use { backend =>

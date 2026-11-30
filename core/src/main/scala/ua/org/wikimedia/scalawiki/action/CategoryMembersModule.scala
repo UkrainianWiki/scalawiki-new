@@ -17,28 +17,29 @@ trait CategoryMembersModule[F[_]] extends Site with HttpClient[F] {
     val monad = backend.monad
 
     def go(token: Option[String], acc: List[CategoryMember]): F[List[CategoryMember]] =
-      monad.flatMap(get[CategoryMembersResponse](buildUrl(title, limit, token))) { response =>
-        response.continue match {
-          case Some(next) => go(Some(next), acc ++ response.members)
-          case None       => monad.unit(acc ++ response.members)
-        }
+      monad.flatMap(get[CategoryMembersResponse](categoryMembersUrl(title, limit, token))) {
+        response =>
+          response.continue match {
+            case Some(next) => go(Some(next), acc ++ response.members)
+            case None       => monad.unit(acc ++ response.members)
+          }
       }
 
     go(None, Nil)
   }
 
-  private[scalawiki] def buildUrl(
+  private[scalawiki] def categoryMembersUrl(
       title: String,
       limit: Int,
       cmcontinue: Option[String] = None
   ): Uri =
     baseUrl
       .withParams(
-        "action"        -> "query",
-        "list"          -> "categorymembers",
-        "cmtitle"       -> title,
-        "cmlimit"       -> limit.toString,
-        "format"        -> "json",
+        "action" -> "query",
+        "list" -> "categorymembers",
+        "cmtitle" -> title,
+        "cmlimit" -> limit.toString,
+        "format" -> "json",
         "formatversion" -> "2"
       )
       .addParam("cmcontinue", cmcontinue)

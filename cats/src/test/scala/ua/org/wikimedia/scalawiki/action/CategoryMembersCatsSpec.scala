@@ -6,7 +6,7 @@ import org.scalatest.matchers.should.Matchers
 import ua.org.wikimedia.scalawiki.{CatsEffectTestHelpers, TestFixtures, Wiki}
 import ua.org.wikimedia.scalawiki.cats.syntax._
 
-class CategoryMembersSpec extends AnyFlatSpec with Matchers with CatsEffectTestHelpers {
+class CategoryMembersCatsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHelpers {
 
   private def loadFixture(name: String): String =
     TestFixtures.loadFixture("/categorymembers", name)
@@ -42,7 +42,7 @@ class CategoryMembersSpec extends AnyFlatSpec with Matchers with CatsEffectTestH
     val singlePageStub = ioStub
       .whenRequestMatches(_.uri.params.get("cmcontinue").isEmpty)
       .thenRespondAdjust(page1Json)
-    val wiki2  = Wiki[IO]("test.wikipedia.org", singlePageStub)
+    val wiki2 = Wiki[IO]("test.wikipedia.org", singlePageStub)
     val result = wiki2.categoryMembersStream("Category:Test").take(2).compile.toList.unsafeRunSync()
     result should have size 2
     result.map(_.title) shouldBe List("Article One", "Article Two")

@@ -12,5 +12,5 @@ trait ZioEffectTestHelpers {
     BackendStub[Task](new RIOMonadAsyncError[Any])
 
   protected def runZStream[A](stream: ZStream[Any, Throwable, A]): List[A] =
-    Unsafe.unsafe(implicit u => zioRuntime.unsafe.run(stream.runCollect).getOrThrow).toList
+    Unsafe.unsafe(implicit u => zioRuntime.unsafe.run(stream.runCollect).getOrThrow()).toList
 }

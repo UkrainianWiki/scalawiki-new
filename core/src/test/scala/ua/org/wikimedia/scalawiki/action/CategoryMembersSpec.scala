@@ -21,7 +21,7 @@ class CategoryMembersSpec extends AnyFlatSpec with Matchers {
       .thenRespondAdjust(page2Json)
 
   "categoryMembers" should "auto-paginate and collect all members from both pages" in {
-    val wiki   = Wiki("test.wikipedia.org", syncStub)
+    val wiki = Wiki("test.wikipedia.org", syncStub)
     val result = wiki.categoryMembers("Category:Test")
     result should have size 4
     result.map(_.title) shouldBe List(
@@ -33,7 +33,7 @@ class CategoryMembersSpec extends AnyFlatSpec with Matchers {
   }
 
   it should "preserve member order across page boundaries" in {
-    val wiki   = Wiki("test.wikipedia.org", syncStub)
+    val wiki = Wiki("test.wikipedia.org", syncStub)
     val result = wiki.categoryMembers("Category:Test")
     result.map(_.pageid) shouldBe List(1, 2, 3, 4)
   }

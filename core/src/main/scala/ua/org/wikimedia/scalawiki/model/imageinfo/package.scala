@@ -26,9 +26,11 @@ object MetadataItem:
 case class ExtMetadataValue(value: String, source: String, hidden: Option[String] = None)
 object ExtMetadataValue:
   def mapFromValue(v: ujson.Value): Map[String, ExtMetadataValue] =
-    v.obj.toMap.view.mapValues(ev =>
-      ExtMetadataValue(
-        ev.obj.get("value").map(_.str).getOrElse(""),
-        ev.obj.get("source").map(_.str).getOrElse("")
+    v.obj.toMap.view
+      .mapValues(ev =>
+        ExtMetadataValue(
+          ev.obj.get("value").map(_.str).getOrElse(""),
+          ev.obj.get("source").map(_.str).getOrElse("")
+        )
       )
-    ).toMap
+      .toMap

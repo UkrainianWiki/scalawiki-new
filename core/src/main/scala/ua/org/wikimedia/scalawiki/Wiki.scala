@@ -2,7 +2,13 @@ package ua.org.wikimedia.scalawiki
 
 import sttp.client4.{Backend, DefaultSyncBackend, UriContext}
 import sttp.shared.Identity
-import ua.org.wikimedia.scalawiki.action.{CategoryMembersModule, ImageInfoModule, Modules, ParamInfoModule, RevisionsModule}
+import ua.org.wikimedia.scalawiki.action.{
+  CategoryMembersModule,
+  ImageInfoModule,
+  Modules,
+  ParamInfoModule,
+  RevisionsModule
+}
 
 trait Site {
 

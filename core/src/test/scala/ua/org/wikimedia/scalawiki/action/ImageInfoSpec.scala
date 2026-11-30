@@ -21,9 +21,9 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
     val wiki = TestWiki("commons.wikimedia.org", stub)
 
     val props = Props.url ++ Props.user ++ Props.timestamp
-    val info  = wiki.imageInfo(Seq("File:Albert_Einstein_Head.jpg"), props).head
+    val info = wiki.imageInfo(Seq("File:Albert_Einstein_Head.jpg"), props).head
 
-    val u: String  = info.user
+    val u: String = info.user
     u shouldBe "ExampleUploader"
 
     val ts: String = info.timestamp
@@ -38,12 +38,12 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
     val wiki = TestWiki("commons.wikimedia.org", stub)
 
     val props = Props.userid ++ Props.bitdepth ++ Props.size
-    val info  = wiki.imageInfo(Seq("File:Albert_Einstein_Head.jpg"), props).head
+    val info = wiki.imageInfo(Seq("File:Albert_Einstein_Head.jpg"), props).head
 
-    val uid: Long    = info.userid
+    val uid: Long = info.userid
     uid shouldBe 54321L
 
-    val bd: Int      = info.bitDepth
+    val bd: Int = info.bitDepth
     bd shouldBe 8
 
     val sz: SizeInfo = info.sizeInfo

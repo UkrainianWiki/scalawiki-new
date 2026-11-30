@@ -6,16 +6,16 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.tags.Slow
 import sttp.client4.httpclient.cats.HttpClientCatsBackend
-import ua.org.wikimedia.scalawiki.Wiki
+import ua.org.wikimedia.scalawiki.{Integration, Wiki}
 import ua.org.wikimedia.scalawiki.cats.syntax._
 
 @Slow
-class RevisionsIntegrationSpec extends AnyFlatSpec with Matchers {
+class RevisionsCatsIntegrationSpec extends AnyFlatSpec with Matchers {
 
-  private val host  = "test.wikipedia.org"
+  private val host = "test.wikipedia.org"
   private val title = "Sandbox"
 
-  "revisionsStreamByTitle" should "emit revisions lazily" in {
+  "revisionsStreamByTitle" should "emit revisions lazily" taggedAs Integration in {
     val pages = HttpClientCatsBackend
       .resource[IO]()
       .use { backend =>
