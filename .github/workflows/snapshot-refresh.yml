@@ -4,13 +4,17 @@
 #
 # The commit identity is a made-up one on example.org, and the commit message and the pull-request
 # text are fixed strings, a version number (checked against a pattern) and file statistics, so
-# nothing personal can enter them. The checkout keeps no credential (so the third-party actions and
-# the sbt runs never see the token); only the step that pushes authenticates, with "gh auth
-# setup-git" under GH_TOKEN, which the runner's gh supports. Only snapshots/ and the generated directories named by each
-# snapshots/*/set.json are staged; the job fails if anything else is modified, so a refresh cannot
-# commit hand-written code, and it never touches .github/. The branch is force-pushed, so the step
-# refuses when a person's commits are on it (see CONTRIBUTING.md, "Generated code"). A failed compile after regeneration is
-# reported in the pull request, where a person fixes the hand-written side.
+# nothing personal can enter them. The pinned actions receive the job's token through their default
+# token input; the checkout keeps no credential, so the run steps before the last (the container,
+# the crawl, sbt) have none. Only the last step authenticates, with "gh auth setup-git" under
+# GH_TOKEN, which the runner's gh supports. Only snapshots/ and the generated directories named by
+# each snapshots/*/set.json are staged; the job fails if anything else is modified, so a refresh
+# cannot commit hand-written code, and it never touches .github/. The branch is replaced on every
+# run, so the step refuses when a commit on it was authored or committed by anyone but the workflow
+# (an amended commit keeps its author, not its committer), and it pushes with a lease on the commit
+# it checked, so nothing that arrives in between is overwritten (see CONTRIBUTING.md, "Generated
+# code"). A failed compile after regeneration is reported in the pull request, where a person fixes
+# the hand-written side.
 #
 # A pull request opened with the default token starts no pull_request workflow, which is why the job
 # dispatches Build and Private strings on the branch itself. Private strings then checks the whole
@@ -28,11 +32,6 @@ name: Snapshot refresh
 on:
   workflow_dispatch:
 
-permissions:
-  contents: write
-  pull-requests: write
-  actions: write
-
 concurrency:
   group: snapshot-refresh
   cancel-in-progress: false
@@ -42,6 +41,10 @@ jobs:
     name: refresh
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
     steps:
       # A manual run from another branch would publish that branch's content as a refresh.
       - name: Only on main
@@ -108,19 +111,28 @@ jobs:
             echo "::error::The recorded MediaWiki version is not a plain version number (length ${#VERSION})."
             exit 1
           fi
-          # a person's commits on the branch would be lost by the force-push; reading the branch
-          # needs the credential too, and a failed read must not pass as "no branch"
+          # a person's commits on the branch would be lost when it is replaced; reading the branch
+          # needs the credential too, and a failed read must not pass as "no branch". Each git
+          # command has its own assignment, so its failure stops the step before any filter runs.
           gh auth setup-git
           rc=0
           git ls-remote --exit-code --heads origin snapshot-refresh >/dev/null || rc=$?
           if [ "$rc" -eq 0 ]; then
-            git fetch --no-tags origin refs/heads/snapshot-refresh:refs/remotes/origin/snapshot-refresh
-            others="$(git log --format=%ae origin/snapshot-refresh --not origin/main | grep -vxF 'snapshot-refresh@example.org' || true)"
+            git fetch --no-tags origin +refs/heads/snapshot-refresh:refs/remotes/origin/snapshot-refresh
+            seen="$(git rev-parse --verify refs/remotes/origin/snapshot-refresh)"
+            # author and committer of each commit main lacks: an amended commit keeps its author
+            identities="$(git log --format=%ae%n%ce "$seen" --not origin/main)"
+            others="$(printf '%s\n' "$identities" | grep -vxF 'snapshot-refresh@example.org' || true)"
             if [ -n "$others" ]; then
               echo "::error::A person's commits are on snapshot-refresh; merge or remove them before the next run."
               exit 1
             fi
-          elif [ "$rc" -ne 2 ]; then
+            # the push replaces exactly the commit checked here, and nothing that arrived since
+            lease="--force-with-lease=refs/heads/snapshot-refresh:$seen"
+          elif [ "$rc" -eq 2 ]; then
+            # the push creates the branch, and fails if it appeared since
+            lease="--force-with-lease=refs/heads/snapshot-refresh:"
+          else
             echo "::error::Cannot read the remote branch snapshot-refresh (git ls-remote exit $rc)."
             exit 1
           fi
@@ -138,14 +150,15 @@ jobs:
           PY
           xargs -d '\n' -a "$RUNNER_TEMP/paths.txt" git add --
           # anything still modified or untracked is hand-written code: refuse to commit it
-          rest="$(git status --porcelain | grep -v '^[MADR]  ' || true)"
+          status="$(git status --porcelain)"
+          rest="$(printf '%s\n' "$status" | grep -v '^[MADR]  ' || true)"
           if [ -n "$rest" ]; then
             echo "$rest"
             echo "::error::The refresh modified files outside the snapshots and the generated directories."
             exit 1
           fi
           git commit -m "chore: refresh the paraminfo snapshot and regenerate"
-          git push --force origin snapshot-refresh
+          git push "$lease" origin snapshot-refresh
           {
             echo "Made by the Snapshot refresh workflow ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Read the diff of snapshots/ for removed or changed parameters before the generated code."
             echo
