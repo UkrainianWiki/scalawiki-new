@@ -1,31 +1,55 @@
 package ua.org.wikimedia.mediawiki4s.codegen
 
+import java.io.{IOException, PrintStream, UncheckedIOException}
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
 import java.time.LocalDate
 
+import scala.jdk.CollectionConverters.*
+
 import sttp.client4.{DefaultSyncBackend, SyncBackend}
 import sttp.model.Uri
 
-/** The generator's commands: `snapshot {set} [{endpoint}]`. */
+/** The generator's commands: `snapshot {set} [{endpoint}]` and `generate`. */
 object Main:
 
-  private val Usage = "usage: snapshot {set} [{endpoint}]"
+  private val Usage = "usage: snapshot {set} [{endpoint}] | generate"
 
   def main(args: Array[String]): Unit =
-    val (set, endpoint) = args.toList match
-      case List("snapshot", set)           => (set, None)
-      case List("snapshot", set, endpoint) => (set, Some(endpoint))
-      case _                               =>
-        System.err.println(Usage)
-        sys.exit(2)
-    val backend = DefaultSyncBackend()
-    try snapshot(Path.of("").toAbsolutePath, set, endpoint, sys.env, backend, LocalDate.now())
-    catch
-      case e: CrawlError =>
-        System.err.println(e.getMessage)
-        sys.exit(1)
-    finally backend.close()
+    val status = execute(args.toList, Path.of("").toAbsolutePath, System.err)
+    if status != 0 then sys.exit(status)
+
+  /** Runs a command; a failure prints one line with its message to `err` and gives status 1, an
+    * unknown command prints the usage and gives status 2.
+    */
+  private[codegen] def execute(args: List[String], root: Path, err: PrintStream): Int =
+    def failing(body: => Unit): Int =
+      try
+        body
+        0
+      catch
+        case e @ (_: CrawlError | _: GenerationError | _: IllegalArgumentException |
+            _: IOException | _: UncheckedIOException) =>
+          err.println(oneLine(e))
+          1
+    def crawl(set: String, endpoint: Option[String]) = failing {
+      val backend = DefaultSyncBackend()
+      try snapshot(root, set, endpoint, sys.env, backend, LocalDate.now())
+      finally backend.close()
+    }
+    args match
+      case List("snapshot", set)           => crawl(set, None)
+      case List("snapshot", set, endpoint) => crawl(set, Some(endpoint))
+      case List("generate")                =>
+        failing(generate(root).foreach(w => err.println(s"warning: ${oneLine(w)}")))
+      case _ =>
+        err.println(Usage)
+        2
+
+  private def oneLine(e: Throwable): String =
+    oneLine(Option(e.getMessage).filter(_.nonEmpty).getOrElse(e.toString))
+
+  private def oneLine(text: String): String = text.replaceAll("\\s*\\R\\s*", " ")
 
   private val SetName = "[A-Za-z0-9_-]+".r
   private val DefaultContainerEndpoint = "http://localhost:8080/api.php"
@@ -92,6 +116,66 @@ object Main:
         (if changed then "changed" else "unchanged")
     )
     changed
+
+  /** Generates every set under `snapshots/` that has a `set.json` and returns the warnings. Every
+    * set is generated, and every output directory checked, before any file is written, so a failure
+    * leaves all of them as they were. A set's `output` and `testOutput` are paths inside `root`.
+    */
+  def generate(root: Path): Vector[String] =
+    val snapshots = root.resolve("snapshots")
+    val sets =
+      if !Files.isDirectory(snapshots) then Vector.empty
+      else
+        val stream = Files.list(snapshots)
+        try
+          stream
+            .iterator()
+            .asScala
+            .filter(d => Files.isRegularFile(d.resolve("set.json")))
+            .toVector
+            .sortBy(_.getFileName.toString)
+        finally stream.close()
+    val names = ModuleNames.load()
+    val open = OpenEnums.load()
+    val generated = sets.map { directory =>
+      val name = directory.getFileName.toString
+      if !SetName.matches(name) then throw GenerationError(s"not a set name: snapshots/$name")
+      val set = Snapshot.read(directory)
+      if set.config.name != name then
+        throw GenerationError(s"snapshots/$name/set.json names the set ${set.config.name}")
+      val output = inside(root, name, "output", set.config.output)
+      val testOutput = inside(root, name, "testOutput", set.config.testOutput)
+      (name, output, testOutput, Generator.generate(set, names, open))
+    }
+    val targets = generated.flatMap { (name, output, testOutput, g) =>
+      Vector(
+        Option.when(g.main.nonEmpty)((name, output, g.main)),
+        Option.when(g.test.nonEmpty)((name, testOutput, g.test))
+      ).flatten
+    }
+    targets.groupBy(_._2).toVector.sortBy(_._2.toString).foreach { (directory, group) =>
+      if group.size > 1 then
+        throw GenerationError(
+          s"${root.relativize(directory)} is the output of more than one set or kind of file"
+        )
+    }
+    val plans = targets.map((_, directory, files) => Output.plan(directory, files))
+    plans.foreach(Output.apply)
+    generated.flatMap(_._4.warnings)
+
+  /** `value` of a set's `key`, resolved against `root`, which it must not leave. */
+  private def inside(root: Path, set: String, key: String, value: String): Path =
+    def bad(why: String) =
+      GenerationError(s"snapshots/$set/set.json: $key ${Naming.stringLiteral(value)} $why")
+    val path =
+      try Path.of(value)
+      catch case _: java.nio.file.InvalidPathException => throw bad("is not a path")
+    if value.isEmpty || path.isAbsolute then throw bad("is not a path inside the repository")
+    val base = root.toAbsolutePath.normalize
+    val resolved = base.resolve(path).normalize
+    if resolved == base || !resolved.startsWith(base) then
+      throw bad("is not a path inside the repository")
+    resolved
 
   private def parse(endpoint: String): Uri =
     Uri.parse(endpoint) match

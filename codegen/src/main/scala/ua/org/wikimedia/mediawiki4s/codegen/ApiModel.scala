@@ -112,6 +112,9 @@ final case class ApiModule(
   /** Plain parameters, then templated ones, each by index. */
   def allParameters: Vector[ApiParam] = parameters ++ templated
 
+  /** Whether a parameter takes a file, so that a request of the module has file parts. */
+  def hasUpload: Boolean = allParameters.exists(_.kind == ParamKind.Upload)
+
 object ApiModel:
 
   val TextTypes: Set[String] = Set("string", "text", "user", "title", "password", "raw")

@@ -102,6 +102,9 @@ lazy val codegen = project
 // sbt "snapshotParamInfo core" records snapshots/core from its source (see snapshots/core/set.json).
 addCommandAlias("snapshotParamInfo", "codegen/run snapshot")
 
+// sbt generateModules writes every set under snapshots/ to its output directories, then formats.
+addCommandAlias("generateModules", "codegen/run generate; scalafmtAll")
+
 lazy val root = project
   .in(file("."))
   .aggregate(core, testkit, cats, zio, pekko, codegen)

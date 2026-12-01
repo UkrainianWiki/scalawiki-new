@@ -75,6 +75,9 @@ object TestModules:
   /** Every run of whitespace as one space. */
   def flat(text: String): String = text.replaceAll("\\s+", " ")
 
+  /** The reviewed text of one generated file of the golden set. */
+  def golden(name: String): String = resource(s"/golden/expected/$name.scala.txt")
+
   def resource(name: String): String =
     val stream = getClass.getResourceAsStream(name)
     require(stream != null, s"resource $name is missing")

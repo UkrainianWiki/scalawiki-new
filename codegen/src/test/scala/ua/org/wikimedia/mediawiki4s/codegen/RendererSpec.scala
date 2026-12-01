@@ -3,7 +3,7 @@ package ua.org.wikimedia.mediawiki4s.codegen
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
-import TestModules.{action, flat, listModule, module, param}
+import TestModules.{action, flat, golden, listModule, module, param}
 
 class RendererSpec extends AnyFlatSpec with Matchers:
 
@@ -14,9 +14,6 @@ class RendererSpec extends AnyFlatSpec with Matchers:
     Renderer.render("sample", "example.generated", m, names, open)
 
   private def out(path: String): Rendered = render(module(path))
-
-  private def golden(name: String): String =
-    TestModules.resource(s"/golden/expected/$name.scala.txt")
 
   private def failure(m: SnapshotModule): String =
     (the[GenerationError] thrownBy render(m)).getMessage
