@@ -24,7 +24,10 @@ final class ImageInfoParams private (private val entries: Vector[(String, ParamV
 
   def prop(values: String*): ImageInfoParams = set("iiprop", Multi(values))
 
-  /** Versions per file and request, latest first. */
+  /** Versions per file and request, latest first. When one file's versions overflow the response
+    * size, the file comes back with fewer versions and the server adds a truncation warning;
+    * [[ImageInfo.history]] pages through all of them.
+    */
   def limit(n: Int): ImageInfoParams = set("iilimit", Single(n.toString))
 
   /** The server's ceiling per request. */
@@ -94,7 +97,8 @@ object ImageInfo:
       optional[String]("descriptionshorturl", Gate.anyOf("url"))
 
   /** The thumbnail's address and size. The server fills them only when `urlwidth` or `urlheight`
-    * was asked for, otherwise they are `None`. Not part of [[all]].
+    * was asked for, otherwise they are `None`. Not part of [[all]]. A thumbnail the server could
+    * not make reads as `None` (its `thumberror` is not read).
     */
   val thumb: Fields[
     "thumburl" *: "thumbwidth" *: "thumbheight" *: EmptyTuple,

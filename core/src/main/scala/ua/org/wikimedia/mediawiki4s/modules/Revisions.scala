@@ -29,7 +29,7 @@ final class RevisionsParams private (private val entries: Vector[(String, ParamV
   /** The server's ceiling per request; only for [[Revisions.history]]. */
   def limitMax: RevisionsParams = set("rvlimit", Single("max"))
 
-  /** `newer` (oldest first) or `older` (latest first, the default). */
+  /** `newer` (oldest first) or `older` (latest first, default); only for [[Revisions.history]]. */
   def dir(value: String): RevisionsParams = set("rvdir", Single(value))
 
   def toParams: Vector[(String, ParamValue)] = entries
@@ -187,8 +187,8 @@ object Revisions:
     )
 
   /** The latest revision of each page in a query: a page's row is `(revisions: Vector[row])`, empty
-    * for a page without revisions. A limit in `params` fails inside `F` when the query runs: it
-    * would page through the history of every page; use [[history]].
+    * for a page without revisions. A limit or a direction in `params` fails inside `F` when the
+    * query runs: it would page through the history of every page; use [[history]].
     */
   def apply[N <: Tuple, V <: Tuple](
       fields: Fields[N, V],
@@ -213,13 +213,19 @@ object Revisions:
   ): PagedCall[RowOf[N, V]] =
     historyOf("pageids" -> Multi(Seq(pageId.toString)), fields, params)
 
+  /** The parameters `RevisionsParams` can set that put the module in enumeration mode, where it
+    * pages through one page's history; the prop form refuses them.
+    */
+  private val EnumerationOnly: Seq[String] = Seq("rvlimit", "rvdir")
+
   private final class Prop[N <: Tuple, V <: Tuple](fields: Fields[N, V], options: RevisionsParams)
       extends PropModule["revisions", Vector[RowOf[N, V]]]:
     def name: "revisions" = "revisions"
 
     def params: Vector[(String, ParamValue)] =
-      if options.has("rvlimit") then
-        throw IllegalArgumentException("rvlimit pages one page's history: use Revisions.history")
+      EnumerationOnly.find(options.has).foreach { name =>
+        throw IllegalArgumentException(s"$name pages one page's history: use Revisions.history")
+      }
       wire(fields, options)
 
     def decode(page: ujson.Obj): Vector[RowOf[N, V]] = fields.decodeArray(page, "revisions")

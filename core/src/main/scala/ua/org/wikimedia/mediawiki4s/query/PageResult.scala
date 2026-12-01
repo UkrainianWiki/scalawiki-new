@@ -24,7 +24,8 @@ object PageResult:
     def title: Option[String] = title0
     def map[B](f: Nothing => B): PageResult[B] = this
 
-  final case class Invalid(title0: String, reason: String) extends PageResult[Nothing]:
+  /** A title that names no page; `reason` is the server's `invalidreason`, when it sends one. */
+  final case class Invalid(title0: String, reason: Option[String]) extends PageResult[Nothing]:
     def title: Option[String] = Some(title0)
     def map[B](f: Nothing => B): PageResult[B] = this
 
@@ -55,7 +56,7 @@ object PageResult:
     def title = str(page, "title")
     def required = title.getOrElse(fail("title"))
     def ns = page.value.get("ns").collect { case ujson.Num(n) => n.toInt }.getOrElse(fail("ns"))
-    if flag(page, "invalid") then Invalid(required, str(page, "invalidreason").getOrElse(""))
+    if flag(page, "invalid") then Invalid(required, str(page, "invalidreason"))
     else if flag(page, "special") then Special(required)
     else if flag(page, "missing") && !flag(page, "known") then
       Missing(title, page.value.get("pageid").collect { case ujson.Num(n) => n.toLong })

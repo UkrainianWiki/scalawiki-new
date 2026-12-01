@@ -24,8 +24,16 @@ private[mediawiki4s] object QueryRun:
     * limit current then. `{offset}:{size}` names the chunk in progress, whose server continuation
     * the same continuation carries; a resume sends exactly those values. Absent means offset 0; a
     * generator's position is always 0.
+    *
+    * A continuation that `fragments` takes from a response that did not complete its batch carries
+    * the suffix [[PartialMarker]] (`0:2/partial`, `0/partial`): it resumes `fragments` only, and
+    * `pages` and `batches` refuse it inside `F`, because they would take the rest of the batch for
+    * complete pages.
     */
   val ChunkKey = "mediawiki4s-batch"
+
+  /** The suffix of a position taken inside a batch. */
+  val PartialMarker = "/partial"
 
   /** The request of one step: `size` values from `offset` of `total` (all 0 for a generator). */
   private final case class Chunk(request: ApiRequest, offset: Int, size: Int, total: Int):
@@ -106,28 +114,28 @@ private[mediawiki4s] final class QueryRun[F[_], R](
       }
     }
 
-  /** The pages of each response as it holds them, one response per step. Its continuations resume
-    * `fragments` only.
+  /** The pages of each response as it holds them, one response per step. A continuation taken
+    * inside a batch is marked with [[QueryRun.PartialMarker]] and resumes `fragments` only.
     */
   def fragments: Pager[F, PageResult[R]] =
     Pager.fromStep(monad, wiki.runtime) { continuation =>
-      prepared(continuation) {
+      prepared(continuation, insideBatch = true) {
         case (None, _)             => monad.unit(Batch(Vector.empty, None, Nil))
         case (Some(chunk), server) =>
           monad.flatMap(send(chunk, server)) { response =>
             guarded {
               response.continuation.filter(server.contains).foreach(c => throw stuck(c))
               val acc = add(emptyAcc, response)
-              Batch(results(acc), next(response, chunk), acc.warnings)
+              val inside = response.continuation.isDefined && !response.batchComplete
+              Batch(results(acc), next(response, chunk, inside), acc.warnings)
             }
           }
       }
     }
 
   private def batchStep(continuation: Option[Continuation]): F[Batch[QueryBatch[R]]] =
-    prepared(continuation) {
-      case (None, _) =>
-        monad.unit(Batch(Vector(QueryBatch(Vector.empty, TitleMap.empty)), None, Nil))
+    prepared(continuation, insideBatch = false) {
+      case (None, _)             => monad.unit(Batch(Vector.empty, None, Nil))
       case (Some(chunk), server) =>
         type State = (Option[Continuation], Acc, Set[Continuation])
         wiki.runtime.loop[State, Batch[QueryBatch[R]]]((server, emptyAcc, server.toSet)) {
@@ -147,9 +155,10 @@ private[mediawiki4s] final class QueryRun[F[_], R](
     }
 
   /** Reads the limit, the plan and the position inside `F`, then runs `body` with the chunk of this
-    * step (None for an empty page set) and the server's part of the continuation.
+    * step (None for an empty page set) and the server's part of the continuation. A position taken
+    * inside a batch is accepted only when `insideBatch` is set (by `fragments`).
     */
-  private def prepared[B](continuation: Option[Continuation])(
+  private def prepared[B](continuation: Option[Continuation], insideBatch: Boolean)(
       body: ((Option[Chunk], Option[Continuation])) => F[B]
   ): F[B] =
     monad.flatMap(monad.suspend(wiki.multiValueLimit)) { limit =>
@@ -157,15 +166,34 @@ private[mediawiki4s] final class QueryRun[F[_], R](
         try
           val params = continuation.fold(Map.empty[String, String])(_.params)
           val server = params - ChunkKey
-          val chunk = locate(plan(limit), params.get(ChunkKey))
+          val position = params.get(ChunkKey).map(unmarked(_, insideBatch))
+          val chunk = locate(plan(limit), params.get(ChunkKey), position)
           monad.unit((chunk, Option.when(server.nonEmpty)(Continuation(server))))
         catch case NonFatal(e) => monad.error(e)
       monad.flatMap(cursor)(body)
     }
 
-  /** The chunk at `position`; a malformed position fails with `IllegalArgumentException`. */
-  private def locate(plan: QueryPlan, position: Option[String]): Option[Chunk] =
-    def bad(why: String) = throw IllegalArgumentException(s"$ChunkKey=${position.get}: $why")
+  /** `value` without its [[PartialMarker]]; a marked value fails with `IllegalArgumentException`
+    * unless `insideBatch` is set, and so does a malformed one.
+    */
+  private def unmarked(value: String, insideBatch: Boolean): String =
+    def bad(why: String) = throw IllegalArgumentException(s"$ChunkKey=$value: $why")
+    val position = value.stripSuffix(PartialMarker)
+    if position.isEmpty || position.contains('/') then
+      bad(s"not {position} or {position}$PartialMarker")
+    if position != value && !insideBatch then
+      bad("a continuation taken inside a batch resumes fragments only, not pages or batches")
+    position
+
+  /** The chunk at `position`, the unmarked part of `value`; a malformed position fails with
+    * `IllegalArgumentException`.
+    */
+  private def locate(
+      plan: QueryPlan,
+      value: Option[String],
+      position: Option[String]
+  ): Option[Chunk] =
+    def bad(why: String) = throw IllegalArgumentException(s"$ChunkKey=${value.get}: $why")
     def number(text: String) = text.toIntOption.getOrElse(bad(s"$text is not a number"))
     plan match
       case QueryPlan.Generated(request) =>
@@ -224,10 +252,16 @@ private[mediawiki4s] final class QueryRun[F[_], R](
         else response.copy(continuation = Some(Continuation(rewritten)))
     }
 
-  /** With a server continuation, the same chunk; else the offset after it, unless that is the end.
+  /** With a server continuation, the same chunk, marked when the continuation is `insideBatch`;
+    * else the offset after it, unless that is the end.
     */
-  private def next(response: ApiResponse, chunk: Chunk): Option[Continuation] =
-    val position = if chunk.size == 0 then "0" else s"${chunk.offset}:${chunk.size}"
+  private def next(
+      response: ApiResponse,
+      chunk: Chunk,
+      insideBatch: Boolean = false
+  ): Option[Continuation] =
+    val current = if chunk.size == 0 then "0" else s"${chunk.offset}:${chunk.size}"
+    val position = if insideBatch then current + PartialMarker else current
     val after = chunk.offset + chunk.size
     response.continuation match
       case Some(c)                     => Some(Continuation(c.params + (ChunkKey -> position)))

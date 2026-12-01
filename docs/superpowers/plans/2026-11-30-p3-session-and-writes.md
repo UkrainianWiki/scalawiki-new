@@ -24,6 +24,16 @@
 - Minimum MediaWiki 1.43. Every request carries `format=json`, `formatversion=2`, `errorformat=plaintext`.
 - `sbt scalafmtCheckAll` passes after every task. Privacy rules of `CLAUDE.md` apply to every file and commit message; hooks are enabled (`git config core.hooksPath .githooks`); `--no-verify` is never used. Stage by path, never the whole tree.
 
+## Carried from Project 2
+
+Project 2 landed on 2026-12-01; its plan lists what changed during execution and what stays open. What this plan meets:
+
+- `PageResult.Invalid.reason` is `Option[String]`. `wiki.pages.exists` sends titles in NFC and answers `false` for a special page; `wiki.pages.texts` emits a page once per chunk of the page set.
+- A continuation of the query engine carries the reserved key `mediawiki4s-batch` (an offset into the page set, never sent), so raising `multiValueLimit` from 50 to 500 in the middle of a stored pagination is safe. The task that makes `multiValueLimit` read `apihighlimits` needs no change to the engine.
+- Id-valued fields read the server's `0` as `None` (`Fields.optionalId`); `Revisions` and `ImageInfo` have the Boolean field `unregistered` for a user id of 0.
+- `Revisions` as a prop refuses `rvlimit` and `rvdir`; `ImageInfo` as a prop returns at most `iilimit` versions per file, and `ImageInfo.history` pages through one file's versions (an upload that needs the previous versions uses it).
+- Do early in this project, with the first task that touches `core/src/main/scala/ua/org/wikimedia/mediawiki4s/query/Fields.scala`: when `Fields.Distinct` is asked for an abstract row type, the compiler prints a long match-type reduction; add a case whose message says to declare `(using Fields.Distinct[N, …])` on the generic method.
+
 ## Review Focus
 
 1. **The session is lost in the middle of a run** (the cookie expired on the server). Expect one new login, a fresh token and the request sent again, once. If the new login fails, expect `LoginFailed`, and every later request still carrying `assert`, never an anonymous edit. Tests in Task 7.

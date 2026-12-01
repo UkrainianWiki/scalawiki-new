@@ -14,7 +14,8 @@ trait PropModule[Name <: String & Singleton, R]:
   def pageLimit: Option[Int] = None
 
   /** Continuation keys of this module that the engine does not follow: when a response's `continue`
-    * holds one, the engine drops the module's keys and marks the module finished for the rest of
-    * the batch. Empty for a module whose continuation completes its pages.
+    * holds one, the engine drops these declined keys (the module's other keys stay) and marks the
+    * module finished for the rest of the batch. Empty for a module whose continuation completes its
+    * pages.
     */
   def declinedContinuation: Set[String] = Set.empty

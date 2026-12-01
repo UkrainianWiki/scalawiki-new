@@ -116,7 +116,22 @@ class QueryRunSpec extends AnyFlatSpec with Matchers:
     val r = wiki.query.titles(input).pages.all
     r should have size 51
     r.count(_.isInstanceOf[Found[?]]) shouldBe 50
-    r.collect { case i: Invalid => i } shouldBe Vector(Invalid("Bad<Title", "bad title"))
+    r.collect { case i: Invalid => i } shouldBe Vector(Invalid("Bad<Title", Some("bad title")))
+    backend.assertExhausted()
+  }
+
+  it should "give an invalid title without a reason None and not fail its batch" in {
+    val (backend, wiki) = setup(
+      q("titles" -> "Example A|Bad<Title")(
+        Reply.json(
+          """{"batchcomplete":true,"query":{"pages":[{"pageid":1,"ns":0,"title":"Example A"},""" +
+            """{"title":"Bad<Title","invalid":true}]}}"""
+        )
+      )
+    )
+    val r = wiki.query.titles(Seq("Example A", "Bad<Title")).pages.all
+    r.map(_.title) shouldBe Vector(Some("Example A"), Some("Bad<Title"))
+    r(1) shouldBe Invalid("Bad<Title", None)
     backend.assertExhausted()
   }
 
@@ -303,11 +318,73 @@ class QueryRunSpec extends AnyFlatSpec with Matchers:
 
   it should "fail inside F for a malformed position and send nothing" in {
     val (backend, wiki) = setup()
-    for value <- Seq("x", "-1", "9999", "0:0", "40:50") do
+    for value <- Seq("x", "-1", "9999", "0:0", "40:50", "0/bogus", "/partial") do
       val pager = wiki.query.titles(numbered.take(51)).batches
       val e = intercept[IllegalArgumentException](pager.step(Some(Continuation(Map(Key -> value)))))
       e.getMessage should (include(Key) and include(value))
+    for value <- Seq("0/bogus", "/partial", "0:0/partial", "0/partial/partial") do
+      val pager = wiki.query.titles(numbered.take(51)).fragments
+      val e = intercept[IllegalArgumentException](pager.step(Some(Continuation(Map(Key -> value)))))
+      e.getMessage should (include(Key) and include(value))
     backend.sent shouldBe empty
+  }
+
+  "A continuation that fragments takes inside a batch" should "be marked and refused by pages and batches inside F" in {
+    val (backend, wiki) = setup(three(0))
+    val token = two(wiki).fragments.step(None).next.get
+    token.params shouldBe Map("betacontinue" -> "b1", "continue" -> "||alpha", Key -> "0:2/partial")
+    backend.assertExhausted()
+    for pager <- Seq(two(wiki).pages, two(wiki).batches) do
+      val e = intercept[IllegalArgumentException](pager.step(Some(token)))
+      e.getMessage should (include(Key) and include("0:2/partial") and include("fragments only"))
+    backend.sent should have size 1
+
+    val generated = Continuation(Map("continue" -> "||alpha", Key -> "0/partial"))
+    val gen = wiki.query.generator(links).prop(counter("alpha"))
+    intercept[IllegalArgumentException](gen.pages.step(Some(generated))).getMessage should
+      include("0/partial")
+    backend.sent should have size 1
+  }
+
+  it should "resume fragments" in {
+    val (backend, wiki) = setup(three(1), three(2))
+    val token =
+      Continuation(Map("betacontinue" -> "b1", "continue" -> "||alpha", Key -> "0:2/partial"))
+    val second = two(wiki).fragments.step(Some(token))
+    second.items.map(_.title) shouldBe Vector(Some("Example A"), Some("Example B"))
+    second.next.map(_.params) shouldBe
+      Some(Map("betacontinue" -> "b2", "continue" -> "||alpha", Key -> "0:2/partial"))
+    val third = two(wiki).fragments.step(second.next)
+    third.items.collect { case Found(1L, _, _, p, _) => p.beta } shouldBe Vector(Vector(11))
+    third.next shouldBe None
+    backend.assertExhausted()
+  }
+
+  "A continuation that fragments takes at a batch boundary" should "resume pages" in {
+    val (backend1, wiki1) =
+      setup(q("titles" -> numbered.take(50).mkString("|"))(numberedJson(numbered.take(50))))
+    val explicit = wiki1.query.titles(numbered.take(51)).fragments.step(None).next.get
+    explicit.params shouldBe Map(Key -> "50")
+    backend1.assertExhausted()
+    val (backend2, wiki2) = setup(q("titles" -> "T51")(numberedJson(Seq("T51"))))
+    wiki2.query.titles(numbered.take(51)).pages.step(Some(explicit)).items.flatMap(_.title) shouldBe
+      Vector("T51")
+    backend2.assertExhausted()
+
+    val (backend3, wiki3) = setup(allMissing*)
+    val generated = wiki3.query.generator(links).prop(counter("alpha")).fragments.step(None).next
+    generated.map(_.params.get(Key)) shouldBe Some(Some("0"))
+    wiki3.query.generator(links).prop(counter("alpha")).pages.step(generated).items shouldBe
+      Vector(Missing(Some("Example C"), None))
+    backend3.assertExhausted()
+  }
+
+  "batches" should "give no batch for an empty explicit page set, sending nothing" in {
+    val (backend, wiki) = setup()
+    wiki.query.titles(Nil).batches.all shouldBe empty
+    wiki.query.pageIds(Nil).prop(counter("alpha")).batches.step(None).items shouldBe empty
+    backend.sent shouldBe empty
+    backend.assertExhausted()
   }
 
   it should "reject a chunk size that overflows the page set, sending nothing" in {
@@ -526,7 +603,8 @@ class QueryRunSpec extends AnyFlatSpec with Matchers:
   it should "hand fragments the rewritten continuation" in {
     val (backend, wiki) = setup(q(linksAlpha*)(reply(declinedHead, page(1, "P1", Some(1)))))
     val step = wiki.query.generator(links).prop(alphaDecliner).fragments.step(None)
-    step.next.map(_.params) shouldBe Some(Map("continue" -> "||alpha", Key -> "0"))
+    // the response did not complete its batch, so the continuation is marked
+    step.next.map(_.params) shouldBe Some(Map("continue" -> "||alpha", Key -> "0/partial"))
     backend.assertExhausted()
   }
 

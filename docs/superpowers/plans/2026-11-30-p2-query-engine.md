@@ -10,6 +10,14 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-api-client-architecture-design.md` ("Cross-project contract", "Query engine shapes" and "Pins between projects 2, 3 and 4" are binding; "Project 2: query engine and flagship read" is the scope). This plan builds on what `docs/superpowers/plans/2026-11-30-p1-request-core.md` leaves behind.
 
+**Status:** executed on 2026-12-01; all twenty tasks done, each reviewed, and one task (8b) added during execution; the final whole-branch review passed after one fix wave. Final run: `core` 356 tests, `cats` 10, `zio` 10, `pekko` 5, no compiler warning. Where the code differs from a task's text, the code and the spec are right; the text below is corrected where execution changed it, and the last two sections list what stays open:
+
+- **Task 2:** the field DSL takes the label as a value (`label: String & Singleton`) and types the result by `label.type`, because a singleton type parameter failed named-tuple construction.
+- **Tasks 6 and 6a:** the reserved continuation key is `mediawiki4s-batch`, and its value is an offset into the page set (`{offset}` or `{offset}:{size}`), not a chunk index, so a cursor survives a change of the multi-value limit.
+- **Task 8b (added):** the prop form of `imageinfo` returns at most `iilimit` versions per file for every page set; a prop module can decline its own continuation; `ImageInfo.history` pages through one file's versions.
+- **Task 12:** `SiteInfo.Extension.name` is an `Option[String]`.
+- **After the final review:** `PageResult.Invalid.reason` is an `Option[String]`; a `fragments` continuation taken inside a batch is marked `/partial` and resumes `fragments` only; `Revisions` as a prop rejects every enumeration-only parameter; `wiki.pages.exists` compares NFC forms.
+
 ## Global Constraints
 
 - Names and signatures of the spec's "Query engine shapes" and "Pins between projects 2, 3 and 4" are used verbatim. Additions are listed under "Decisions this plan adds to the spec".
@@ -42,10 +50,18 @@
 - **`QueryBuilder` gains `batches`**, one `QueryBatch(pages, titles)` per complete batch; `pages` is its flattening. `exists` needs the title map of the same responses.
 - **A list binding returns `ListModule[A] & GeneratorModule`** when the module can generate, so one value serves `wiki.pager(...)` and `wiki.query.generator(...)`.
 - **Page-level fields are never `required`.** A continuation fragment may hold only `pageid`, `ns` and `title`, so every field read from the page object is `optional` or a flag and merges across fragments.
-- **Three limits of a history.** Total cap: the `n` of `Pager.take(n)` on `Revisions.history`. Per-request size: `RevisionsParams.limit(n)` (`rvlimit`). Server ceiling: `limitMax` (`rvlimit=max`: 500, or 50 with content, ten times that with `apihighlimits`). `Revisions(fields)` as a prop sends no `rvlimit`, which is the latest revision only; a limit on a prop fails inside `F`, because inside `.pages` it would page through the whole history.
-- **An empty explicit page set is an empty result with no request; no page set at all fails inside `F`.** More than 50 values are batched. (The Project 1 interim bindings failed for both; batching makes the first case a normal input.)
-- **`ImageInfo(fields)` sends no `iilimit`** (the server default is the latest version). With one file in the page set the server pages through that file's history, so `.pages` returns every version; this is pinned by a test and documented.
+- **Three limits of a history.** Total cap: the `n` of `Pager.take(n)` on `Revisions.history`. Per-request size: `RevisionsParams.limit(n)` (`rvlimit`). Server ceiling: `limitMax` (`rvlimit=max`: 500, or 50 with content, ten times that with `apihighlimits`). `Revisions(fields)` as a prop sends no `rvlimit`, which is the latest revision only; a limit on a prop, and any other parameter that only enumerates (`rvdir`, `rvstart`, …), fails inside `F`, because inside `.pages` it would page through the whole history or depend on how a chunk is cut (changed during execution: the first version rejected `rvlimit` only).
+- **An empty explicit page set is an empty result with no request, and no batch; no page set at all fails inside `F`.** More than 50 values are batched. (The Project 1 interim bindings failed for both; batching makes the first case a normal input.) (Changed during execution: `batches` on an empty set gave one empty batch at first.)
+- **`ImageInfo(fields)` sends no `iilimit`** (the server default is the latest version). The prop form returns at most `iilimit` versions per file for every page set (changed during execution: the first version let `.pages` return every version when the set held one file). MediaWiki continues a file's versions (`iistart`) only when a request holds exactly one file, so the result would depend on how the page set is chunked. A prop module can therefore decline its own continuation (`PropModule.declinedContinuation`): the engine drops the declined keys and marks the module finished for the batch. `imageinfo` declines `iistart`; `ImageInfo.history(title, fields, params)` pages through one file's versions (Task 8b).
 - **`badrevids` are not reported as results**; the raw tier has them.
+- **Field DSL (Task 2, changed during execution).** The entry points take the label as a value, `label: String & Singleton`, and type the result by `label.type`: with a type parameter `L` the named-tuple construction failed ("Malformed NamedTuple") also on 3.8.3. Literal labels give the same types.
+- **`Fields.optionalId`** reads an id for which the server sends 0 to mean none (absent, `null` and 0) as `None`; it is used for `parentid`, `userid`, `lastrevid` and `talkid`. **`Fields.decodeArray(holder, key)`** is the shared reader of an array of rows, used by `Revisions` and `ImageInfo`.
+- **`unregistered`.** `Revisions` and `ImageInfo` have a Boolean field `unregistered`, true exactly when the server sends `userid: 0`; the record conversions use it to restore user id 0, which `optionalId` erases (Task 14a).
+- **Resume token.** The reserved key is `mediawiki4s-batch`. Its value is `{offset}` (the offset of the current chunk in the deduplicated page-set values) or `{offset}:{size}` while a server continuation is pending in that chunk. A continuation that `fragments` hands out inside a batch carries the suffix `/partial`; `fragments` resumes it, `pages` and `batches` reject it.
+- **Smaller shapes.** `PageResult.Invalid.reason` is an `Option[String]` (the server may send no `invalidreason`); `SiteInfo.Extension.name` is an `Option[String]`.
+- **`TitleCodec` rules fixed in review.** A `Special:` title may have 512 bytes, any other 255; a text that still begins with `:` after the namespace split is `IllegalCharacter(':')`; a namespace name resolves canonical first, then alias, then local name; lower-casing uses `Locale.ROOT`.
+- **`wiki.pages.exists`** compares NFC forms and answers `false` for a special page, also an existing one (the server reports no existence for it); `TitleMap` decodes `fromencoded` entries.
+- **"Each page once" holds per chunk of an explicit page set.** The same page reached from two chunks (a title repeated in another spelling, two redirects to one target) is emitted in each.
 - **What Project 1's final review already did (2026-12-01):** the interim `Revisions.historyByTitle`/`historyByPageId` send `rvlimit=max` when the params set no limit, so Task 7's rule for `history` continues existing behaviour; `ScriptedBackend.assertExhausted()` rethrows a mismatch that the code under test swallowed (`firstMismatch`); retry waits are logged; a write on a dry-run configuration fails inside `F`.
 - **Source-independent records (Task 14a).** Selected rows stay the result type of the API. Beside them the package `record` holds `PageRecord`, `RevisionRecord`, `FileVersionRecord` and `Contributor`, which a dump reader or a database module can also produce; `Revisions`, `Info` and `ImageInfo` each offer a record selection and a conversion. The record shapes come from the field mapping in `docs/superpowers/specs/2026-11-30-sources-and-object-layer-addendum.md`. Two small tasks from the same addendum: a stored continuation resumes in a fresh pager (Task 6a), and thumbnail addresses come from the server (Task 8a). `title` and `record` form the shared model and import nothing from sttp, `api`, `query`, `session`, `modules` or `model`.
 
@@ -89,9 +105,12 @@ Test steps give each test as its name, then the assertions it makes. `fx(dir, na
 
 ### Task 1: Confirm the starting point
 
+**Status:** done as checks with no commits; the baseline was green (core 149, cats 10, zio 10, pekko 5).
+
+
 No file changes. Project 1 must have left everything below; if a check fails, stop and finish Project 1 first.
 
-- [ ] **Step 1:** Run:
+- [x] **Step 1:** Run:
   ```bash
   ls core/src/main/scala/ua/org/wikimedia/mediawiki4s/api/Pager.scala \
      core/src/main/scala/ua/org/wikimedia/mediawiki4s/modules/{CategoryMembers,Revisions,ImageInfo,ParamInfo}.scala \
@@ -99,14 +118,17 @@ No file changes. Project 1 must have left everything below; if a check fails, st
      core/src/test/resources/paraminfo/{main,query,json,categorymembers,revisions,imageinfo}.json
   ```
   Expected: 16 paths printed, no `No such file`.
-- [ ] **Step 2:** Run `git grep -nE "LegacyWiki|PagesByTitle|HttpClient\b" -- "*.scala"`. Expected: no output.
-- [ ] **Step 3:** Run `git grep -nE "def fromStep|def continued|def violations" -- core/src/main testkit/src/main`. Expected: three hits, in `api/Pager.scala`, `api/ApiRequest.scala` and `testkit/ParamInfoOracle.scala`.
-- [ ] **Step 4:** Run `git grep -nE "def (query|site|pages|multiValueLimit)\b" -- core/src/main/scala/ua/org/wikimedia/mediawiki4s/Wiki.scala`. Expected: no output (Project 1 does not stub them).
-- [ ] **Step 5:** Run `grep -n scalaVersion build.sbt`. Expected: `3.8.3` or a `3.9.x`.
-- [ ] **Step 6:** Run `sbt test scalafmtCheckAll`. Expected: every suite passes offline, no formatting error.
-- [ ] **Step 7:** Read `MAIN/Wiki.scala` and note the names under which its private constructor holds the sttp `MonadError[F]` and the `ApiRuntime[F]`; Task 5 exposes them.
+- [x] **Step 2:** Run `git grep -nE "LegacyWiki|PagesByTitle|HttpClient\b" -- "*.scala"`. Expected: no output.
+- [x] **Step 3:** Run `git grep -nE "def fromStep|def continued|def violations" -- core/src/main testkit/src/main`. Expected: three hits, in `api/Pager.scala`, `api/ApiRequest.scala` and `testkit/ParamInfoOracle.scala`.
+- [x] **Step 4:** Run `git grep -nE "def (query|site|pages|multiValueLimit)\b" -- core/src/main/scala/ua/org/wikimedia/mediawiki4s/Wiki.scala`. Expected: no output (Project 1 does not stub them).
+- [x] **Step 5:** Run `grep -n scalaVersion build.sbt`. Expected: `3.8.3` or a `3.9.x`.
+- [x] **Step 6:** Run `sbt test scalafmtCheckAll`. Expected: every suite passes offline, no formatting error.
+- [x] **Step 7:** Read `MAIN/Wiki.scala` and note the names under which its private constructor holds the sttp `MonadError[F]` and the `ApiRuntime[F]`; Task 5 exposes them.
 
 ### Task 2: Row carrier, `Fields` and the field DSL
+
+**Status:** done; reviewed, one fix round (decode failures name the field and key, nested duplicates and empty gates tested); the DSL takes the label as a value (see Interfaces).
+
 
 **Files:**
 - Create: `MAIN/query/Row.scala`, `MAIN/query/Fields.scala`
@@ -145,6 +167,7 @@ No file changes. Project 1 must have left everything below; if a check fails, st
     def labels: Vector[String]
     def values: Set[String]
     def decode(obj: ujson.Obj): Row
+    def decodeArray(holder: ujson.Value, key: String): Vector[Row]   // the array under `key`; absent or null is empty
     def merge(earlier: Row, later: Row): Row
     def ++[N2 <: Tuple, V2 <: Tuple](that: Fields[N2, V2])(using
         Fields.Distinct[N, N2]
@@ -156,28 +179,32 @@ No file changes. Project 1 must have left everything below; if a check fails, st
     val empty: Fields[EmptyTuple, EmptyTuple]
     def required[A]: Define[A, A]
     def optional[A]: Define[A, Option[A]]
-    def flag[L <: String & Singleton](label: L, gate: Gate): Fields[L *: EmptyTuple, Boolean *: EmptyTuple]
-    def flag[L <: String & Singleton](label: L, gate: Gate, key: String)
-        : Fields[L *: EmptyTuple, Boolean *: EmptyTuple]
-    def computed[L <: String & Singleton, T](label: L, gate: Gate)(read: ujson.Obj => T)
-        : Fields[L *: EmptyTuple, T *: EmptyTuple]
+    def optionalId: Define[Long, Option[Long]]      // absent, null and 0 read as None
+    def flag(label: String & Singleton, gate: Gate)
+        : Fields[label.type *: EmptyTuple, Boolean *: EmptyTuple]
+    def flag(label: String & Singleton, gate: Gate, key: String)
+        : Fields[label.type *: EmptyTuple, Boolean *: EmptyTuple]
+    def computed[T](label: String & Singleton, gate: Gate)(read: ujson.Obj => T)
+        : Fields[label.type *: EmptyTuple, T *: EmptyTuple]
     final class Define[A, T] private[Fields] (/* reader and merge of the kind */):
       // gate and key are the label
-      def apply[L <: String & Singleton](label: L)(using FieldReader[A])
-          : Fields[L *: EmptyTuple, T *: EmptyTuple]
+      def apply(label: String & Singleton)(using FieldReader[A])
+          : Fields[label.type *: EmptyTuple, T *: EmptyTuple]
       // key is the label
-      def apply[L <: String & Singleton](label: L, gate: Gate)(using FieldReader[A])
-          : Fields[L *: EmptyTuple, T *: EmptyTuple]
-      def apply[L <: String & Singleton](label: L, gate: Gate, key: String)(using FieldReader[A])
-          : Fields[L *: EmptyTuple, T *: EmptyTuple]
+      def apply(label: String & Singleton, gate: Gate)(using FieldReader[A])
+          : Fields[label.type *: EmptyTuple, T *: EmptyTuple]
+      def apply(label: String & Singleton, gate: Gate, key: String)(using FieldReader[A])
+          : Fields[label.type *: EmptyTuple, T *: EmptyTuple]
   ```
+- Changed during execution: the label is a value of type `String & Singleton` and the result is typed by `label.type`; the signatures above are those of the code (a type parameter `L` made the tests' named-tuple construction fail). `optionalId` and `decodeArray` were added in Tasks 7 and 8. A label in `Reserved` also includes `toSeqMap`. A decode failure names the field and the key.
 - How this answers the five weaknesses of `Props`: the constructor is `private[mediawiki4s]` and every value comes from the DSL; duplicates are a compile error; the field's type is the reader's result type; label, prop value and key are written once; absence is `Option`.
 - Rules:
   - `required`: an absent or `null` key throws `NoSuchElementException` naming label and key (the engine turns it into `DecodeError`); merge keeps the earlier value.
   - `optional`: `None` for an absent or `null` key; merge is `earlier.orElse(later)`.
+  - `optionalId`: as `optional`, and a value of 0 is `None`.
   - `flag`: `true` when the key is present and neither `false` nor `null`; merge is `||`.
   - `computed`: the given function; merge keeps the earlier value.
-  - A label in `Reserved` is an `IllegalArgumentException` when the field is defined. `Reserved` is exactly `toTuple, size, apply, head, tail, last, init, take, drop, splitAt, map, reverse, zip, toList, toArray, toIArray`: members every named tuple has, which would compile on a row that lacks the field.
+  - A label in `Reserved` is an `IllegalArgumentException` when the field is defined. `Reserved` is exactly `toTuple, size, apply, head, tail, last, init, take, drop, splitAt, map, reverse, zip, toList, toArray, toIArray, toSeqMap`: members every named tuple has, which would compile on a row that lacks the field.
   - `decode` and `merge` produce cells in label order through `RowOf.build`; `RowOf.build` is `Tuple.fromArray(cells)` cast, `RowOf.cell` is `productElement`.
   - `values` covers "a field present if either of two props is requested":
     ```scala
@@ -206,7 +233,7 @@ No file changes. Project 1 must have left everything below; if a check fails, st
         }
     ```
 
-- [ ] **Step 1: Write the failing tests** (`import scala.compiletime.testing.{typeCheckErrors, typeChecks}`; `o(pairs*)` = `ujson.Obj(pairs*)`; `t` = `Instant.parse("2026-01-01T00:00:00Z")`):
+- [x] **Step 1: Write the failing tests** (`import scala.compiletime.testing.{typeCheckErrors, typeChecks}`; `o(pairs*)` = `ujson.Obj(pairs*)`; `t` = `Instant.parse("2026-01-01T00:00:00Z")`):
   - `"a field" should "take its gate and key from its label"`: for `user = Fields.optional[String]("user")`: `(user.labels, user.values) shouldBe (Vector("user"), Set("user"))`; `user.decode(o("user" -> "ExampleUser")).user shouldBe Some("ExampleUser")`.
   - `"optional" should "be None for an absent and for a null key"`: `user.decode(o()).user` and `user.decode(o("user" -> ujson.Null)).user` are `None`.
   - `"required" should "fail naming the label when the key is absent"`: `intercept[NoSuchElementException](Fields.required[Long]("revid", Gate.anyOf("ids")).decode(o())).getMessage should include("revid")`.
@@ -221,12 +248,15 @@ No file changes. Project 1 must have left everything below; if a check fails, st
   - `"selecting a field twice" should "not compile and name the field"`: `typeCheckErrors("""Fields.optional[String]("user") ++ Fields.optional[Long]("userid") ++ Fields.optional[String]("user")""").map(_.message) shouldBe List("selected twice: user. A field or prop may be selected once.")`.
   - `"reading a field that was not selected" should "not compile"`: `typeCheckErrors("""Fields.optional[String]("user").decode(ujson.Obj()).comment""").head.message should include("value comment is not a member of")`.
   - `"a reserved label" should "be rejected when the field is defined"`: `Fields.optional[Long]("size")` throws `IllegalArgumentException`; `Fields.Reserved should contain allOf ("size", "head", "map")`; and why: `typeChecks("""Fields.optional[String]("user").decode(ujson.Obj()).size""") shouldBe true`.
-- [ ] **Step 2:** Run `sbt "core/testOnly *FieldsSpec"`. Expected: does not compile (`Fields` not found).
-- [ ] **Step 3:** Implement `Row.scala` and `Fields.scala` as listed under Interfaces.
-- [ ] **Step 4:** Run `sbt "core/test" scalafmtCheckAll`. Expected: PASS (14 new cases).
-- [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: Fields, a compile-time-distinct selection of response fields"`.
+- [x] **Step 2:** Run `sbt "core/testOnly *FieldsSpec"`. Expected: does not compile (`Fields` not found).
+- [x] **Step 3:** Implement `Row.scala` and `Fields.scala` as listed under Interfaces.
+- [x] **Step 4:** Run `sbt "core/test" scalafmtCheckAll`. Expected: PASS (14 new cases).
+- [x] **Step 5:** Commit: `git add -A core && git commit -m "feat: Fields, a compile-time-distinct selection of response fields"`.
 
 ### Task 3: The compile-time gate
+
+**Status:** done; the gate passed (30-field selection: 18 s, 9 s without it, 8 s again; the difference stays under the 5 s threshold), so named tuples stay and the fallback was not applied.
+
 
 Decides spec decision 3 before any binding is written on the representation.
 
@@ -237,7 +267,7 @@ Decides spec decision 3 before any binding is written on the representation.
 - Consumes: `Fields`, `Gate` (Task 2).
 - Produces: a pass or fail verdict; on fail, the fallback below.
 
-- [ ] **Step 1: Write the gate source.** In `TEST/query/FieldsGateSpec.scala`, `object Wide` holds thirty one-field definitions `f01` … `f30`, each `Fields.{kind}("f{nn}")` with the kind chosen by `nn % 4`: `0` `optional[String]`, `1` `optional[Long]`, `2` `required[Long]`, `3` `optional[Instant]`; then `val all = f01 ++ f02 ++ … ++ f30` and
+- [x] **Step 1: Write the gate source.** In `TEST/query/FieldsGateSpec.scala`, `object Wide` holds thirty one-field definitions `f01` … `f30`, each `Fields.{kind}("f{nn}")` with the kind chosen by `nn % 4`: `0` `optional[String]`, `1` `optional[Long]`, `2` `required[Long]`, `3` `optional[Instant]`; then `val all = f01 ++ f02 ++ … ++ f30` and
   ```scala
   val page = Fields.required[String]("title", Gate.Always) ++
     Fields.computed("revisions", Gate.Always)(p =>
@@ -247,8 +277,8 @@ Decides spec decision 3 before any binding is written on the representation.
   - `"a 30-field selection in a list inside a page row" should "decode with every field typed"`: for `r = Wide.page.decode(json).revisions.head`: `val a: Long = r.f02`, `val b: Option[String] = r.f04`, `val c: Option[Instant] = r.f03`, `val d: Long = r.f30` compile; `(a, b, c, d) shouldBe (2L, Some("four"), None, 30L)`.
   - `it should "reject a field outside the selection in at most 12 lines"`: for `e = typeCheckErrors("Wide.page.decode(ujson.Obj()).revisions.head.f31")`: `e should have size 1`; `e.head.message should startWith("value f31 is not a member of")`; `e.head.message.linesIterator.size should be <= 12`.
   - `it should "name a field selected twice"`: `typeCheckErrors("Wide.all ++ Wide.f07").map(_.message) shouldBe List("selected twice: f07. A field or prop may be selected once.")`.
-- [ ] **Step 2:** Run `sbt "core/testOnly *FieldsGateSpec"`. Expected: 3 tests pass.
-- [ ] **Step 3: Measure.** Run:
+- [x] **Step 2:** Run `sbt "core/testOnly *FieldsGateSpec"`. Expected: 3 tests pass.
+- [x] **Step 3: Measure.** Run:
   ```bash
   sbt -batch "core/Test/compile" \
     "core/clean" "core/Test/compile" \
@@ -258,8 +288,8 @@ Decides spec decision 3 before any binding is written on the representation.
     "core/clean" "core/Test/compile"
   ```
   The first compile only warms the compiler. Read sbt's `Total time` of the other three: `with1`, `without`, `with2` (measuring the gate source before and after the run without it cancels the warm-up drift). **Pass:** `min(with1, with2) - without` is at most 5 s, and Step 2 passed. Record the three numbers in the commit message body.
-- [ ] **Step 4: On pass,** commit: `git add -A core && git commit -m "test: compile-time gate for a 30-field selection passes"`. Skip Step 5.
-- [ ] **Step 5: On fail, apply the fallback** (verified to compile in the same scratch build, with unchanged field-access syntax):
+- [x] **Step 4: On pass,** commit: `git add -A core && git commit -m "test: compile-time gate for a 30-field selection passes"`. Skip Step 5.
+- [x] **Step 5: On fail, apply the fallback** (verified to compile in the same scratch build, with unchanged field-access syntax):
   - Replace the alias in `MAIN/query/Row.scala` with
     ```scala
     final class SelectedRow[N <: Tuple, V <: Tuple] private[mediawiki4s] (
@@ -276,6 +306,9 @@ Decides spec decision 3 before any binding is written on the representation.
   - Re-run Steps 2 and 3, then commit: `git commit -m "feat: Selectable row, the compile-time gate failed for named tuples"`.
 
 ### Task 4: Query value types
+
+**Status:** done; reviewed, one fix round (`resolve` stays local at an interwiki redirect; `ns` is required; malformed pages fail with their JSON).
+
 
 **Files:**
 - Create: `MAIN/query/PageResult.scala`, `MAIN/query/TitleMap.scala`, `MAIN/query/PropModule.scala`, `MAIN/query/ListModule.scala`
@@ -294,7 +327,7 @@ Decides spec decision 3 before any binding is written on the representation.
     final case class Known[+R](ns: Int, title0: String, props: R, raw: ujson.Obj)   // added
         extends PageResult[R]
     final case class Missing(title0: Option[String], pageId: Option[Long]) extends PageResult[Nothing]
-    final case class Invalid(title0: String, reason: String) extends PageResult[Nothing]
+    final case class Invalid(title0: String, reason: Option[String]) extends PageResult[Nothing]
     final case class Special(title0: String) extends PageResult[Nothing]
     final case class Interwiki(title0: String, prefix: String) extends PageResult[Nothing]
     private[mediawiki4s] def fromPage[R](page: ujson.Obj)(props: => R): PageResult[R]
@@ -332,18 +365,18 @@ Decides spec decision 3 before any binding is written on the representation.
         : ListModule[A] & GeneratorModule
   ```
 - Rules:
-  - `fromPage`, in this order: `invalid` gives `Invalid(title, invalidreason or "")`; `special` gives `Special(title)`; `missing` without `known` gives `Missing(title, pageid)`; `missing` with `known` gives `Known`; otherwise `Found`, and a `Found` without `pageid` is a `NoSuchElementException`. `props` is evaluated only for `Found` and `Known`.
-  - `resolve`: apply `normalized`, then `converted`, then `redirects` repeatedly, stopping at a title already visited; a title in no map is returned unchanged.
-  - `fromQuery` reads the arrays `normalized` and `converted` (`from`, `to`) and `redirects` (`from`, `to`, `tofragment`, `tointerwiki`); absent sections are empty.
-  - `ListModule`: `request` is `ApiRequest("query", ("list" -> Single(name)) +: params)`; `decodeBatch` maps the array `query.{name}` with `item`, and an absent `query` or array is no items. `generatorParams` is `("generator" -> Single(name))` followed by every parameter with `g` prepended to its name.
+  - `fromPage`, in this order: `invalid` gives `Invalid(title, invalidreason)` (`None` when the server sends none); `special` gives `Special(title)`; `missing` without `known` gives `Missing(title, pageid)`; `missing` with `known` gives `Known`; otherwise `Found`, and a `Found` without `pageid` is a `NoSuchElementException`, and so is a page without `ns`. `props` is evaluated only for `Found` and `Known`.
+  - `resolve`: apply `normalized`, then `converted`, then `redirects` repeatedly, stopping at a title already visited; a title in no map is returned unchanged; a redirect with `tointerwiki` is not followed as a local page.
+  - `fromQuery` reads the arrays `normalized` and `converted` (`from`, `to`) and `redirects` (`from`, `to`, `tofragment`, `tointerwiki`); absent sections are empty; `from` of an entry with `fromencoded: true` is percent-decoded (UTF-8).
+  - `ListModule`: `request` is `ApiRequest("query", ("list" -> Single(name)) +: params)`; `decodeBatch` maps the array `query.{name}` with `item`, an absent `query` or array is no items, and a `query.{name}` that is not an array fails with a `DecodeError` naming the key (changed during execution: it read as no items). `generatorParams` is `("generator" -> Single(name))` followed by every parameter with `g` prepended to its name.
 
-- [ ] **Step 1: Write the failing tests.** `page(json)` = `PageResult.fromPage(ujson.read(json).obj)(7)`.
+- [x] **Step 1: Write the failing tests.** `page(json)` = `PageResult.fromPage(ujson.read(json).obj)(7)`.
   - `PageResultSpec`, `"fromPage" should "classify a page object"`:
     - `page("""{"pageid":1,"ns":0,"title":"A"}""")` matches `Found(1L, 0, "A", 7, _)`;
     - `page("""{"ns":0,"title":"A","missing":true}""") shouldBe Missing(Some("A"), None)`;
     - `page("""{"pageid":9,"missing":true}""") shouldBe Missing(None, Some(9L))`;
     - `page("""{"ns":6,"title":"File:Shared.jpg","missing":true,"known":true}""")` matches `Known(6, "File:Shared.jpg", 7, _)`;
-    - `page("""{"title":"Bad<Title","invalidreason":"bad","invalid":true}""") shouldBe Invalid("Bad<Title", "bad")`;
+    - `page("""{"title":"Bad<Title","invalidreason":"bad","invalid":true}""") shouldBe Invalid("Bad<Title", Some("bad"))`;
     - `page("""{"ns":-1,"title":"Special:Version","special":true}""") shouldBe Special("Special:Version")`;
     - `page("""{"ns":0,"title":"A"}""")` throws `NoSuchElementException`.
   - `it should "not evaluate props for a page without any"`: `PageResult.fromPage(ujson.read("""{"ns":0,"title":"A","missing":true}""").obj)(sys.error("no"))` does not throw.
@@ -354,12 +387,15 @@ Decides spec decision 3 before any binding is written on the representation.
   - `ListModuleSpec`, `"ListModule.generator" should "serve as a list and as a generator"`: for `m = ListModule.generator("embeddedin", Vector("eititle" -> Single("Template:Example")))(_("title").str)`: `m.request shouldBe ApiRequest("query", "list" -> Single("embeddedin"), "eititle" -> Single("Template:Example"))`; `m.generatorParams shouldBe Vector("generator" -> Single("embeddedin"), "geititle" -> Single("Template:Example"))`.
   - `"decodeBatch" should "read the module's array and treat its absence as no items"`: with `ApiResponse(ujson.read("""{"query":{"embeddedin":[{"title":"A"}]}}"""), Nil, None, true)` gives `Vector("A")`; with body `{"batchcomplete":true}` gives `Vector.empty`.
   - `"params" should "be read on access"`: `ListModule[Int]("x", throw new IllegalArgumentException("no"))(_ => 1)` does not throw; its `.request` does.
-- [ ] **Step 2:** Run `sbt "core/testOnly *PageResultSpec *TitleMapSpec *ListModuleSpec"`. Expected: does not compile.
-- [ ] **Step 3:** Implement the four files.
-- [ ] **Step 4:** Run `sbt "core/test" scalafmtCheckAll`. Expected: PASS.
-- [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: PageResult, TitleMap and the module shapes of the query engine"`.
+- [x] **Step 2:** Run `sbt "core/testOnly *PageResultSpec *TitleMapSpec *ListModuleSpec"`. Expected: does not compile.
+- [x] **Step 3:** Implement the four files.
+- [x] **Step 4:** Run `sbt "core/test" scalafmtCheckAll`. Expected: PASS.
+- [x] **Step 5:** Commit: `git add -A core && git commit -m "feat: PageResult, TitleMap and the module shapes of the query engine"`.
 
 ### Task 5: `QueryBuilder`: page set, props and requests
+
+**Status:** done; review clean; `QueryBuilder` gained a package-private `plan(limit)` that `requests(limit)` is built on (Task 6).
+
 
 **Files:**
 - Create: `MAIN/query/PageSet.scala`, `MAIN/query/QueryBuilder.scala`, `TEST/query/QueryTestKit.scala`
@@ -413,7 +449,7 @@ Decides spec decision 3 before any binding is written on the representation.
   - `PageSet.Unset` throws `IllegalArgumentException("no page set: call titles, pageIds, revIds or generator")`.
   - A second page-set call replaces the first.
 
-- [ ] **Step 1: Write the failing tests** (`import QueryTestKit.*`; `wiki = Wiki(TestWiki.config, ScriptedBackend.sync())`; `sizes(rs, key)` = the number of values of the `Multi` parameter `key` in each request):
+- [x] **Step 1: Write the failing tests** (`import QueryTestKit.*`; `wiki = Wiki(TestWiki.config, ScriptedBackend.sync())`; `sizes(rs, key)` = the number of values of the `Multi` parameter `key` in each request):
   - `"requests" should "name props in call order and carry their parameters"`: `wiki.query.titles(Seq("A", "B")).prop(counter("alpha")).prop(counter("beta")).redirects().requests(50) shouldBe Vector(ApiRequest("query", "prop" -> Multi(Seq("alpha", "beta")), "titles" -> Multi(Seq("A", "B")), "redirects" -> Flag, "alphax" -> Single("1"), "betax" -> Single("1")))`.
   - `it should "split titles, page ids and revision ids by the limit"`: `sizes(wiki.query.titles((1 to 120).map(i => s"T$i")).requests(50), "titles") shouldBe Vector(50, 50, 20)`; `wiki.query.pageIds(1L to 51L).requests(50).map(_.params.head._1) shouldBe Vector("pageids", "pageids")`; `wiki.query.revIds(Seq(7L)).requests(50).head.params shouldBe Vector("revids" -> Multi(Seq("7")))`.
   - `it should "send a repeated value once"`: `wiki.query.titles(Seq("A", "B", "A")).requests(50).head.params shouldBe Vector("titles" -> Multi(Seq("A", "B")))`.
@@ -424,12 +460,15 @@ Decides spec decision 3 before any binding is written on the representation.
   - `"prop" should "append the module's name and result to the row type"`: `val b = wiki.query.prop(counter("alpha")).prop(counter("beta"))`; `summon[b.Row =:= (alpha: Vector[Int], beta: Vector[Int])]` compiles.
   - `it should "not compile for the same prop twice"`: `typeCheckErrors("""wiki.query.prop(counter("alpha")).prop(counter("alpha"))""").map(_.message) shouldBe List("selected twice: alpha. A field or prop may be selected once.")`.
   - `"multiValueLimit" should "be 50"`: `wiki.multiValueLimit shouldBe 50`.
-- [ ] **Step 2:** Run `sbt "core/testOnly *QueryBuilderSpec"`. Expected: does not compile.
-- [ ] **Step 3:** Implement `PageSet`, `QueryBuilder` (without the result verbs of Task 6), `QueryTestKit`, and the four members on `Wiki`.
-- [ ] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS in all modules.
-- [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: QueryBuilder with a typed row, page sets and batching by the multi-value limit"`.
+- [x] **Step 2:** Run `sbt "core/testOnly *QueryBuilderSpec"`. Expected: does not compile.
+- [x] **Step 3:** Implement `PageSet`, `QueryBuilder` (without the result verbs of Task 6), `QueryTestKit`, and the four members on `Wiki`.
+- [x] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS in all modules.
+- [x] **Step 5:** Commit: `git add -A core && git commit -m "feat: QueryBuilder with a typed row, page sets and batching by the multi-value limit"`.
 
 ### Task 6: Query execution: `fragments`, `batches`, `pages`, `titleMap`
+
+**Status:** done; reviewed, one fix round (offset-based resume token, module failures name the page, fragment decoding documented); the reserved key is `mediawiki4s-batch`.
+
 
 **Files:**
 - Create: `MAIN/query/QueryRun.scala`
@@ -445,11 +484,11 @@ Decides spec decision 3 before any binding is written on the representation.
   def fragments: Pager[F, PageResult[RowOf[N, V]]]   // what each response holds, one response per step
   def batches: Pager[F, QueryBatch[RowOf[N, V]]]     // one item per complete batch
   def titleMap: F[TitleMap]
-  private[mediawiki4s] def collect[B](pf: PartialFunction[PageResult[RowOf[N, V]], B]): Pager[F, B]
+  // `collect` was removed after the final review: it had no caller (`PageOps` maps results itself)
   ```
-  and `private[mediawiki4s] object QueryRun { val ChunkKey = "mediawiki4s-chunk" }` with the engine class beside it.
+  and `private[mediawiki4s] object QueryRun { val ChunkKey = "mediawiki4s-batch" }` with the engine class beside it.
 - Rules (the algorithm the signatures do not determine):
-  1. **Cursor.** A step's `Continuation` holds the server's keys plus `ChunkKey`, the index of the current chunk (absent means 0). `ChunkKey` is removed before `request.continued(…)`.
+  1. **Cursor.** A step's `Continuation` holds the server's keys plus `ChunkKey` (`mediawiki4s-batch`), the resume position, which is removed before `request.continued(…)` and never sent. Its value is the offset of the current chunk's first value in the deduplicated page-set values (`{offset}`; absent means 0), followed by `:{size}` (the chunk's size) while a server continuation is pending in that chunk; a generator's token carries offset 0. A token that is malformed, runs past the page set or has size 0 fails inside `F` with `IllegalArgumentException`, sending nothing. A `fragments` continuation taken inside a batch carries the suffix `/partial` (`{offset}:{size}/partial`): `fragments` resumes it, `pages` and `batches` reject it with `IllegalArgumentException`, because they would return partial pages. (Changed during execution: the first version stored the index of the current chunk, which would skip titles when a cursor saved at one multi-value limit is resumed at another.)
   2. **One `batches` step** for chunk `i`:
      ```
      acc = empty; cont = server keys of the cursor; seen = {}
@@ -457,21 +496,22 @@ Decides spec decision 3 before any binding is written on the representation.
        response = wiki.request(requests(i).continued(cont))
        acc += pages, interwiki entries and title map of response
        if response.batchComplete or response.continuation is empty:
-         next = response.continuation + (ChunkKey -> i)     when the server continues
-              | Continuation(ChunkKey -> i + 1)             when chunk i + 1 exists
+         next = response.continuation + (ChunkKey -> "{offset}:{size}")   when the server continues
+              | Continuation(ChunkKey -> "{offset of chunk i + 1}")           when chunk i + 1 exists
               | None
          return Batch(Vector(QueryBatch(acc.pages, acc.titles)), next, all warnings of the step)
-       if response.continuation is in seen: fail with DecodeError("continuation did not advance")
+       if response.continuation is in seen (seeded with the cursor's own keys): fail with DecodeError("continuation did not advance")
        seen += response.continuation; cont = response.continuation
      ```
-     The loop runs on `runtime.loop`. The limit and the requests are read inside `F`, so `.pages` itself never throws. Zero chunks give one empty batch and no request.
+     The loop runs on `runtime.loop`. The limit and the requests are read inside `F`, so `.pages` itself never throws. Zero chunks give no batch and no request (changed during execution: `batches` gave one empty batch at first).
   3. **Accumulator.** A page's key is its `pageid` when present, else its `title`; pages keep first-seen order. Each fragment is decoded on arrival by every module and joined with `module.merge(earlier, later)`. `raw` is merged key by key: a key only in the later fragment is added, two arrays are concatenated, anything else keeps the earlier value. `query.interwiki` entries (`title`, `iw`) become `Interwiki` after the pages. Title maps are joined with `++`. Classification (`PageResult.fromPage`) runs on the merged `raw`.
   4. **`fragments`.** One response per step, pages as that response holds them, no merging; `next` as in rule 2. Its item count is the sum over responses.
-  5. **`pages`** flattens `batches`; **`collect`** flattens and applies the partial function.
+  5. **`pages`** flattens `batches`. (`collect`, which flattened and applied a partial function, was removed after the final review: it had no caller.)
   6. **`titleMap`** sends the same requests without `prop` and without module parameters, follows every continuation and joins the maps.
-  7. A module's `decode` or `merge` throwing anything but a `WikiError` becomes `DecodeError`.
+  7. A module's `decode` or `merge` throwing anything but a `WikiError` becomes `DecodeError`; the failure names the page.
+  8. Every fragment is decoded on arrival, also for pages that end up missing, so a prop module reads an absent key as empty. Interwiki entries arrive in `query.interwiki`, not in `query.pages`.
 
-- [ ] **Step 1: Create the fixtures.**
+- [x] **Step 1: Create the fixtures.**
 
 ```json
 // RES/query/three_part1.json
@@ -490,12 +530,12 @@ Decides spec decision 3 before any binding is written on the representation.
 {"batchcomplete":true,"query":{"interwiki":[{"title":"w:Example","iw":"w"}],"pages":[{"ns":-1,"title":"Special:Version","special":true},{"ns":6,"title":"File:Shared.jpg","missing":true,"known":true,"alpha":[5]}]}}
 ```
 
-- [ ] **Step 2: Write the failing tests** (`import QueryTestKit.*`; `q(pairs*)` = `Step.api` of `"action" -> "query"` plus `pairs`; `ab` = `"prop" -> "alpha|beta", "alphax" -> "1", "betax" -> "1"`; `two(w)` = `w.query.titles(Seq("Example A", "Example B")).prop(counter("alpha")).prop(counter("beta"))`; `three` = the steps `q(ab*, "titles" -> "Example A|Example B")(three_part1)`, the same plus `"betacontinue" -> "b1", "continue" -> "||alpha"` (`three_part2`), the same plus `"betacontinue" -> "b2", "continue" -> "||alpha"` (`three_part3`)):
+- [x] **Step 2: Write the failing tests** (`import QueryTestKit.*`; `q(pairs*)` = `Step.api` of `"action" -> "query"` plus `pairs`; `ab` = `"prop" -> "alpha|beta", "alphax" -> "1", "betax" -> "1"`; `two(w)` = `w.query.titles(Seq("Example A", "Example B")).prop(counter("alpha")).prop(counter("beta"))`; `three` = the steps `q(ab*, "titles" -> "Example A|Example B")(three_part1)`, the same plus `"betacontinue" -> "b1", "continue" -> "||alpha"` (`three_part2`), the same plus `"betacontinue" -> "b2", "continue" -> "||alpha"` (`three_part3`)):
   - `"pages" should "merge a page that arrives in three fragments, one of them without the prop"` (Review Focus 1): script `three`; for `result = two(wiki).pages.all`: `result.map(_.title) shouldBe Vector(Some("Example A"), Some("Example B"))`; the first matches `Found(1L, 0, "Example A", p, raw)` with `(p.alpha, p.beta) shouldBe (Vector(1), Vector(10, 11))` and `raw("beta").arr.map(_.num.toInt) shouldBe Seq(10, 11)`; the second has `(p.alpha, p.beta) shouldBe (Vector(2), Vector(20))`; `backend.assertExhausted()`.
   - `"fragments" should "emit what each response holds"`: script `three`: for `f = two(wiki).fragments.all`: `f should have size 6`; `f(2)` (page A of the second response) has `props.beta shouldBe empty`.
   - `"batches" should "answer once for two spellings of one title"` (Review Focus 2): `q("prop" -> "alpha", "alphax" -> "1", "titles" -> "Main_Page|Main Page", "redirects" -> "")(normalized)`: for `b = wiki.query.titles(Seq("Main_Page", "Main Page")).redirects().prop(counter("alpha")).batches.all`: `b should have size 1`; `b.head.pages.map(_.title) shouldBe Vector(Some("Example Home"))`; `b.head.titles.resolve("Main_Page") shouldBe "Example Home"`; `b.head.titles.resolve("Main Page") shouldBe "Example Home"`.
   - `"pages" should "report every page of an all-missing generator batch and go on"` (Review Focus 3): `q("generator" -> "links", "gpllimit" -> "max", "prop" -> "alpha", "alphax" -> "1")(all_missing1)`, the same plus `"gplcontinue" -> "1|0|Example_C", "continue" -> "gplcontinue||"` (`all_missing2`): `wiki.query.generator(links).prop(counter("alpha")).pages.all shouldBe Vector(Missing(Some("Example A"), None), Missing(Some("Example B"), None), Missing(Some("Example C"), None))`; `backend.assertExhausted()`.
-  - `it should "batch 51 titles and report the one invalid title once"` (Review Focus 4): `input = (1 to 9).map(i => s"T$i") ++ Seq("Bad<Title") ++ (10 to 50).map(i => s"T$i")`; steps `q("titles" -> input.take(50).mkString("|"))(Reply.json(pagesJson(input.take(50).filterNot(_ == "Bad<Title"), Some("Bad<Title"))))` and `q("titles" -> "T50")(Reply.json(pagesJson(Seq("T50"))))`: for `r = wiki.query.titles(input).pages.all`: `r should have size 51`; `r.count(_.isInstanceOf[Found[?]]) shouldBe 50`; `r.collect { case i: Invalid => i } shouldBe Vector(Invalid("Bad<Title", "bad title"))`; `backend.assertExhausted()`.
+  - `it should "batch 51 titles and report the one invalid title once"` (Review Focus 4): `input = (1 to 9).map(i => s"T$i") ++ Seq("Bad<Title") ++ (10 to 50).map(i => s"T$i")`; steps `q("titles" -> input.take(50).mkString("|"))(Reply.json(pagesJson(input.take(50).filterNot(_ == "Bad<Title"), Some("Bad<Title"))))` and `q("titles" -> "T50")(Reply.json(pagesJson(Seq("T50"))))`: for `r = wiki.query.titles(input).pages.all`: `r should have size 51`; `r.count(_.isInstanceOf[Found[?]]) shouldBe 50`; `r.collect { case i: Invalid => i } shouldBe Vector(Invalid("Bad<Title", Some("bad title")))`; `backend.assertExhausted()`.
   - `it should "request the next generator batch only when the first is used up"`: the script of Review Focus 3: `wiki.query.generator(links).prop(counter("alpha")).pages.take(2) should have size 2`; `backend.sent should have size 1`.
   - `it should "fail with DecodeError when a continuation repeats inside a batch"`: the first two steps of `three`, then the third step of `three` replying `three_part2` again, so the server answers the `b2` request with `b2`: `intercept[DecodeError](two(wiki).pages.all).getMessage should include("did not advance")`; `backend.sent should have size 3`.
   - `it should "classify special, shared and interwiki results"`: `q("prop" -> "alpha", "alphax" -> "1", "titles" -> "Special:Version|File:Shared.jpg|w:Example")(mixed)`: the result is `Special("Special:Version")`, then `Known(6, "File:Shared.jpg", p, _)` with `p.alpha shouldBe Vector(5)`, then `Interwiki("w:Example", "w")`.
@@ -504,12 +544,15 @@ Decides spec decision 3 before any binding is written on the representation.
   - `it should "turn a decoder failure into DecodeError and pass an API error through"`: a module whose `decode` throws `IllegalStateException`, script `q("prop" -> "boom", "titles" -> "A")(Reply.json(pagesJson(Seq("A"))))`: `.pages.all` throws `DecodeError`. `q("titles" -> "A|B")(Reply.fixture("/errors", "invalidparammix"))`: `intercept[ApiError](wiki.query.titles(Seq("A", "B")).pages.all).code shouldBe "invalidparammix"`.
   - `it should "carry the warnings of its responses"`: `q("titles" -> "A")(Reply.fixture("/warnings", "unrecognizedvalues"))`: `wiki.query.titles(Seq("A")).batches.step(None).warnings.map(_.code) shouldBe List("unrecognizedvalues")`.
   - `"titleMap" should "send the page set without props"`: `q("titles" -> "Main_Page|Main Page", "redirects" -> "")(normalized)`: `wiki.query.titles(Seq("Main_Page", "Main Page")).redirects().prop(counter("alpha")).titleMap.resolve("Main_Page") shouldBe "Example Home"`; `backend.assertExhausted()`.
-- [ ] **Step 3:** Run `sbt "core/testOnly *QueryRunSpec"`. Expected: does not compile (`pages` missing).
-- [ ] **Step 4:** Implement `QueryRun` and the five members on `QueryBuilder`.
-- [ ] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
-- [ ] **Step 6:** Commit: `git add -A core && git commit -m "feat: merge page fragments until batchcomplete, with a guard against a stuck continuation"`.
+- [x] **Step 3:** Run `sbt "core/testOnly *QueryRunSpec"`. Expected: does not compile (`pages` missing).
+- [x] **Step 4:** Implement `QueryRun` and the five members on `QueryBuilder`.
+- [x] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
+- [x] **Step 6:** Commit: `git add -A core && git commit -m "feat: merge page fragments until batchcomplete, with a guard against a stuck continuation"`.
 
 ### Task 6a: A stored continuation resumes in a fresh pager
+
+**Status:** done; review clean; the resume cases pass on a second `Wiki` over a second backend; an overflowing size and a chunk size of 0 are rejected.
+
 
 **Files:**
 - Modify: `MAIN/query/QueryRun.scala` (only if the tests fail)
@@ -517,18 +560,21 @@ Decides spec decision 3 before any binding is written on the representation.
 
 **Interfaces:**
 - Consumes: `QueryBuilder.batches`, `fragments`, `pages` (Task 6); `Continuation(params)` and `continuation.params` (Project 1).
-- Produces: no new member. Rule: a continuation handed out by `pages`, `fragments` or `batches` is a complete resume token. Besides the API's `continue` keys it carries the position in the batch sequence of an explicit page set under the reserved key `mediawiki4s-batch`, which is never sent to the server. A pager built again from an equal query, on another `Wiki` instance, resumes from it. A consumer that runs one step per job stores `continuation.params` as text and needs nothing else.
+- Produces: no new member. Rule: a continuation handed out by `pages`, `fragments` or `batches` is a complete resume token. Besides the API's `continue` keys it carries the position in the batch sequence of an explicit page set under the reserved key `mediawiki4s-batch`, which is never sent to the server; its value is the offset form of Task 6, not the index of a chunk (changed during execution). A pager built again from an equal query, on another `Wiki` instance, resumes from it. A consumer that runs one step per job stores `continuation.params` as text and needs nothing else.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - `"A stored continuation" should "resume a batched title query in a fresh pager"`: 120 titles `T1` to `T120`, `multiValueLimit` 50. The first backend is scripted with the request for `T1` to `T50` only; `val first = wiki.query.titles(titles).prop(Info()).batches.step(None)`; `val saved: Map[String, String] = first.next.get.params`. A second `Wiki` over a backend scripted with the requests for `T51` to `T100` and `T101` to `T120`: `val second = wiki2.query.titles(titles).prop(Info()).batches.step(Some(Continuation(saved)))`; the pages of `second.items` are titled `T51` to `T100`; one more step returns `T101` to `T120` with `next shouldBe None`; `backend2.assertExhausted()`.
   - `it should "resume a generator query"`: a `categorymembers` generator whose first reply carries `"continue":{"gcmcontinue":"page|4142|7","continue":"gcmcontinue||"}` and `batchcomplete`; `saved` contains `"gcmcontinue" -> "page|4142|7"`; the first request of a fresh pager given `Continuation(saved)` carries `gcmcontinue=page|4142|7` and `continue=gcmcontinue||`.
   - `it should "never send the reserved key"`: in both cases no `SentRequest.params` has the key `mediawiki4s-batch`.
-- [ ] **Step 2:** Run `sbt "core/testOnly *QueryResumeSpec"`. Expected: FAIL if the batch position lives only inside the pager object; PASS if Task 6 already encoded it in the continuation.
-- [ ] **Step 3:** If failing, move the batch position into the continuation under `mediawiki4s-batch` and strip that key before a request is built.
-- [ ] **Step 4:** Run `sbt "core/testOnly *QueryResumeSpec *QueryRunSpec"`. Expected: all pass.
-- [ ] **Step 5:** Commit: `git add -A core && git commit -m "test: a stored continuation resumes a query in a fresh pager"`.
+- [x] **Step 2:** Run `sbt "core/testOnly *QueryResumeSpec"`. Expected: FAIL if the batch position lives only inside the pager object; PASS if Task 6 already encoded it in the continuation.
+- [x] **Step 3:** If failing, move the batch position into the continuation under `mediawiki4s-batch` and strip that key before a request is built.
+- [x] **Step 4:** Run `sbt "core/testOnly *QueryResumeSpec *QueryRunSpec"`. Expected: all pass.
+- [x] **Step 5:** Commit: `git add -A core && git commit -m "test: a stored continuation resumes a query in a fresh pager"`.
 
 ### Task 7: `Revisions` binding
+
+**Status:** done; reviewed, one fix round (`optionalId` for `parentid` and `userid`, a hidden-slot case); 20 interim cases were replaced by 16 and the interim `Revisions`, `Page` and `Revision` were deleted.
+
 
 **Files:**
 - Rewrite: `MAIN/modules/Revisions.scala`, `TEST/modules/RevisionsSpec.scala`, `TEST/modules/RevisionsIntegrationSpec.scala`
@@ -561,11 +607,12 @@ Decides spec decision 3 before any binding is written on the representation.
   ```
   | `val` | Definition (`import Fields.*`) |
   |---|---|
-  | `ids` | `required[Long]("revid", Gate.anyOf("ids")) ++ optional[Long]("parentid", Gate.anyOf("ids"))` |
+  | `ids` | `required[Long]("revid", Gate.anyOf("ids")) ++ optionalId("parentid", Gate.anyOf("ids"))` |
   | `timestamp` | `required[Instant]("timestamp")` |
   | `user`, `comment`, `parsedcomment`, `sha1` | `optional[String]("{name}")` |
-  | `userid` | `optional[Long]("userid")` |
+  | `userid` | `optionalId("userid")` |
   | `userhidden`, `anon` | `flag("{name}", Gate.anyOf("user", "userid"))` |
+| `unregistered` | `computed("unregistered", Gate.anyOf("userid"))(…)`: true exactly when the server sends `userid: 0` (added in Task 14a) |
   | `commenthidden` | `flag("commenthidden", Gate.anyOf("comment", "parsedcomment"))` |
   | `size` | `optional[Long]("bytes", Gate.anyOf("size"), "size")` |
   | `flags` | `flag("minor", Gate.anyOf("flags"))` |
@@ -574,17 +621,17 @@ Decides spec decision 3 before any binding is written on the representation.
   | `slots` | `computed("slots", Gate.anyOf("content"))(…)`: every slot as `Map[String, RevisionSlot]`, empty when absent |
 - Rules:
   - `rvprop` is `Multi` of `fields.values` sorted, replacing any `prop` the params carry, omitted when empty. `rvslots` is added as `Multi(Seq("main"))` when `content` is among the values and the params set no `rvslots`. The other parameters are the params' own.
-  - As a prop: `decode` reads the page's `revisions` array (absent is empty); `merge` is `++`; `pageLimit` is `Some(ContentPageLimit)` when `content` is among the values, else `None`. `params` throws `IllegalArgumentException("rvlimit pages one page's history: use Revisions.history")` when the params carry a limit; the engine reads it inside `F`.
+  - As a prop: `decode` reads the page's `revisions` array (absent is empty); `merge` is `++`; `pageLimit` is `Some(ContentPageLimit)` when `content` is among the values, else `None`. `params` throws `IllegalArgumentException("rvlimit pages one page's history: use Revisions.history")` when the params carry a limit; the engine reads it inside `F`. The same holds for `rvdir` and every other enumeration-only parameter the params class can set (`rvstart`, `rvend`, `rvstartid`, `rvendid`, `rvuser`, `rvexcludeuser`, `rvtag`), and each such method says "only for `Revisions.history`" (changed during execution: only `rvlimit` was rejected at first).
   - `history`/`historyById`: `ApiRequest("query", "prop" -> Single("revisions"), "titles" -> Multi(Seq(title)), …)` (or `pageids`), with `rvlimit=max` when the params set none. Items are that page's revisions; no page, or a missing one, is no items. `Pager.take(n)` is the total cap.
 
-- [ ] **Step 1: Write the failing tests.** `meta` = `Revisions.ids ++ Revisions.timestamp ++ Revisions.user ++ Revisions.userid ++ Revisions.comment`; `base(pairs*)` = `Step.api` of `"action" -> "query", "prop" -> "revisions", "rvprop" -> "comment|ids|timestamp|user|userid"` plus `pairs`; `withContent(pairs*)` = the same with `"rvprop" -> "comment|content|ids|timestamp|user|userid", "rvslots" -> "main"`; `cont(token)` = `"rvcontinue" -> token, "continue" -> "||"`, `cont` = `cont("20231027145510|1182154321")`; `page1With(token)` as in Project 1; fixtures are those of `RES/revisions/`; `revs(w)` = `w.query.titles(Seq("Main Page")).prop(Revisions(meta))`.
+- [x] **Step 1: Write the failing tests.** `meta` = `Revisions.ids ++ Revisions.timestamp ++ Revisions.user ++ Revisions.userid ++ Revisions.comment`; `base(pairs*)` = `Step.api` of `"action" -> "query", "prop" -> "revisions", "rvprop" -> "comment|ids|timestamp|user|userid"` plus `pairs`; `withContent(pairs*)` = the same with `"rvprop" -> "comment|content|ids|timestamp|user|userid", "rvslots" -> "main"`; `cont(token)` = `"rvcontinue" -> token, "continue" -> "||"`, `cont` = `cont("20231027145510|1182154321")`; `page1With(token)` as in Project 1; fixtures are those of `RES/revisions/`; `revs(w)` = `w.query.titles(Seq("Main Page")).prop(Revisions(meta))`.
   - `"Revisions" should "merge a page's revisions across the continuation"`: `base("titles" -> "Main Page")(page1)`, the same plus `cont` (`page2`): `revs(wiki).pages.all` is one `Found(15580374L, 0, "Main Page", p, _)` with `p.revisions.map(_.revid) shouldBe Vector(1182154321L, 1182154000L)`, `p.revisions.head.timestamp shouldBe Instant.parse("2023-10-27T14:55:10Z")`, `(p.revisions.head.user, p.revisions.head.parentid) shouldBe (Some("ExampleUser"), Some(1182154000L))`. With the same script, `revs(wiki).fragments.all should have size 2`.
   - `it should "select pages by id"`: `base("pageids" -> "15580374")(page1)`, the same plus `cont` (`page2`): `wiki.query.pageIds(Seq(15580374L)).prop(Revisions(meta)).pages.all.head` has 2 revisions.
   - `it should "ask for content with rvslots=main and read the main slot"`: `withContent("titles" -> "A")(page2)`: `p.revisions.head.content shouldBe Some("This is the previous content...")`.
   - `it should "send no rvslots without content, and give the row no content field"`: `base("titles" -> "A")(page2_no_content)` runs to `backend.assertExhausted()`; `typeCheckErrors("revs(wiki).pages.all.collect { case Found(_, _, _, p, _) => p.revisions.head.content }") should not be empty`.
   - `it should "read every slot when slots are selected and keep the caller's rvslots"`: `Step.api("action" -> "query", "prop" -> "revisions", "rvprop" -> "content|ids", "rvslots" -> "*", "titles" -> "A")(page2)` for `Revisions(Revisions.ids ++ Revisions.slots, RevisionsParams().slots("*"))`: `p.revisions.head.slots("main").content shouldBe Some("This is the previous content...")`.
-  - `it should "give None and a true flag for a suppressed user and comment"` (Review Focus 5): `base("titles" -> "Main_Page|NoSuchPageXyz123|Bad<Title")(missing)` for `Revisions(meta ++ Revisions.userhidden ++ Revisions.commenthidden)`: the result is `Found(11791L, 0, "Main Page", p, _)`, `Missing(Some("NoSuchPageXyz123"), None)` and an `Invalid` with `title0 shouldBe "Bad<Title"` and `reason should include("invalid characters")`; for `r = p.revisions.head`: `(r.revid, r.user, r.comment, r.userhidden, r.commenthidden) shouldBe (1L, None, None, true, true)`.
-  - `it should "refuse a limit on a prop inside F"`: `val pager = wiki.query.titles(Seq("A")).prop(Revisions(meta, RevisionsParams().limit(5))).pages` does not throw; `intercept[IllegalArgumentException](pager.all).getMessage should include("Revisions.history")`; `backend.sent shouldBe empty`.
+  - `it should "give None and a true flag for a suppressed user and comment"` (Review Focus 5): `base("titles" -> "Main_Page|NoSuchPageXyz123|Bad<Title")(missing)` for `Revisions(meta ++ Revisions.userhidden ++ Revisions.commenthidden)`: the result is `Found(11791L, 0, "Main Page", p, _)`, `Missing(Some("NoSuchPageXyz123"), None)` and an `Invalid` with `title0 shouldBe "Bad<Title"` and `reason.get should include("invalid characters")`; for `r = p.revisions.head`: `(r.revid, r.user, r.comment, r.userhidden, r.commenthidden) shouldBe (1L, None, None, true, true)`.
+  - `it should "refuse a limit on a prop inside F"`: `val pager = wiki.query.titles(Seq("A")).prop(Revisions(meta, RevisionsParams().limit(5))).pages` does not throw; `intercept[IllegalArgumentException](pager.all).getMessage should include("Revisions.history")`; `backend.sent shouldBe empty`; the same with `RevisionsParams().dir("newer")`.
   - `it should "lower the page batch to 50 when content is selected"`: `Revisions(meta).pageLimit shouldBe None`; `Revisions(meta ++ Revisions.content).pageLimit shouldBe Some(50)`; for `titles = (1 to 120).map(_.toString)`: `wiki.query.titles(titles).prop(Revisions(meta ++ Revisions.content)).requests(500) should have size 3`; `wiki.query.titles(titles).prop(Revisions(meta)).requests(500) should have size 1`.
   - `it should "surface invalidparammix as ApiError"`: `base("titles" -> "A|B")(Reply.fixture("/errors", "invalidparammix"))`: `intercept[ApiError](…pages.all).info should include("rvlimit")`.
   - `"history" should "stop after one request when one revision is taken"`: `base("titles" -> "Main Page", "rvlimit" -> "1")(page1)`: `wiki.pager(Revisions.history("Main Page", meta, RevisionsParams().limit(1))).take(1).map(_.revid) shouldBe Vector(1182154321L)`; `backend.sent should have size 1`.
@@ -592,18 +639,21 @@ Decides spec decision 3 before any binding is written on the representation.
   - `it should "ask for the server ceiling when no size is given"`: `base("titles" -> "Main Page", "rvlimit" -> "max")(page2)`: `wiki.pager(Revisions.history("Main Page", meta)).all should have size 1`.
 
   `RevisionsIntegrationSpec`, `taggedAs Integration`, on the host and title of the spec it replaces: `wiki.pager(Revisions.history(title, meta, RevisionsParams().limit(500))).take(500)` is not empty; `Revisions.history(title, meta ++ Revisions.content, RevisionsParams().limit(1))` taken 1 has `content.isDefined`; `wiki.query.titles(Seq(title, "Main Page")).prop(Revisions(meta ++ Revisions.content)).pages.all` is two `Found` whose first revision has content.
-- [ ] **Step 2:** Run `sbt "core/testOnly ua.org.wikimedia.mediawiki4s.modules.RevisionsSpec"`. Expected: does not compile.
-- [ ] **Step 3:** Rewrite the binding, add `RevisionSlot` with its upickle `Reader`, delete `Page.scala`, `Revision.scala` and `TEST/model/RevisionsSpec.scala`.
-- [ ] **Step 4:** Update the other users of the interim binding:
+- [x] **Step 2:** Run `sbt "core/testOnly ua.org.wikimedia.mediawiki4s.modules.RevisionsSpec"`. Expected: does not compile.
+- [x] **Step 3:** Rewrite the binding, add `RevisionSlot` with its upickle `Reader`, delete `Page.scala`, `Revision.scala` and `TEST/model/RevisionsSpec.scala`.
+- [x] **Step 4:** Update the other users of the interim binding:
   - `BindingsOracleSpec` (with `meta` as above and `wiki = Wiki(TestWiki.config, ScriptedBackend.sync())`): the three revisions requests become `wiki.query.titles(Seq("A")).prop(Revisions(meta ++ Revisions.content ++ Revisions.size ++ Revisions.sha1 ++ Revisions.flags ++ Revisions.tags ++ Revisions.parsedcomment)).requests(50).head.continued(c("rvcontinue"))`, `wiki.query.pageIds(Seq(1L, 2L)).prop(Revisions(meta)).requests(50).head` and `Revisions.historyById(1L, meta).request`.
   - `{Cats,Zio,Pekko}SyntaxSpec`, case "fail the stream, not its construction": the pager is `wiki.query.prop(Revisions(Revisions.ids)).pages`.
   - `CatsIntegrationSpec`, second case: `wiki.query.titles(Seq(title)).prop(Revisions(Revisions.ids ++ Revisions.timestamp)).pages.stream.take(1)` is one `Found` with that title and one revision.
-- [ ] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS in all modules.
-- [ ] **Step 6:** Commit: `git add -A core cats zio pekko && git commit -m "feat: Revisions as a selected-tier prop module and a history call"`.
+- [x] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS in all modules.
+- [x] **Step 6:** Commit: `git add -A core cats zio pekko && git commit -m "feat: Revisions as a selected-tier prop module and a history call"`.
 
 Where the interim cases went: "one fragment per response and merge", "merge by page id", "follow to the end for several titles" are the first two cases; "withContent" and "metadata" are cases 3 and 4; "rvlimit for a single title, omitted for several" is "refuse a limit on a prop" plus the `history` cases; "missing and invalid pages" and the hidden revision are Review Focus 5; "missing page ids", "no query", "no target" and "more than 50" are pinned in Task 6; the `Revision` model cases are cases 1 and 3.
 
 ### Task 8: `ImageInfo` binding
+
+**Status:** done; reviewed, one fix round (`Fields.decodeArray` shared with `Revisions`, `first()` asserts exhaustion); the single-file case was superseded in Task 8b.
+
 
 **Files:**
 - Rewrite: `MAIN/modules/ImageInfo.scala`, `TEST/modules/ImageInfoSpec.scala`
@@ -632,7 +682,7 @@ Where the interim cases went: "one fragment per response and merge", "merge by p
   |---|---|
   | `timestamp` | `optional[Instant]("timestamp")` |
   | `user`, `comment`, `parsedcomment`, `canonicaltitle`, `sha1`, `mime`, `thumbmime`, `mediatype`, `archivename`, `uploadwarning` | `optional[String]("{name}")` |
-  | `userid` | `optional[Long]("userid")` |
+  | `userid` | `optionalId("userid")` |
   | `bitdepth` | `optional[Int]("bitdepth")` |
   | `url` | `optional[String]("url") ++ optional[String]("descriptionurl", Gate.anyOf("url")) ++ optional[String]("descriptionshorturl", Gate.anyOf("url"))` |
   | `size` | `optional[Long]("bytes", Gate.anyOf("size"), "size") ++ optional[Int]("width", Gate.anyOf("size")) ++ optional[Int]("height", Gate.anyOf("size"))` |
@@ -642,7 +692,7 @@ Where the interim cases went: "one fragment per response and merge", "merge by p
   Beside them: `userhidden` = `flag("userhidden", Gate.anyOf("user", "userid"))` and `commenthidden` = `flag("commenthidden", Gate.anyOf("comment", "parsedcomment"))`.
 - Rules: `iiprop` is `Multi` of `fields.values` sorted, replacing any `prop` of the params; `iilimit` is sent only when the params set it; `decode` reads the page's `imageinfo` array (absent is empty); `merge` is `++`. `ExtMetadataValue.value` is the string, the JSON text of a non-string, or `None` for `null` or absent; `hidden` is true when the key is present.
 
-- [ ] **Step 1: Write the failing tests.** `ii(titles, pairs*)` = `Step.api` of `"action" -> "query", "prop" -> "imageinfo", "titles" -> titles` plus `pairs`; `cont` = `"iicontinue" -> "A.jpg|20240101000000", "continue" -> "||"`; fixtures are those of `RES/imageinfo/`; `first(fields)` = the first `imageinfo` entry of the first page of `wiki.query.titles(Seq("File:Albert_Einstein_Head.jpg")).prop(ImageInfo(fields)).pages.all`, scripted with `ii("File:Albert_Einstein_Head.jpg", "iiprop" -> {sorted values})(basic)`; `at(s)` = `Some(Instant.parse(s))`.
+- [x] **Step 1: Write the failing tests.** `ii(titles, pairs*)` = `Step.api` of `"action" -> "query", "prop" -> "imageinfo", "titles" -> titles` plus `pairs`; `cont` = `"iicontinue" -> "A.jpg|20240101000000", "continue" -> "||"`; fixtures are those of `RES/imageinfo/`; `first(fields)` = the first `imageinfo` entry of the first page of `wiki.query.titles(Seq("File:Albert_Einstein_Head.jpg")).prop(ImageInfo(fields)).pages.all`, scripted with `ii("File:Albert_Einstein_Head.jpg", "iiprop" -> {sorted values})(basic)`; `at(s)` = `Some(Instant.parse(s))`.
   - `"ImageInfo" should "merge a file's versions across iicontinue and report a missing file"`: `ii("File:A.jpg|File:Missing.jpg", "iiprop" -> "timestamp", "iilimit" -> "3")(multi_page1)`, the same plus `cont` (`multi_page2`), for `ImageInfo(ImageInfo.timestamp, ImageInfoParams().limit(3))`: the result is `Found(1001L, 6, "File:A.jpg", p, _)` with `p.imageinfo.map(_.timestamp) shouldBe Vector(at("2024-03-01T00:00:00Z"), at("2024-02-01T00:00:00Z"), at("2024-01-01T00:00:00Z"))`, then `Missing(Some("File:Missing.jpg"), None)`; `backend.assertExhausted()`.
   - `it should "place a file first seen in a later response after earlier files"`: three titles, second reply `late_page2`: titles are `File:A.jpg`, `File:Missing.jpg`, `File:B.jpg`; the two `Found` hold 3 and 1 entries.
   - `it should "report a file from a shared repository as Known with its info"`: `ii("File:Shared.jpg", "iiprop" -> "user")(shared)`: the result is `Vector(Known(6, "File:Shared.jpg", p, _))` with `p.imageinfo.map(_.user) shouldBe Vector(Some("ExampleUploader"))`.
@@ -654,15 +704,90 @@ Where the interim cases went: "one fragment per response and merge", "merge by p
   - `it should "give None, never a sentinel, for what the server leaves out"`: `first(ImageInfo.archivename ++ ImageInfo.uploadwarning)` has `archivename shouldBe None` (the fixture holds `null`) and `uploadwarning shouldBe Some("")`; for `r = ImageInfo.all.decode(ujson.Obj("timestamp" -> "2024-03-01T00:00:00Z"))`: `(r.sha1, r.bitdepth, r.metadata, r.bytes) shouldBe (None, None, None, None)`.
   - `it should "cover the eighteen props"`: `ImageInfo.all.values should have size 18`; `ImageInfo.all.labels should have size 22`.
   - `it should "not compile for a prop selected twice"`: `typeCheckErrors("ImageInfo.url ++ ImageInfo.url").map(_.message) shouldBe List("selected twice: url. A field or prop may be selected once.")`.
-  - `it should "return every version of a single file, because the server pages its history"`: `ii("File:A.jpg", "iiprop" -> "timestamp")(Reply.json("""{"continue":{"iistart":"2024-02-01T00:00:00Z","continue":"||"},"query":{"pages":[{"pageid":1001,"ns":6,"title":"File:A.jpg","imageinfo":[{"timestamp":"2024-03-01T00:00:00Z"}]}]}}"""))`, the same plus `"iistart" -> "2024-02-01T00:00:00Z", "continue" -> "||"` replying the same page with timestamp `2024-02-01T00:00:00Z` and `"batchcomplete":true`: the one `Found` holds 2 entries.
-- [ ] **Step 2:** Run `sbt "core/testOnly ua.org.wikimedia.mediawiki4s.modules.ImageInfoSpec"`. Expected: does not compile.
-- [ ] **Step 3:** Rewrite the binding and the model package; delete `Props.scala`. In `BindingsOracleSpec` the imageinfo request becomes `wiki.query.titles(Seq("File:Example.jpg")).prop(ImageInfo(ImageInfo.all ++ ImageInfo.userhidden ++ ImageInfo.commenthidden, ImageInfoParams().limit(3))).requests(50).head.continued(c("iicontinue"))`.
-- [ ] **Step 4:** Run `sbt test scalafmtCheckAll`, then `git grep -nE "Props\b|ImageInfoPage|UrlInfo|SizeInfo" -- "*.scala"`. Expected: PASS; the grep prints nothing.
-- [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: ImageInfo on Fields, with Option in place of sentinel values"`.
+  - `it should "return at most iilimit versions of a single file"` (changed during execution: the first version of this case, "return every version of a single file, because the server pages its history", was replaced in Task 8b): `ii("File:A.jpg", "iiprop" -> "timestamp")(…)` with the reply that holds `iistart`; one request, one version in the one `Found`, `assertExhausted()`.
+- [x] **Step 2:** Run `sbt "core/testOnly ua.org.wikimedia.mediawiki4s.modules.ImageInfoSpec"`. Expected: does not compile.
+- [x] **Step 3:** Rewrite the binding and the model package; delete `Props.scala`. In `BindingsOracleSpec` the imageinfo request becomes `wiki.query.titles(Seq("File:Example.jpg")).prop(ImageInfo(ImageInfo.all ++ ImageInfo.userhidden ++ ImageInfo.commenthidden, ImageInfoParams().limit(3))).requests(50).head.continued(c("iicontinue"))`.
+- [x] **Step 4:** Run `sbt test scalafmtCheckAll`, then `git grep -nE "Props\b|ImageInfoPage|UrlInfo|SizeInfo" -- "*.scala"`. Expected: PASS; the grep prints nothing.
+- [x] **Step 5:** Commit: `git add -A core && git commit -m "feat: ImageInfo on Fields, with Option in place of sentinel values"`.
 
 Where the interim cases went: "no title" and "more than 50" are pinned in Task 6; "`Props.++` should reject duplicate props" at run time is the compile-time case; every other case keeps its name above.
 
+### Task 8b: File versions are per file; a prop module can decline its continuation
+
+**Status:** added during execution; review clean; the live check confirmed the `continue` shapes (see Step 1); the design document was updated in the same commit.
+
+
+(added during execution)
+
+**Why.** `prop=imageinfo` returns at most `iilimit` versions per file (1 by default). MediaWiki sets a continuation for older versions (`iistart`) only when the request holds exactly one file; with two or more files there is none. The query engine follows every continuation, so without this task the result and the number of requests depend on how a page set happens to be chunked: the 51st of 51 titles, a generator batch that holds one file, or a one-file query each fetch that file's whole upload history, one request per `iilimit` versions, while every other file gets `iilimit` versions. This task makes the prop form mean "at most `iilimit` versions per file" for every page set and moves the full history of one file to its own call.
+
+**Files:**
+- Modify: `MAIN/query/PropModule.scala`, `MAIN/query/QueryRun.scala`, `MAIN/modules/ImageInfo.scala`
+- Modify: `TEST/query/QueryRunSpec.scala`, `TEST/query/QueryTestKit.scala`, `TEST/modules/ImageInfoSpec.scala`, `TEST/modules/BindingsOracleSpec.scala`
+- Modify: `docs/superpowers/specs/2026-11-30-api-client-architecture-design.md` (the `PropModule` block of "Query engine shapes" and the continuation rule next to it)
+- Create: fixtures under `RES/imageinfo/` and `RES/query/` as the tests need
+
+**Interfaces:**
+- Consumes: `PropModule`, `QueryRun`, `Fields.decodeArray`, `PagedCall`, `Revisions.history` (as the pattern for a history call).
+- Produces:
+  ```scala
+  // query.PropModule
+  /** Continuation keys of this module that the engine does not follow: when a response's
+    * `continue` holds one, the engine drops these keys and marks the module finished for the
+    * rest of the batch. Empty for a module whose continuation completes its pages.
+    */
+  def declinedContinuation: Set[String] = Set.empty
+
+  // modules.ImageInfo
+  // the prop module returned by ImageInfo(fields, params): declinedContinuation = Set("iistart")
+  def history[N <: Tuple, V <: Tuple](
+      title: String,
+      fields: Fields[N, V],
+      params: ImageInfoParams = ImageInfoParams()
+  ): PagedCall[RowOf[N, V]]
+  ```
+
+**Background: the `continue` value.** MediaWiki's `continue` parameter has the form `{generator part}||{finished modules}`. The generator part is the `|`-joined names of the generator's continuation keys present in the object (empty when there are none, `-` when the generator is done); after `||` come the `|`-joined names of the modules that are finished for the current batch, which the server skips when the value is sent back. Examples: `||`, `||info`, `gcmcontinue||`, `gcmcontinue||info|revisions`, `-||`. While any prop module of a batch is unfinished the response has no `batchcomplete`, and the generator keys it carries are the current position, not the next one. Step 1 confirms this against the live API.
+
+**Engine rule** (one place in `QueryRun`, applied to every response before anything else looks at its continuation, for `pages`, `batches` and `fragments` alike):
+1. Let `declining` be the query's prop modules whose `declinedContinuation` shares a key with the response's `continue` object. If there is none, nothing changes.
+2. Otherwise build the rewritten continuation: remove every key of `declinedContinuation` of the declining modules, and in the `continue` value append the declining modules' names to the list after `||` (joined by `|`, in the query's prop order, no name twice). A `continue` key that is missing or has no `||` fails with `DecodeError` (message: the module name and the `continue` value).
+3. If the page set is explicit (titles, page ids, revision ids) and the rewritten object has no key other than `continue`: the response ends its batch and the chunk has no server continuation, exactly as if the server had sent `batchcomplete` and no `continue`. No extra request.
+4. In every other case the rewritten object is the response's continuation, and the response keeps its own `batchcomplete` flag: the same batch goes on (another prop module still has keys), or, for a generator, one more request is sent whose reply completes the batch and carries the generator's next position.
+5. The guard against a continuation that does not advance, the resume token and the reserved key work on the rewritten continuation; a declined key is never sent.
+
+**`ImageInfo` rules:**
+- The prop module declares `declinedContinuation = Set("iistart")`. `iicontinue` (the server's continuation between files of one response) is still followed. Scaladoc of the object: a page's `imageinfo` holds at most `iilimit` versions (the latest only when no limit is set), whatever the page set; the full history of one file is `ImageInfo.history`.
+- `ImageInfo.history(title, fields, params)`: a `PagedCall` over a plain `action=query` request with `titles` = the one title (a `Multi` of one value), `prop=imageinfo`, `iiprop` as in the prop form, `iilimit` from the params or `max` when they set none; each item is one version, latest first; the pager follows `iistart`; a missing file or a page without `imageinfo` gives no items; an empty `query` gives no items. It follows `Revisions.history` for shape and naming.
+
+**Steps:**
+- [x] **Step 1: Confirm the server's behaviour (live, at most 6 GET requests in total, at least 6 s apart, default User-Agent of the library, `UserAgent.Default`, never a contact address).** On one Wikimedia wiki: (a) find a file with at least two versions (`list=logevents&letype=upload&leaction=upload/overwrite&lelimit=1`); (b) `titles={that file}&prop=imageinfo&iiprop=timestamp`: expect one version and `continue` with `iistart` and `"continue":"||"`, no `batchcomplete`; (c) the same request with `generator=allimages&gaifrom={its name without the namespace}&gailimit=1` instead of `titles`: expect `iistart`, no `batchcomplete`; (d) request (c) again with `continue={generator part}||imageinfo` and the generator keys of (c), without `iistart`: expect `batchcomplete`, the generator's next position and no `imageinfo` on the page. Observed during execution (4 requests): (d) behaves as the background says, and on a first request the generator part is empty.
+- [x] **Step 2: Write the failing tests.**
+  - `QueryTestKit`: a `counter`-like module that declines a key (for example `decliner("alpha", Set("alphastart"))`).
+  - `QueryRunSpec`:
+    - `"A declined continuation" should "end an explicit one-title chunk without another request"`: reply `{"continue":{"alphastart":"x","continue":"||"},"query":{"pages":[one page]}}`; `pages.all` gives that page once; `assertExhausted()`.
+    - `it should "not fetch more for the last title of 51"`: the second chunk's reply carries the declined key; two requests in total; 51 pages.
+    - `it should "mark the module finished and ask once more for a generator batch"`: first reply `{"continue":{"alphastart":"x","continue":"||"},"query":{"pages":[P1]}}`; the second request is scripted with exactly `"continue" -> "||alpha"` and no `alphastart`; its reply has `batchcomplete`, `"continue":{"gcmcontinue":"page|4142|7","continue":"gcmcontinue||"}` and P1 again without the prop; the third request carries `gcmcontinue` and replies with `batchcomplete`, P2 and no `continue`. Result: P1 then P2, each once, P1 with the value of the first reply.
+    - `it should "keep the generator's current keys and the finished list"`: reply `{"continue":{"alphastart":"x","gcmcontinue":"page|1|1","continue":"gcmcontinue||info"}, …}` leads to a request with `"gcmcontinue" -> "page|1|1", "continue" -> "gcmcontinue||info|alpha"`.
+    - `it should "go on while another prop module continues"`: explicit title, modules `decliner("alpha", …)` and `counter("beta")`, reply `{"continue":{"alphastart":"x","betacontinue":"2","continue":"||"}, …}`; the next request has `"betacontinue" -> "2", "continue" -> "||alpha"`; the page comes out once with beta's values of both replies merged and alpha's of the first.
+    - `it should "fail with DecodeError when continue has no finished list"`: `{"continue":{"alphastart":"x","continue":"odd"}, …}` and `{"continue":{"alphastart":"x"}, …}`.
+    - `it should "hand fragments the rewritten continuation"`: `fragments.step(None)` on the generator case returns a continuation whose params have `continue -> "||alpha"` and no `alphastart` (besides the reserved key).
+    - `it should "still fail when the rewritten continuation does not advance"`: a generator reply that, asked with `||alpha`, answers again with `{"continue":{"continue":"||alpha"}}` and no `batchcomplete`.
+  - `ImageInfoSpec`:
+    - replace `"return every version of a single file, because the server pages its history"` by `it should "return at most iilimit versions of a single file"`: the same first reply (with `iistart`), one request, one version, `assertExhausted()`.
+    - `"ImageInfo.history" should "page through a file's versions"`: two replies joined by `iistart`; the first request is exactly `titles=File:A.jpg`, `prop=imageinfo`, `iiprop=timestamp`, `iilimit=max`; items are the versions in order.
+    - `it should "send the limit the params set"` (`iilimit=2`), `it should "give no items for a missing file"`.
+  - `BindingsOracleSpec`: a line for `ImageInfo.history` (with `iistart` continued), checked against `RES/paraminfo/imageinfo.json`.
+- [x] **Step 3:** Run `sbt -Dsbt.color=false "core/testOnly *QueryRunSpec *ImageInfoSpec *BindingsOracleSpec"`. Expected: the new cases fail (compile errors for `declinedContinuation`, `decliner`, `ImageInfo.history`; then, with stubs, the single-file case fails with an unexpected second request).
+- [x] **Step 4:** Implement the engine rule, the `PropModule` member and the `ImageInfo` changes.
+- [x] **Step 5:** Update the design document: add `declinedContinuation` to the `PropModule` block of "Query engine shapes", and next to the rule that the `continue` object is fed back unchanged add the exception in two sentences (a prop module may decline its own continuation; the engine then drops its keys and adds it to the finished list of `continue`; `imageinfo` uses it because the server continues a file's versions only when a request holds one file).
+- [x] **Step 6:** Run `sbt -Dsbt.color=false test scalafmtCheckAll scalafmtSbtCheck`. Expected: all pass; the core count grows from 233.
+- [x] **Step 7:** Commit: `feat: file versions are per file; a prop module can decline its continuation`.
+
 ### Task 8a: Thumbnail addresses from the server
+
+**Status:** done; review clean; `thumb` is gated on `url` and is not part of `all`.
+
 
 **Files:**
 - Modify: `MAIN/modules/ImageInfo.scala`, `TEST/modules/ImageInfoSpec.scala`, `TEST/modules/BindingsOracleSpec.scala` (the imageinfo line)
@@ -681,15 +806,18 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   ```
 - Why: a consumer builds thumbnail addresses from the original address by hand today, with special cases per file type; the server already returns the address for any type. `thumb` is not part of `ImageInfo.all` or of the record selection.
 
-- [ ] **Step 1: Write the failing tests** (in `ImageInfoSpec`)
+- [x] **Step 1: Write the failing tests** (in `ImageInfoSpec`)
   - `"ImageInfo.thumb" should "ask for a width and read the thumbnail"`: `ImageInfo(ImageInfo.url ++ ImageInfo.thumb, ImageInfoParams().urlwidth(320)).params` contains `"iiurlwidth" -> Single("320")` and `"iiprop" -> Multi(Seq("url"))`; decoding `{"url":"https://example.org/Example.png","thumburl":"https://example.org/thumb/Example.png/320px-Example.png","thumbwidth":320,"thumbheight":240}` gives a row with `thumburl == Some("https://example.org/thumb/Example.png/320px-Example.png")`, `thumbwidth == Some(320)`, `thumbheight == Some(240)`.
   - `it should "leave the thumbnail empty when none was asked for"`: decoding `{"url":"https://example.org/Example.png"}` gives `thumburl == None`.
-- [ ] **Step 2:** Run `sbt "core/testOnly *ImageInfoSpec"`. Expected: the two new cases do not compile.
-- [ ] **Step 3:** Implement. The oracle line gains `iiurlwidth`.
-- [ ] **Step 4:** Run `sbt "core/testOnly *ImageInfoSpec *BindingsOracleSpec"`. Expected: all pass.
-- [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: thumbnail addresses from imageinfo"`.
+- [x] **Step 2:** Run `sbt "core/testOnly *ImageInfoSpec"`. Expected: the two new cases do not compile.
+- [x] **Step 3:** Implement. The oracle line gains `iiurlwidth`.
+- [x] **Step 4:** Run `sbt "core/testOnly *ImageInfoSpec *BindingsOracleSpec"`. Expected: all pass.
+- [x] **Step 5:** Commit: `git add -A core && git commit -m "feat: thumbnail addresses from imageinfo"`.
 
 ### Task 9: `Info` and `CategoryInfo` bindings
+
+**Status:** done; review clean; the recorded fixture was read in full (synthetic ids, `example.org`); paraminfo snapshots recorded for `info` and `categoryinfo`.
+
 
 **Files:**
 - Create: `MAIN/modules/Info.scala`, `MAIN/modules/CategoryInfo.scala`, `MAIN/model/Protection.scala`, `MAIN/model/CategoryInfo.scala`
@@ -712,10 +840,10 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   /** Response tier: selected. */
   object Info:
     val default        // always present, Gate.Always: contentmodel, pagelanguage: Option[String]; touched: Option[Instant];
-                       // lastrevid: Option[Long]; length: Option[Int]; redirect: Boolean; newpage: Boolean (key "new")
+                       // lastrevid: Option[Long] (optionalId); length: Option[Int]; redirect: Boolean; newpage: Boolean (key "new")
     val url            // fullurl, editurl, canonicalurl: Option[String], each Gate.anyOf("url")
     val protection     // optional[Vector[Protection]]("protection") ++ optional[Vector[String]]("restrictiontypes", Gate.anyOf("protection"))
-    val talkid         // optional[Long]("talkid")
+    val talkid         // optionalId("talkid")
     val displaytitle   // optional[String]("displaytitle")
     def apply(): PropModule["info", default.Row]
     def apply[N <: Tuple, V <: Tuple](fields: Fields[N, V]): PropModule["info", RowOf[N, V]]
@@ -731,7 +859,7 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   ```
 - Rules: `inprop` is `Multi` of `fields.values` sorted, omitted when empty; `Info.decode` is `fields.decode(page)` and `Info.merge` is `fields.merge`, so a fragment without info keys neither fails nor erases. `CategoryInfo.decode` reads the page's `categoryinfo` object; `merge` is `orElse`.
 
-- [ ] **Step 1: Record and sanitise the fixture.** Needs the network once, with `MEDIAWIKI4S_USER_AGENT` set to the operator's agent:
+- [x] **Step 1: Record and sanitise the fixture.** Needs the network once, with `MEDIAWIKI4S_USER_AGENT` set to the operator's agent:
   ```bash
   curl -sS --get -A "${MEDIAWIKI4S_USER_AGENT:?set an operator User-Agent}" https://test.wikipedia.org/w/api.php \
     --data-urlencode action=query --data-urlencode "prop=info|categoryinfo" \
@@ -740,18 +868,21 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
     --data-urlencode format=json --data-urlencode formatversion=2 | python3 -m json.tool --indent 2
   ```
   Save to `RES/info/pages.json` after replacing: the category's title with `Category:Example`; for `Main Page`, `pageid` with 101, `talkid` with 102, `lastrevid` with 201, `length` with 1234 and `protection` with `[{"type":"edit","level":"sysop","expiry":"infinity"}]`; for the category, `pageid` with 103, `lastrevid` with 203, `length` with 56 and `categoryinfo` with `{"size":3,"pages":1,"files":1,"subcats":1,"hidden":false}`; every `touched` with `2026-01-01T00:00:00Z`; every URL host with `example.org`. If the recorded category has no `categoryinfo`, record another category.
-- [ ] **Step 2: Write the failing tests.** `info(pairs*)` = `Step.api` of `"action" -> "query", "titles" -> "Main Page|Category:Example|NoSuchPageXyz123"` plus `pairs`; results are picked by title, because the server does not keep input order: `byTitle(t)` = the result whose `title` is `Some(t)`. The first four cases are `InfoSpec`, the last is `CategoryInfoSpec`.
+- [x] **Step 2: Write the failing tests.** `info(pairs*)` = `Step.api` of `"action" -> "query", "titles" -> "Main Page|Category:Example|NoSuchPageXyz123"` plus `pairs`; results are picked by title, because the server does not keep input order: `byTitle(t)` = the result whose `title` is `Some(t)`. The first four cases are `InfoSpec`, the last is `CategoryInfoSpec`.
   - `"Info" should "send no inprop by default and read the always-present fields"`: `info("prop" -> "info")(pages)`: `byTitle("Main Page")` is `Found(101L, 0, "Main Page", p, _)` with `(p.info.contentmodel, p.info.touched, p.info.lastrevid, p.info.length, p.info.redirect) shouldBe (Some("wikitext"), Some(Instant.parse("2026-01-01T00:00:00Z")), Some(201L), Some(1234), false)`; `byTitle("NoSuchPageXyz123") shouldBe Missing(Some("NoSuchPageXyz123"), None)`.
   - `it should "send the selection as sorted inprop and read its fields"`: `info("prop" -> "info", "inprop" -> "protection|talkid|url")(pages)` for `Info(Info.default ++ Info.url ++ Info.protection ++ Info.talkid)`: for the props `p` of `Main Page`: `p.info.fullurl shouldBe Some("https://example.org/wiki/Main_Page")`; `p.info.protection.get.head shouldBe Protection("edit", "sysop", "infinity")`; `p.info.talkid shouldBe Some(102L)`.
   - `it should "keep its values when a later or an earlier fragment has no info keys"`: for `full = Info.default.decode(…the page object of Main Page…)` and `bare = Info.default.decode(ujson.Obj("pageid" -> 101))`: `Info.default.merge(full, bare).touched` and `Info.default.merge(bare, full).touched` are both defined; `bare.redirect shouldBe false`.
   - `"the row" should "hold exactly the props requested"`: `typeCheckErrors("wiki.query.titles(Seq(\"A\")).prop(Info()).pages.all.collect { case Found(_, _, _, p, _) => p.revisions }").head.message should include("value revisions is not a member of")`.
   - `"CategoryInfo" should "read a category's counts and be None elsewhere"`: `info("prop" -> "info|categoryinfo")(pages)` for `.prop(Info()).prop(CategoryInfo())`: `Category:Example` has `p.categoryinfo shouldBe Some(model.CategoryInfo(3, 1, 1, 1))`; `Main Page` has `None`.
-- [ ] **Step 3:** Run `sbt "core/testOnly ua.org.wikimedia.mediawiki4s.modules.InfoSpec ua.org.wikimedia.mediawiki4s.modules.CategoryInfoSpec"`. Expected: does not compile.
-- [ ] **Step 4:** Implement the two bindings and the two models (each with a upickle `Reader`).
-- [ ] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
-- [ ] **Step 6:** Commit: `git add -A core && git commit -m "feat: Info and CategoryInfo prop modules"`.
+- [x] **Step 3:** Run `sbt "core/testOnly ua.org.wikimedia.mediawiki4s.modules.InfoSpec ua.org.wikimedia.mediawiki4s.modules.CategoryInfoSpec"`. Expected: does not compile.
+- [x] **Step 4:** Implement the two bindings and the two models (each with a upickle `Reader`).
+- [x] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
+- [x] **Step 6:** Commit: `git add -A core && git commit -m "feat: Info and CategoryInfo prop modules"`.
 
 ### Task 10: `CategoryMembers` and `EmbeddedIn` as list and as generator
+
+**Status:** done; review clean; `ListModule` extends `PagedCall`, so `wiki.pager(CategoryMembers(…))` is unchanged; the generator form is checked by the oracle.
+
 
 **Files:**
 - Modify: `MAIN/modules/CategoryMembers.scala`, `TEST/modules/CategoryMembersSpec.scala`
@@ -783,7 +914,7 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
     def apply(title: String): ListModule[EmbeddedInPage] & GeneratorModule   // .limitMax
   ```
 
-- [ ] **Step 1: Create the fixtures.**
+- [x] **Step 1: Create the fixtures.**
 
 ```json
 // RES/embeddedin/page1.json
@@ -792,7 +923,7 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
 {"batchcomplete":true,"query":{"embeddedin":[{"pageid":3,"ns":10,"title":"Template:Example/doc"}]}}
 ```
 
-- [ ] **Step 2: Write the failing tests.** Every existing case of `CategoryMembersSpec` stays unchanged and must keep passing. Added there:
+- [x] **Step 2: Write the failing tests.** Every existing case of `CategoryMembersSpec` stays unchanged and must keep passing. Added there:
   - `"CategoryMembers" should "give its parameters a g prefix as a generator"`: `CategoryMembers(CategoryMembersParams("Category:Example").namespace(6).limitMax).generatorParams.toMap shouldBe Map("generator" -> Single("categorymembers"), "gcmtitle" -> Single("Category:Example"), "gcmnamespace" -> Multi(Seq("6")), "gcmlimit" -> Single("max"))`.
   - `it should "generate the page set of a query"`: `Step.api("action" -> "query", "generator" -> "categorymembers", "gcmtitle" -> "Category:Example", "gcmlimit" -> "max")(Reply.json(QueryTestKit.pagesJson(Seq("Article One"))))`: `wiki.query.generator(CategoryMembers("Category:Example")).pages.all.map(_.title) shouldBe Vector(Some("Article One"))`.
 
@@ -800,12 +931,15 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   - `"EmbeddedIn" should "follow the continuation and read the redirect flag"`: `first(page1)`, the same plus `"eicontinue" -> "0|3", "continue" -> "-||"` (`page2`): for `r = wiki.pager(EmbeddedIn("Template:Example")).all`: `r.map(_.title) shouldBe Vector("Article One", "Article Two", "Template:Example/doc")`; `r.map(_.redirect) shouldBe Vector(false, true, false)`.
   - `"EmbeddedInParams" should "yield prefixed wire names"`: `EmbeddedInParams("Template:Example").namespace(0, 6).limit(10).filterRedir("nonredirects").toParams.toMap shouldBe Map("eititle" -> Single("Template:Example"), "einamespace" -> Multi(Seq("0", "6")), "eilimit" -> Single("10"), "eifilterredir" -> Single("nonredirects"))`; `EmbeddedInParams.byPageId(7L).toParams shouldBe Vector("eipageid" -> Single("7"))`.
   - `"EmbeddedIn" should "serve as a generator"`: `EmbeddedIn("Template:Example").generatorParams.toMap shouldBe Map("generator" -> Single("embeddedin"), "geititle" -> Single("Template:Example"), "geilimit" -> Single("max"))`.
-- [ ] **Step 3:** Run `sbt "core/testOnly *EmbeddedInSpec ua.org.wikimedia.mediawiki4s.modules.CategoryMembersSpec"`. Expected: does not compile.
-- [ ] **Step 4:** Implement `EmbeddedIn`; rebuild `CategoryMembers` on `ListModule.generator`.
-- [ ] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS, including the stream specs that page `CategoryMembers`.
-- [ ] **Step 6:** Commit: `git add -A core && git commit -m "feat: CategoryMembers and EmbeddedIn as list modules and as generators"`.
+- [x] **Step 3:** Run `sbt "core/testOnly *EmbeddedInSpec ua.org.wikimedia.mediawiki4s.modules.CategoryMembersSpec"`. Expected: does not compile.
+- [x] **Step 4:** Implement `EmbeddedIn`; rebuild `CategoryMembers` on `ListModule.generator`.
+- [x] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS, including the stream specs that page `CategoryMembers`.
+- [x] **Step 6:** Commit: `git add -A core && git commit -m "feat: CategoryMembers and EmbeddedIn as list modules and as generators"`.
 
 ### Task 11: The flagship acceptance test
+
+**Status:** done; reviewed, one fix round: the first fixtures had a hand-built continuation, so the structure was re-recorded with a 55-page generator (response 1 `{rvcontinue, continue: "||info|imageinfo"}` with no generator key; response 2 `batchcomplete`) and mirrored with synthetic values.
+
 
 **Files:**
 - Create (recorded, sanitised): `RES/flagship/batch1_part1.json`, `RES/flagship/batch1_part2.json`, `RES/flagship/batch2.json`
@@ -815,7 +949,7 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
 - Consumes: `CategoryMembers` as generator (Task 10), `Info` (Task 9), `Revisions` (Task 7), `ImageInfo` (Task 8), the engine (Task 6).
 - Produces: the three fixtures, which Projects 3 to 5 may reuse.
 
-- [ ] **Step 1: Record.** Needs the network once. `CATEGORY` is a category of a public wiki holding 56 to 500 files; with `gcmlimit=55` the server returns content for 50 revisions per response, so the first batch takes two responses. Write the responses outside the repository:
+- [x] **Step 1: Record.** Needs the network once. `CATEGORY` is a category of a public wiki holding 56 to 500 files; with `gcmlimit=55` the server returns content for 50 revisions per response, so the first batch takes two responses. Write the responses outside the repository:
   ```bash
   MEDIAWIKI4S_RECORD_CATEGORY="${CATEGORY:?}" python3 - <<'EOF'
   import json, os, tempfile, urllib.parse, urllib.request
@@ -835,12 +969,12 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   EOF
   ```
   Expected: response 1 has no `batchcomplete` and a `continue` with `rvcontinue`; response 2 has `batchcomplete` and a `continue` with `gcmcontinue`; response 3 is the second generator batch. If response 1 already has `batchcomplete`, the category is too small: choose another.
-- [ ] **Step 2: Trim and sanitise** into the three fixtures (1 into `batch1_part1`, 2 into `batch1_part2`, 3 into `batch2`):
+- [x] **Step 2: Trim and sanitise** into the three fixtures (1 into `batch1_part1`, 2 into `batch1_part2`, 3 into `batch2`):
   - Keep three pages in both parts of batch 1, in the order A, B, C in both files: two whose `revisions` arrive in response 1 (A, B) and one whose `revisions` arrive only in response 2 (C). Keep one page in `batch2` (D) and delete that file's `continue`, keeping `batchcomplete`.
   - Replace, per page n = 1 to 4 with letter A to D: `title` with `File:Example {letter}.jpg`; `pageid` with `100{n}`; `revid` and `lastrevid` with `200{n}`; `parentid` with `0`; revision `user` with `ExampleUser`; revision `timestamp` with `2026-01-0{n}T00:00:00Z`; `touched` with `2026-01-0{n}T12:00:00Z`; slot `content` with `Example description {letter}`; `length` with `21`; imageinfo `user` with `ExampleUploader`; imageinfo `timestamp` with `2025-12-0{n}T00:00:00Z`; `size` with `100{n}`, `width` with `640`, `height` with `480`; `url` with `https://example.org/files/Example_{letter}.jpg`; `descriptionurl` with `https://example.org/wiki/File:Example_{letter}.jpg`; `descriptionshorturl` with `https://example.org/w/index.php?curid=100{n}`.
   - Replace `rvcontinue` with `1003|2003` and `gcmcontinue` with `file|EXAMPLE-D|1004`; keep each `continue.continue` value as recorded.
   - Read the result once more: any other value naming a person, an account or a host is replaced with `ExampleUser` or `example.org`.
-- [ ] **Step 3: Write the failing test.** In `FlagshipSpec`:
+- [x] **Step 3: Write the failing test.** In `FlagshipSpec`:
   ```scala
   val rev = Revisions.ids ++ Revisions.timestamp ++ Revisions.user ++ Revisions.content
   val ii = ImageInfo.timestamp ++ ImageInfo.user ++ ImageInfo.url ++ ImageInfo.size
@@ -856,10 +990,13 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   - `it should "hold one generator batch at a time"`: `files(wiki).batches.all.map(_.pages.size) shouldBe Vector(3, 1)`; with a fresh script, `files(wiki).pages.take(3) should have size 3` and `backend.remaining shouldBe 1`.
   - `it should "show the unmerged fragments on request"`: for `f = files(wiki).fragments.all`: `f should have size 7`; the third fragment (page C of the first response) has `props.revisions shouldBe empty`.
   - `it should "not compile when a field or prop that was not requested is read"`: each of `typeCheckErrors("files(wiki).pages.all.collect { case Found(_, _, _, p, _) => p.revisions.head.comment }")`, `… p.imageinfo.head.sha1 }` and `… p.categoryinfo }` has a first message that includes `is not a member of`.
-- [ ] **Step 4:** Run `sbt "core/testOnly *FlagshipSpec"`. Expected: PASS with no change to main code. A failure here is a defect of Tasks 6 to 10: fix it there, with a test in that task's spec.
-- [ ] **Step 5:** Commit: `git add -A core && git commit -m "test: flagship read, a generator with info, revisions and imageinfo as one typed call"`.
+- [x] **Step 4:** Run `sbt "core/testOnly *FlagshipSpec"`. Expected: PASS with no change to main code. A failure here is a defect of Tasks 6 to 10: fix it there, with a test in that task's spec.
+- [x] **Step 5:** Commit: `git add -A core && git commit -m "test: flagship read, a generator with info, revisions and imageinfo as one typed call"`.
 
 ### Task 12: `Namespace`, `SiteInfo` and the `siteinfo` binding
+
+**Status:** done; review clean; `Extension.name` is an `Option[String]`; the recorded fixture comes from a wiki in another language with case-sensitive namespaces, so the recorded-site assertions differ from the English examples in the tests below.
+
 
 **Files:**
 - Create: `MAIN/title/Namespace.scala`, `MAIN/title/SiteInfo.scala`, `MAIN/modules/SiteInfo.scala`
@@ -891,7 +1028,7 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
       def mediaWikiVersion: Option[(Int, Int)]  // "MediaWiki 1.43.0" gives (1, 43)
     final case class NamespaceAlias(id: Int, alias: String)
     final case class Interwiki(prefix: String, url: String, local: Boolean, language: Option[String])
-    final case class Extension(name: String, `type`: Option[String], version: Option[String], url: Option[String])
+    final case class Extension(name: Option[String], `type`: Option[String], version: Option[String], url: Option[String])
     def fromJson(query: ujson.Obj): SiteInfo    // the `query` object of a meta=siteinfo response
   ```
   and the binding (package `modules`; a file that needs both refers to the model as `title.SiteInfo`):
@@ -909,26 +1046,29 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   ```
 - Rules: the request is `ApiRequest("query", ("meta" -> Single("siteinfo")) +: params.toParams)`. `fromJson`: `general` is required (its absence is a `NoSuchElementException`, which `Wiki.call` reports as `DecodeError`); `namespaces` is an object keyed by id whose entries hold `id`, `name`, `canonical`, `case`, and the flags `subpages` and `content`; `namespacealiases`, `interwikimap` and `extensions` are arrays; a section that was not requested is empty; an unknown `case` value is read as `FirstLetter`. `Extension` deliberately has no author field.
 
-- [ ] **Step 1: Record and sanitise the fixture.** Needs the network once:
+- [x] **Step 1: Record and sanitise the fixture.** Needs the network once:
   ```bash
   curl -sS --get -A "${MEDIAWIKI4S_USER_AGENT:?set an operator User-Agent}" https://test.wikipedia.org/w/api.php \
     --data-urlencode action=query --data-urlencode meta=siteinfo \
     --data-urlencode "siprop=general|namespaces|namespacealiases|interwikimap|extensions" \
     --data-urlencode format=json --data-urlencode formatversion=2 | python3 -m json.tool --indent 2
   ```
-  Save to `RES/siteinfo/site.json` after: setting in `general` `sitename` to `Example Wiki`, `server` to `https://example.org`, `servername` to `example.org`, `base` to `https://example.org/wiki/Main_Page`, `wikiid` to `examplewiki`, and every other URL host in `general` to `example.org`; trimming `interwikimap` to the entries with prefix `w`, `commons` and `de`; trimming `extensions` to its first two entries and replacing every `author` value with `ExampleUser` and dropping `credits` keys. Keep `namespaces` and `namespacealiases` whole. Read the result once more for any name of a person.
-- [ ] **Step 2: Write the failing tests** (`site` = `title.SiteInfo.fromJson(ujson.read(fx("/siteinfo", "site"))("query").obj)`):
+  Save to `RES/siteinfo/site.json` after: setting in `general` `sitename` to `Example Wiki`, `server` to `https://example.org`, `servername` to `example.org`, `base` to `https://example.org/wiki/Main_Page`, `wikiid` to `examplewiki`, and every other URL host in `general` to `example.org`; trimming `interwikimap` and `extensions` to their first five entries (changed during execution: the first version kept three prefixes and two extensions); replacing every `author` value with `ExampleUser` and dropping `credits` keys. Keep `namespaces` and `namespacealiases` whole. Read the result once more for any name of a person.
+- [x] **Step 2: Write the failing tests** (`site` = `title.SiteInfo.fromJson(ujson.read(fx("/siteinfo", "site"))("query").obj)`):
   - `"SiteInfo.fromJson" should "read the general section"`: `(site.general.sitename, site.general.server, site.general.wikiid) shouldBe ("Example Wiki", Some("https://example.org"), Some("examplewiki"))`; `site.general.caseRule shouldBe Namespace.Case.FirstLetter`; `site.general.mediaWikiVersion.get should be >= ((1, 43))`; `site.general.raw("sitename").str shouldBe "Example Wiki"`.
-  - `it should "read namespaces, aliases, the interwiki map and extensions"`: for `ns = site.namespaces.map(n => n.id -> n).toMap`: `(ns(0).name, ns(1).name, ns(6).canonical, ns(-1).canonical) shouldBe ("", "Talk", Some("File"), Some("Special"))`; `ns(0).content shouldBe true`; `site.namespaces.map(_.id) shouldBe sorted`; `site.namespaceAliases should contain(SiteInfo.NamespaceAlias(6, "Image"))`; `site.interwikiMap.map(_.prefix) should contain allOf ("w", "commons", "de")`; `site.interwikiMap.forall(_.url.contains("$1")) shouldBe true`; `site.extensions should have size 2`.
+  - `it should "read namespaces, aliases, the interwiki map and extensions"`: for `ns = site.namespaces.map(n => n.id -> n).toMap`: `(ns(0).name, ns(1).name, ns(6).canonical, ns(-1).canonical) shouldBe ("", "Talk", Some("File"), Some("Special"))`; `ns(0).content shouldBe true`; `site.namespaces.map(_.id) shouldBe sorted`; `site.namespaceAliases should contain(SiteInfo.NamespaceAlias(6, "Image"))`; `site.interwikiMap should have size 5`; `site.interwikiMap.forall(_.url.contains("$1")) shouldBe true`; `site.extensions should have size 5`.
   - `it should "leave a section that was not requested empty, and need general"`: for `g = ujson.Obj("general" -> ujson.read(fx("/siteinfo", "site"))("query")("general"))`: `title.SiteInfo.fromJson(g).namespaces shouldBe empty`; `title.SiteInfo.fromJson(ujson.Obj())` throws `NoSuchElementException`.
   - `"mediaWikiVersion" should "parse the generator text"`: with `generator` `"MediaWiki 1.43.0"` gives `Some((1, 43))`; `"MediaWiki 1.46.0-wmf.5"` gives `Some((1, 46))`; `"Other"` gives `None`.
   - `"modules.SiteInfo" should "ask for the five sections and decode them"`: `Step.api("action" -> "query", "meta" -> "siteinfo", "siprop" -> "general|namespaces|namespacealiases|interwikimap|extensions")(Reply.fixture("/siteinfo", "site"))`: `wiki.call(modules.SiteInfo()).general.sitename shouldBe "Example Wiki"`; `backend.assertExhausted()`.
-- [ ] **Step 3:** Run `sbt "core/testOnly *SiteInfoSpec"`. Expected: does not compile.
-- [ ] **Step 4:** Implement the three files.
-- [ ] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
-- [ ] **Step 6:** Commit: `git add -A core && git commit -m "feat: SiteInfo, Namespace and the siteinfo binding"`.
+- [x] **Step 3:** Run `sbt "core/testOnly *SiteInfoSpec"`. Expected: does not compile.
+- [x] **Step 4:** Implement the three files.
+- [x] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
+- [x] **Step 6:** Commit: `git add -A core && git commit -m "feat: SiteInfo, Namespace and the siteinfo binding"`.
 
 ### Task 13: `Title` and `TitleCodec`
+
+**Status:** done; reviewed, one fix round (512 bytes for `Special:`, a leading `:` after the split, canonical then alias then local name, `Locale.ROOT` also in `WikiConfig`'s host lower-casing); the recorded-site case was re-derived from the fixture, so it differs from the English examples below.
+
 
 **Files:**
 - Create: `MAIN/title/Title.scala`, `MAIN/title/TitleCodec.scala`
@@ -960,14 +1100,14 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   1. Replace `_` and the characters U+00A0, U+1680, U+180E, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000 with a space; collapse runs of spaces; trim.
   2. Drop one leading `:` and trim.
   3. Split at the first `#`: what follows is the fragment (`None` when empty); trim what precedes.
-  4. Take the text before the first `:`, trimmed. If it names a namespace (local name, canonical name or alias, compared after `toLowerCase(Locale.ROOT)`; namespace 0 has no name and is never matched), that is the namespace and the trimmed remainder is the text. Else, if its lower-case form is an interwiki prefix, `interwiki` is that prefix, the namespace is 0 and the remainder is kept as written. Else the namespace is 0 and the text is whole. Only the first prefix is examined.
+  4. Take the text before the first `:`, trimmed. If it names a namespace (local name, canonical name or alias, compared after `toLowerCase(Locale.ROOT)`; a name several kinds share resolves canonical first, then alias, then local name; namespace 0 has no name and is never matched), that is the namespace and the trimmed remainder is the text. Else, if its lower-case form is an interwiki prefix, `interwiki` is that prefix, the namespace is 0 and the remainder is kept as written. Else the namespace is 0 and the text is whole. Only the first prefix is examined.
   5. An empty text without an interwiki prefix is `Empty`.
-  6. The first of `< > [ ] | { }`, U+0000 to U+001F or U+007F in the text is `IllegalCharacter`.
+  6. The first of `< > [ ] | { }`, U+0000 to U+001F or U+007F in the text is `IllegalCharacter`; so is a `:` at the start of the text, which would otherwise make `normalize` not idempotent (`::Talk:Foo`).
   7. Without an interwiki prefix and when the namespace's rule is `FirstLetter`, the first code point is replaced by `Character.toUpperCase(codePoint)`.
-  8. A text longer than `MaxBytes` bytes in UTF-8 is `TooLong(bytes)`.
-- `format` uses the namespace's local name; namespace 0 has no prefix. The server stays the authority on normalisation: relative paths, percent sequences, tilde runs and the 512-byte allowance of `Special:` are left to it.
+  8. A text longer than `MaxBytes` bytes in UTF-8 (512 for namespace -1, `Special:`) is `TooLong(bytes)`.
+- `format` uses the namespace's local name; namespace 0 has no prefix. The server stays the authority on normalisation: relative paths, percent sequences and tilde runs are left to it, and the codec is more lenient than the server in places (`Talk:File:X` is accepted). The 512-byte allowance of `Special:` is applied (changed during execution: the first version applied 255 bytes to every namespace and rejected `Special:` titles the server accepts).
 
-- [ ] **Step 1: Write the failing tests.** `codec = TitleCodec(site)` where `site` is built in the spec, with `General` of `caseRule = FirstLetter` and:
+- [x] **Step 1: Write the failing tests.** `codec = TitleCodec(site)` where `site` is built in the spec, with `General` of `caseRule = FirstLetter` and:
   - namespaces `(id, name, canonical, rule)`: `(-1, "Спеціальна", "Special", FirstLetter)`, `(0, "", none, FirstLetter)`, `(1, "Talk", "Talk", FirstLetter)`, `(4, "Example Wiki", "Project", FirstLetter)`, `(6, "Файл", "File", FirstLetter)`, `(10, "Шаблон", "Template", FirstLetter)`, `(14, "Категорія", "Category", FirstLetter)`, `(100, "Lexeme", none, CaseSensitive)`;
   - aliases `(6, "Image")`, `(4, "EW")`; interwiki prefixes `w`, `commons`.
 
@@ -998,12 +1138,15 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   - `"same" should "compare normalised titles and ignore the fragment"`: `same("main_Page", "Main Page#x")` and `same("File:A.jpg", "image:a.jpg")` are `true`; `same("Lexeme:a", "Lexeme:A")` and `same("Bad<Title", "Bad<Title")` are `false`.
   - `"namespaceId" should "know local names, canonical names and aliases whatever their case"`: `namespaceId("файл")`, `namespaceId("FILE")` and `namespaceId("image")` are `Some(6)`; `namespaceId("example_wiki")` is `Some(4)`; `namespaceId("")` and `namespaceId("Nope")` are `None`; `codec.namespace(100).map(_.caseRule) shouldBe Some(Namespace.Case.CaseSensitive)`.
   - `"TitleCodec" should "be built from a recorded site"`: for `c = TitleCodec(…the SiteInfo of RES/siteinfo/site.json…)`: `c.normalize("image:example.jpg") shouldBe Right("File:Example.jpg")`; `c.parse("project:about").map(_.ns) shouldBe Right(4)`; `c.parse("w:Example").map(_.interwiki) shouldBe Right(Some("w"))`.
-- [ ] **Step 2:** Run `sbt "core/testOnly *TitleCodecSpec"`. Expected: does not compile.
-- [ ] **Step 3:** Implement `Title`, `TitleError` and `TitleCodec`.
-- [ ] **Step 4:** Run `sbt "core/test" scalafmtCheckAll`, then `grep -nE "sttp|Wiki\b|ApiRequest" core/src/main/scala/ua/org/wikimedia/mediawiki4s/title/{Title,TitleCodec,Namespace}.scala`. Expected: PASS; the grep prints nothing.
-- [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: TitleCodec, title normalisation as a pure value built from SiteInfo"`.
+- [x] **Step 2:** Run `sbt "core/testOnly *TitleCodecSpec"`. Expected: does not compile.
+- [x] **Step 3:** Implement `Title`, `TitleError` and `TitleCodec`.
+- [x] **Step 4:** Run `sbt "core/test" scalafmtCheckAll`, then `grep -nE "sttp|Wiki\b|ApiRequest" core/src/main/scala/ua/org/wikimedia/mediawiki4s/title/{Title,TitleCodec,Namespace}.scala`. Expected: PASS; the grep prints nothing.
+- [x] **Step 5:** Commit: `git add -A core && git commit -m "feat: TitleCodec, title normalisation as a pure value built from SiteInfo"`.
 
 ### Task 14: `SiteOps`, the read half of `PageOps`, `wiki.site` and `wiki.pages`
+
+**Status:** done; reviewed, one fix round (a stable `Future` case, redirect text documented, five coverage cases); `exists` answers `false` for a special page.
+
 
 **Files:**
 - Create: `MAIN/SiteOps.scala`, `MAIN/PageOps.scala`
@@ -1011,7 +1154,7 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
 - Test: `TEST/SiteOpsSpec.scala`, `TEST/PageOpsSpec.scala`
 
 **Interfaces:**
-- Consumes: `QueryBuilder.pages`, `batches`, `collect` (Task 6), `Revisions` (Task 7), `modules.SiteInfo` (Task 12), `TitleCodec` (Task 13), `ApiRuntime.unsafeCell` (Project 1).
+- Consumes: `QueryBuilder.pages`, `batches` (Task 6), `Revisions` (Task 7), `modules.SiteInfo` (Task 12), `TitleCodec` (Task 13), `ApiRuntime.unsafeCell` (Project 1).
 - Produces, verbatim from the spec's pins:
   ```scala
   final case class PageText(pageId: Long, title: String, revId: Long, timestamp: Instant, content: String)
@@ -1034,11 +1177,11 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
 - Rules:
   - `text`/`texts` run `wiki.query.titles(…).prop(Revisions(Revisions.ids ++ Revisions.timestamp ++ Revisions.content))`. A `Found` page becomes `Found(…, PageText(pageId, title, revid, timestamp, content), raw)`; a `Found` page without a revision or without readable main-slot content is a `DecodeError`; a `Known` page becomes `Missing(Some(title), None)` (it has no local text); the other cases pass through. Results come in response order, batch after batch.
   - `text` returns the first result: `Found` gives `Some`, `Missing` gives `None`; `Invalid`, `Special` and `Interwiki` fail with `ApiError("invalidtitle", …)` naming the title.
-  - `exists` runs `wiki.query.titles(titles).batches` with no prop. For each input title of a batch, the answer is whether the page titled `batch.titles.resolve(input)` is `Found` or `Known`; anything else, and no such page, is `false`. No `redirects` is sent: a redirect page exists.
+  - `exists` runs `wiki.query.titles(titles).batches` with no prop. For each input title of a batch, the answer is whether the page titled `batch.titles.resolve(input)` is `Found` or `Known`; anything else, and no such page, is `false`. No `redirects` is sent: a redirect page exists. Each input is sent in NFC form and the answer map is keyed by the input as given, so two spellings with one NFC form are one request value and two keys; a special page answers `false`, because the server reports no existence for it (changed during execution).
   - `revisionIds` runs `wiki.query.generator(g).prop(Revisions(Revisions.ids ++ Revisions.timestamp))` and collects one `PageRevision` per `Found` page; other results are skipped.
   - `SiteOps` keeps `Option[(SiteInfo, TitleCodec)]` in a `Cell` allocated when the `Wiki` is built (allocation only). `info` and `titleCodec` send `modules.SiteInfo()` only while the cell is empty; two first calls racing may both fetch, and the later one wins.
 
-- [ ] **Step 1: Write the failing tests.** `text(titles)` = `Step.api("action" -> "query", "prop" -> "revisions", "rvprop" -> "content|ids|timestamp", "rvslots" -> "main", "titles" -> titles)`; `at` = `Instant.parse("2026-01-01T00:00:00Z")`; `one` = `{"batchcomplete":true,"query":{"pages":[{"pageid":101,"ns":0,"title":"Example","revisions":[{"revid":201,"parentid":200,"timestamp":"2026-01-01T00:00:00Z","slots":{"main":{"contentmodel":"wikitext","contentformat":"text/x-wiki","content":"Example text"}}}]}]}}`; `gone(titles)` = a reply whose pages are `{"ns":0,"title":t,"missing":true}`.
+- [x] **Step 1: Write the failing tests.** `text(titles)` = `Step.api("action" -> "query", "prop" -> "revisions", "rvprop" -> "content|ids|timestamp", "rvslots" -> "main", "titles" -> titles)`; `at` = `Instant.parse("2026-01-01T00:00:00Z")`; `one` = `{"batchcomplete":true,"query":{"pages":[{"pageid":101,"ns":0,"title":"Example","revisions":[{"revid":201,"parentid":200,"timestamp":"2026-01-01T00:00:00Z","slots":{"main":{"contentmodel":"wikitext","contentformat":"text/x-wiki","content":"Example text"}}}]}]}}`; `gone(titles)` = a reply whose pages are `{"ns":0,"title":t,"missing":true}`.
 
   `PageOpsSpec`:
   - `"text" should "return the current revision's text"`: `text("Example")(Reply.json(one))`: `wiki.pages.text("Example") shouldBe Some(PageText(101L, "Example", 201L, at, "Example text"))`.
@@ -1052,12 +1195,15 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   `SiteOpsSpec`:
   - `"site.info" should "be fetched once per Wiki"`: one step `Step.api("action" -> "query", "meta" -> "siteinfo", "siprop" -> "general|namespaces|namespacealiases|interwikimap|extensions")(Reply.fixture("/siteinfo", "site"))`: `wiki.site.info.general.sitename shouldBe "Example Wiki"`; `wiki.site.info` again and `wiki.site.titleCodec.normalize("image:example.jpg") shouldBe Right("File:Example.jpg")`; `backend.sent should have size 1`; `(wiki.site eq wiki.site) shouldBe true`.
   - `it should "not fetch when the Wiki is built, and fail inside F"`: `Wiki(TestWiki.config, ScriptedBackend.sync())` sends nothing; on `ScriptedBackend.future()` (no step), `wiki.site.info` is a failed `Future`.
-- [ ] **Step 2:** Run `sbt "core/testOnly *PageOpsSpec *SiteOpsSpec"`. Expected: does not compile.
-- [ ] **Step 3:** Implement `SiteOps`, `PageOps` and the two members on `Wiki`.
-- [ ] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
-- [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: wiki.site and the read half of wiki.pages"`.
+- [x] **Step 2:** Run `sbt "core/testOnly *PageOpsSpec *SiteOpsSpec"`. Expected: does not compile.
+- [x] **Step 3:** Implement `SiteOps`, `PageOps` and the two members on `Wiki`.
+- [x] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
+- [x] **Step 5:** Commit: `git add -A core && git commit -m "feat: wiki.site and the read half of wiki.pages"`.
 
 ### Task 14a: Source-independent records
+
+**Status:** done; reviewed, one fix round (a tested purity allow-list, a tie rule in `FileSummary.fromVersions`, `fromPrefixed` without a colon, one record selection run through the engine); the Boolean `unregistered` field was added to tell an imported name from an unknown id.
+
 
 **Files:**
 - Create: `MAIN/record/Sha1.scala`, `MAIN/record/Contributor.scala`, `MAIN/record/Visibility.scala`, `MAIN/record/PageRecord.scala`, `MAIN/record/RevisionRecord.scala`, `MAIN/record/FileVersionRecord.scala`, `MAIN/record/FileSummary.scala`, `MAIN/record/AccountRecord.scala`
@@ -1077,7 +1223,7 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   object Revisions:
     val temp          // flag("temp", Gate.anyOf("user", "userid"))
     val sha1hidden    // flag("sha1hidden", Gate.anyOf("sha1"))
-    /** ids ++ timestamp ++ user ++ userid ++ userhidden ++ anon ++ temp ++ comment ++ commenthidden ++ size ++ sha1 ++ sha1hidden ++ flags */
+    /** ids ++ timestamp ++ user ++ userid ++ unregistered ++ userhidden ++ anon ++ temp ++ comment ++ commenthidden ++ size ++ sha1 ++ sha1hidden ++ flags */
     val recordFields
     /** recordFields ++ content ++ slots */
     val recordFieldsWithContent
@@ -1088,13 +1234,14 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   object ImageInfo:
     val anon, temp    // flag("{name}", Gate.anyOf("user", "userid"))
     val filehidden    // flag("filehidden", Gate.Always)
-    /** timestamp ++ user ++ userid ++ userhidden ++ anon ++ temp ++ comment ++ commenthidden ++ size ++ sha1 ++ mime ++ url ++ archivename ++ filehidden */
+    /** timestamp ++ user ++ userid ++ unregistered ++ userhidden ++ anon ++ temp ++ comment ++ commenthidden ++ size ++ sha1 ++ mime ++ url ++ archivename ++ filehidden */
     val recordFields
     def toRecord(file: Title, row: recordFields.Row): FileVersionRecord
   ```
 - Rules:
   - `Sha1.fromHex` accepts exactly 40 hexadecimal characters in either case and stores lower case. `Sha1.fromBase36` accepts 1 to 31 characters of `0-9a-z`, converts through `BigInt` and left-pads the hexadecimal form to 40. Anything else is `None`. `base36` left-pads to 31.
   - `Contributor.from`: `hidden` gives `Some(Hidden)`; no user name gives `None`; `temporary` gives `Temporary(id, name)` (`None` without an id); `anonymous` gives `Ip(name)`; no user id gives `None`; user id 0 gives `Unregistered(name)`; otherwise `Named(id, name)`.
+  - `Revisions` and `ImageInfo` have a Boolean field `unregistered` (true exactly when the server sends `userid: 0`), part of both `recordFields`; the conversions restore `Some(0)` from it, because `userid` is an `optionalId` and reads 0 as `None` (changed during execution: the cases need to tell an imported name from an unknown id).
   - A revision's contributor is `Contributor.from(user, userid, hidden = userhidden, anonymous = anon, temporary = temp)`; an upload's is the same from the image row.
   - A revision's `visibility` is `Visibility(contentHidden = sha1hidden || the main slot's texthidden, commentHidden = commenthidden, contributorHidden = userhidden)`; from `toRecord`, which has no slots, `contentHidden = sha1hidden`. A file version's is `Visibility(contentHidden = filehidden, commentHidden = commenthidden, contributorHidden = userhidden)`.
   - `RevisionRecord.sha1` is `Sha1.fromHex` of the API's value. `contentModel` is the main slot's `contentmodel` and `content` its text; both are `None` from `toRecord`.
@@ -1103,7 +1250,7 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   - The two conversions of `Revisions` have different names because both row types erase to tuples and cannot be overloads.
   - The shared model is the packages `title` and `record`. Their sources import nothing whose path starts with `sttp.` or with `ua.org.wikimedia.mediawiki4s.` followed by `api`, `query`, `session`, `modules` or `model`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   `Sha1Spec` (the pair is the hash of empty text, as MediaWiki stores it):
   - `"Sha1" should "hold one form for both encodings"`: `Sha1.fromBase36("phoiac9h4m842xq45sp7s6u21eteeq1").map(_.hex) shouldBe Some("da39a3ee5e6b4b0d3255bfef95601890afd80709")`; `Sha1.fromHex("DA39A3EE5E6B4B0D3255BFEF95601890AFD80709").map(_.base36) shouldBe Some("phoiac9h4m842xq45sp7s6u21eteeq1")`; `Sha1.fromHex("da39a3ee5e6b4b0d3255bfef95601890afd80709") shouldBe Sha1.fromBase36("phoiac9h4m842xq45sp7s6u21eteeq1")`. If the base 36 constant does not convert, compute it with `BigInt(hex, 16).toString(36)`, correct the constant here and say so in the commit message.
   - `it should "pad short values"`: `Sha1.fromBase36("1").map(_.hex) shouldBe Some("0" * 39 + "1")`; `Sha1.fromHex("0" * 39 + "1").map(_.base36) shouldBe Some("0" * 30 + "1")`.
@@ -1127,12 +1274,15 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
 
   `SharedModelPuritySpec`:
   - `"The shared model" should "import nothing from HTTP, the API layers or the API models"`: locate `core/src/main/scala/ua/org/wikimedia/mediawiki4s` under `sys.props("user.dir")`, falling back to `src/main/scala/ua/org/wikimedia/mediawiki4s`; for every `.scala` file under its `title` and `record` folders, no line matches `^\s*import\s+(sttp\.|ua\.org\.wikimedia\.mediawiki4s\.(api|query|session|modules|model)\b)`; the test fails naming the file and line number, and fails if it finds no source file at all.
-- [ ] **Step 2:** Run `sbt "core/testOnly *Sha1Spec *RecordsSpec *SharedModelPuritySpec *TitleCodecSpec"`. Expected: `Sha1Spec`, `RecordsSpec` and the new `TitleCodecSpec` cases do not compile (`record` does not exist).
-- [ ] **Step 3:** Implement the eight record files, the flags added to `Revisions` and `ImageInfo`, the record selections and conversions, `Title.fromPrefixed` and the `TitleCodec` constructor from parts. If `SiteInfo.scala` or `TitleCodec.scala` from Tasks 12 and 13 trip the purity test, move the offending decoder into `MAIN/modules/SiteInfo.scala`.
-- [ ] **Step 4:** Run the command of Step 2, then `sbt -Dsbt.color=false test`. Expected: all pass.
-- [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: source-independent records and record selections for revisions, info and imageinfo"`.
+- [x] **Step 2:** Run `sbt "core/testOnly *Sha1Spec *RecordsSpec *SharedModelPuritySpec *TitleCodecSpec"`. Expected: `Sha1Spec`, `RecordsSpec` and the new `TitleCodecSpec` cases do not compile (`record` does not exist).
+- [x] **Step 3:** Implement the eight record files, the flags added to `Revisions` and `ImageInfo`, the record selections and conversions, `Title.fromPrefixed` and the `TitleCodec` constructor from parts. If `SiteInfo.scala` or `TitleCodec.scala` from Tasks 12 and 13 trip the purity test, move the offending decoder into `MAIN/modules/SiteInfo.scala`.
+- [x] **Step 4:** Run the command of Step 2, then `sbt -Dsbt.color=false test`. Expected: all pass.
+- [x] **Step 5:** Commit: `git add -A core && git commit -m "feat: source-independent records and record selections for revisions, info and imageinfo"`.
 
 ### Task 15: The paraminfo oracle over the new bindings
+
+**Status:** done; review clean; `ParamInfoOracle.generatorViolations` added, `embeddedin` paraminfo recorded, no binding needed fixing; `Wiki.guarded` turns a non-`WikiError` thrown by a decoder into a `DecodeError` inside `F`.
+
 
 **Files:**
 - Modify: `KIT/ParamInfoOracle.scala`, `TEST/modules/BindingsOracleSpec.scala`
@@ -1149,41 +1299,78 @@ Where the interim cases went: "no title" and "more than 50" are pinned in Task 6
   ```
 - Rules: the `generator` value must be the module's name, the module must have `generator = true`, and the name must be an option of the `generator` parameter of `query`; every other parameter must start with `g` and, without it, pass `violations` against the generator module alone.
 
-- [ ] **Step 1: Record the fixtures** with Project 1's command (its Task 14, Step 1), for the modules `query+info query+categoryinfo query+embeddedin query+siteinfo`, and sanitise the same way.
-- [ ] **Step 2: Write the failing tests** in `BindingsOracleSpec` (`check`, `modules` and `c` as Project 1 defined them; `wiki = Wiki(TestWiki.config, ScriptedBackend.sync())`; `split(request)` = the request's parameters partitioned into those named `generator` or starting with `gcm` or `gei`, and the rest):
+- [x] **Step 1: Record the fixtures** with Project 1's command (its Task 14, Step 1), for the modules `query+info query+categoryinfo query+embeddedin query+siteinfo`, and sanitise the same way.
+- [x] **Step 2: Write the failing tests** in `BindingsOracleSpec` (`check`, `modules` and `c` as Project 1 defined them; `wiki = Wiki(TestWiki.config, ScriptedBackend.sync())`; `split(request)` = the request's parameters partitioned into those named `generator` or starting with `gcm` or `gei`, and the rest):
   - `"every binding" should "send only parameters and enum values that paraminfo lists"` gains, each `shouldBe empty`:
     - for `flagship = wiki.query.generator(CategoryMembers(CategoryMembersParams("Category:Example").namespace(6).limitMax)).prop(Info(Info.default ++ Info.url ++ Info.protection ++ Info.talkid ++ Info.displaytitle)).prop(Revisions(Revisions.ids ++ Revisions.timestamp ++ Revisions.content)).prop(ImageInfo(ImageInfo.all)).prop(CategoryInfo()).redirects().requests(50).head`: `generatorViolations(split(flagship)._1, modules("categorymembers").head, modules("query").head)` and `check(flagship.copy(params = split(flagship)._2), "query", "info", "revisions", "imageinfo", "categoryinfo")`;
     - `check(EmbeddedIn(EmbeddedInParams("Template:Example").namespace(0, 6).limit(10).filterRedir("nonredirects")).request.continued(c("eicontinue")), "query", "embeddedin")` and `generatorViolations(EmbeddedIn("Template:Example").generatorParams, modules("embeddedin").head, modules("query").head)`;
     - `check(SiteInfo().request, "query", "siteinfo")`;
     - `check(wiki.query.revIds(Seq(1L, 2L)).prop(Revisions(Revisions.ids)).requests(50).head, "query", "revisions")`.
   - `"the oracle" should "report a generator parameter the module lacks and a module that cannot generate"`: `generatorViolations(Vector("generator" -> Single("categorymembers"), "gcmbogus" -> Single("x")), modules("categorymembers").head, modules("query").head) should have size 1`; `generatorViolations(Vector("generator" -> Single("info")), modules("info").head, modules("query").head) should not be empty`.
-- [ ] **Step 3:** Run `sbt "core/testOnly *BindingsOracleSpec"`. Expected: does not compile (`generatorViolations` missing).
-- [ ] **Step 4:** Implement `generatorViolations`. If the first test reports a violation, the binding is wrong, not the fixture: fix the binding and add the case to its spec.
-- [ ] **Step 5:** Run `sbt test testkit/compile scalafmtCheckAll`. Expected: PASS.
-- [ ] **Step 6:** Commit: `git add -A core testkit && git commit -m "test: check the query bindings and generator parameters against recorded paraminfo"`.
+- [x] **Step 3:** Run `sbt "core/testOnly *BindingsOracleSpec"`. Expected: does not compile (`generatorViolations` missing).
+- [x] **Step 4:** Implement `generatorViolations`. If the first test reports a violation, the binding is wrong, not the fixture: fix the binding and add the case to its spec.
+- [x] **Step 5:** Run `sbt test testkit/compile scalafmtCheckAll`. Expected: PASS.
+- [x] **Step 6:** Commit: `git add -A core testkit && git commit -m "test: check the query bindings and generator parameters against recorded paraminfo"`.
 
 ### Task 16: Live flagship test and `CLAUDE.md`
+
+**Status:** done; the live `FlagshipIntegrationSpec` passed once; `CLAUDE.md` was rewritten and, after review, two statements about `Info` and `thumb` were corrected; the single-file `imageinfo` history gap was not written (Task 8b).
+
 
 **Files:**
 - Test: `TEST/query/FlagshipIntegrationSpec.scala`
 - Modify: `CLAUDE.md` (`GEMINI.md` and `QWEN.md` are symlinks and follow it)
 
-- [ ] **Step 1: Write the live test,** `taggedAs Integration`, on the host and category of `TEST/modules/CategoryMembersIntegrationSpec.scala`:
+- [x] **Step 1: Write the live test,** `taggedAs Integration`, on the host and category of `TEST/modules/CategoryMembersIntegrationSpec.scala`:
   - `"the flagship read" should "stream complete file pages from a live wiki"`: for `result = Wiki(host).query.generator(CategoryMembers(CategoryMembersParams(category).namespace(6).limit(20))).prop(Info()).prop(Revisions(Revisions.ids ++ Revisions.timestamp ++ Revisions.content)).prop(ImageInfo(ImageInfo.timestamp ++ ImageInfo.url ++ ImageInfo.size)).pages.take(30)`: `result should have size 30`; every item is a `Found` with `ns shouldBe 6`; the page ids are distinct; every `props.revisions` has size 1 with `content` defined; every `props.imageinfo.head.url` and `props.info.touched` is defined. (A limit of 20 and 30 items taken cross a generator batch.)
-- [ ] **Step 2:** Run `sbt "core/testOnly *FlagshipIntegrationSpec"`. Expected: 0 tests run (the tag is excluded). Run `MEDIAWIKI4S_INTEGRATION=1 sbt "core/testOnly *FlagshipIntegrationSpec"` with `MEDIAWIKI4S_USER_AGENT` set. Expected: PASS.
-- [ ] **Step 3: Rewrite these sections of `CLAUDE.md`,** keeping "Privacy rules", "Build & Development Commands" and "Looking Up Library Sources":
+- [x] **Step 2:** Run `sbt "core/testOnly *FlagshipIntegrationSpec"`. Expected: 0 tests run (the tag is excluded). Run `MEDIAWIKI4S_INTEGRATION=1 sbt "core/testOnly *FlagshipIntegrationSpec"` with `MEDIAWIKI4S_USER_AGENT` set. Expected: PASS.
+- [x] **Step 3: Rewrite these sections of `CLAUDE.md`,** keeping "Privacy rules", "Build & Development Commands" and "Looking Up Library Sources":
   - **Architecture / Layering:** add the query engine (`query/`: `QueryBuilder`, `QueryRun`, `Fields`, `PropModule`, `ListModule`, `PageResult`, `TitleMap`), `title/` (`SiteInfo`, `Namespace`, `Title`, `TitleCodec`), `wiki.query`, `wiki.site`, `wiki.pages`; the flagship call as the one example; `pages` emits complete pages at `batchcomplete`, `fragments` what each response holds. Remove the paragraph on imageinfo `Props` and its link to `docs/superpowers/specs/2026-04-18-imageinfo-props-design.md`.
   - **Adding a New API Action:** a `prop=` module is a `{Module}Params` class plus an object with one `Fields` value per prop value (`required`, `optional`, `flag`, `computed`; label is the response key; `Gate.Always` for fields sent by default, `Gate.anyOf` for a field that either of several props brings) and an `apply` returning `PropModule["{name}", …]` whose `decode` tolerates a fragment without its keys. A `list=` module is `ListModule.apply`, or `ListModule.generator` when paraminfo marks it as a generator. Then: fixtures under `core/src/test/resources/{module}/`, a scripted spec, a recorded paraminfo fixture and a line in `BindingsOracleSpec`. No change to `Wiki`, `QueryBuilder` or the stream modules.
   - **Testing:** compile-time tests use `scala.compiletime.testing.typeCheckErrors`; rows are read by field name.
-  - **Known gaps:** drop "`ImageInfoPage` has no flag for invalid titles", the sentinel line and "no batching beyond 50 targets". Add: the multi-value limit is 50 until Project 3 reads `apihighlimits`; a single-file `imageinfo` query returns the whole upload history; `badrevids` are not reported; `TitleCodec` leaves percent sequences, relative paths and the `Special:` length allowance to the server.
-- [ ] **Step 4:** Run `grep -nE "Props\b|imageInfo\(|revisionsByTitle|ImageInfoPage" CLAUDE.md`. Expected: no output.
-- [ ] **Step 5:** Commit: `git add -A core CLAUDE.md && git commit -m "docs: describe the query engine and how to write a prop or list module"`.
+  - **Known gaps:** drop "`ImageInfoPage` has no flag for invalid titles", the sentinel line and "no batching beyond 50 targets". Add: the multi-value limit is 50 until Project 3 reads `apihighlimits`; `badrevids` are not reported; `TitleCodec` leaves percent sequences and relative paths to the server. (Changed during execution: the single-file `imageinfo` history gap was not written, because Task 8b ended that behaviour; the codec applies the `Special:` allowance.)
+- [x] **Step 4:** Run `grep -nE "Props\b|imageInfo\(|revisionsByTitle|ImageInfoPage" CLAUDE.md`. Expected: no output.
+- [x] **Step 5:** Commit: `git add -A core CLAUDE.md && git commit -m "docs: describe the query engine and how to write a prop or list module"`.
 
 ### Task 17: Full verification
 
-- [ ] **Step 1:** Run `sbt clean compile test scalafmtCheckAll`. Expected: every suite in `core`, `cats`, `zio`, `pekko` passes offline; `testkit` compiles; `core` compiles with no warning; no formatting error.
-- [ ] **Step 2:** Run `MEDIAWIKI4S_INTEGRATION=1 sbt test` with `MEDIAWIKI4S_USER_AGENT` set to an operator agent. Expected: the `Integration` cases pass.
-- [ ] **Step 3:** Run `git grep -nE "getOrElse\(\"\"\)|getOrElse\(0L?\)" -- core/src/main/scala/ua/org/wikimedia/mediawiki4s/modules core/src/main/scala/ua/org/wikimedia/mediawiki4s/query`. Expected: no output (no sentinel default in a binding or in the engine).
-- [ ] **Step 4:** Run `git status --short build.sbt core testkit cats zio pekko CLAUDE.md`. Expected: empty, or formatting fixes from Step 1. Stage those paths with `git add -A build.sbt core testkit cats zio pekko CLAUDE.md` and run `python3 scripts/check-private-strings.py --staged`. Expected: no hit. A hit is fixed in the file, never bypassed and never quoted.
-- [ ] **Step 5:** Run `python3 scripts/check-private-strings.py --range origin/main..HEAD`. Expected: no file or message hit from this plan's commits. The recorded fixtures of Tasks 9, 11, 12 and 15 are the likeliest place for one: re-read them if it reports any.
-- [ ] **Step 6:** Commit what Step 4 staged, if anything: `git commit -m "chore: query engine verification fixes"`.
+**Status:** done; the full offline run was green with no warning, the private-strings range check passed, and the one sentinel hit (`Invalid.reason`) was resolved after the final review by making it an `Option`; the live specs were run one at a time during their tasks, not as one run (see the open questions).
+
+
+- [x] **Step 1:** Run `sbt clean compile test scalafmtCheckAll`. Expected: every suite in `core`, `cats`, `zio`, `pekko` passes offline; `testkit` compiles; `core` compiles with no warning; no formatting error.
+- [ ] **Step 2:** Run `MEDIAWIKI4S_INTEGRATION=1 sbt test` with `MEDIAWIKI4S_USER_AGENT` set to an operator agent. Expected: the `Integration` cases pass. (Not done as one run: no operator contact was configured. `FlagshipIntegrationSpec` and `RevisionsIntegrationSpec` each passed once on their own with the default User-Agent; see "Open questions for the owner".)
+- [x] **Step 3:** Run `git grep -nE "getOrElse\(\"\"\)|getOrElse\(0L?\)" -- core/src/main/scala/ua/org/wikimedia/mediawiki4s/modules core/src/main/scala/ua/org/wikimedia/mediawiki4s/query`. Expected: no output (no sentinel default in a binding or in the engine).
+- [x] **Step 4:** Run `git status --short build.sbt core testkit cats zio pekko CLAUDE.md`. Expected: empty, or formatting fixes from Step 1. Stage those paths with `git add -A build.sbt core testkit cats zio pekko CLAUDE.md` and run `python3 scripts/check-private-strings.py --staged`. Expected: no hit. A hit is fixed in the file, never bypassed and never quoted.
+- [x] **Step 5:** Run `python3 scripts/check-private-strings.py --range origin/main..HEAD`. Expected: no file or message hit from this plan's commits. The recorded fixtures of Tasks 9, 11, 12 and 15 are the likeliest place for one: re-read them if it reports any.
+- [x] **Step 6:** Commit what Step 4 staged, if anything: `git commit -m "chore: query engine verification fixes"`.
+
+## Deferred minor findings
+
+Do early in Project 3: `Fields.Distinct` with an abstract row type prints a long match-type reduction instead of saying which evidence to declare. Decide before Project 5 extracts `title`: the names `modules.SiteInfo` and `title.SiteInfo`, and `modules.CategoryInfo` and `model.CategoryInfo`, clash.
+
+From the per-task reviews and the whole-branch review; none blocked the merge, each is a candidate for the project that next touches the code:
+
+- *Task 2.* `Fields.values` for alternative gates depends on field order (correct, not minimal).
+- *Task 3.* The warm-up compiled nothing, so only the second measured run supports the timing (a reversed-order run would be stricter); the 30-term `++` chain is one very long line.
+- *Task 4.* `ListModule.decodeBatch` throws a `ujson` exception when `query` is not an object; `TitleMap.resolve`'s start expression is hard to read; the truncation test checks only an upper bound on the message length.
+- *Task 5.* No test of the parameter order for a generator combined with a prop and redirects; `grouped(0)` gives an unhelpful message for a non-positive limit or page limit; the test kit's `counter.decode` reads a non-array as empty.
+- *Task 6.* Requests are re-chunked on every step (O(n) per step); merging a page's fragments copies the earlier object each time; a cycle across batch boundaries (G1, G2, G1) is not detected because the pager holds no position.
+- *Task 6a.* A non-positive chunk size with an empty explicit page set fails instead of giving an empty result (unpinned); only one malformed value is tested for the overflow rule.
+- *Task 7.* `RevisionSlot.flag` duplicates `Fields.readFlag`; `rvslots=*` is not oracle-checked; history on an invalid title is untested; a slot answered with `missing: true` reads as all-`None` with no flag; no test of a negative or non-integer id for `optionalId`.
+- *Task 8.* `ImageInfoParams.prop` is public but ignored by the binding (remove it when parameters are generated in Project 4); `val all` has no type annotation; in `Revisions.history` a page that is not an object fails with `ujson.Value.InvalidData` instead of `IllegalArgumentException` (untested either way); `filehidden`/`suppressed` and `duration` are not bound.
+- *Task 8b.* The rewrite edge cases are untested (several declining modules, a name already finished, a generator part of `-`, more than one `||`); the generator tests mix `gcmcontinue` keys with the kit's `links` generator; a `*/` is misplaced in the design document.
+- *Task 8a.* No test that a second `urlwidth` replaces the first.
+- *Task 9.* The flag merge (`||`) is untested for `Info`; `Protection` edge cases (cascade, source, a missing required key) are untested; `CategoryInfo` decode errors do not name the key; one test name says "decode without failing" and decodes nothing; there is an unrequested `CategoryInfo.apply(params)` overload.
+- *Task 10.* `filterRedir` takes any string (generated enums come with Project 4); the generator-form oracle check covers `type` only.
+- *Task 11.* The emit-once case does not assert that `imageinfo` has size 1; `pager should not be null` is near-vacuous.
+- *Task 12.* No `wiki.call` test of a malformed siteinfo body (the generic wrapping is tested in `WikiSpec`); an unknown `case` value maps to `FirstLetter` silently (as specified).
+- *Task 13.* `format` of a namespace id the site does not list gives no prefix (documented; an explicit contract needs a signature change); `Talk:File:X` and `Talk:w:x` are accepted although MediaWiki rejects a talk title that names another namespace, so the docs must not claim parity; a leading byte-order mark and bidi marks are kept; `ǆ` upper-cases to U+01C4; two aliases that collide resolve by list order, not by lowest id.
+- *Task 14a.* `contributorOf` and `reportsUserIdZero` live in `Revisions` and serve `ImageInfo` too; a malformed `sha1` reads as `None` silently; `toRecord` and `toRecordWithContent` repeat a 12-argument call; the purity check inspects only the first line of a multi-line brace import.
+- *Task 15.* The `ListModule` failure on a non-array list key is asserted on `decodeBatch`, not through `wiki.pager`.
+- *Whole branch.* `Info.toRecord` and `Revisions.toRecord` accept only the exact record row, not a wider selection; `limit(n)` of the params classes validates nothing while `urlwidth` throws eagerly; `SharedModelPuritySpec` checks import lines only; `TestFixtures.loadFixture` duplicates `Fixtures.load`; `model/CategoryMember.scala` is in Scala 2 style; a generator token given to a titles query is sent with stray keys.
+
+## Open questions for the owner
+
+- Should the historical documents that describe removed code be deleted or marked as historical? They are `docs/superpowers/specs/2026-03-31-revisions-design.md`, `docs/superpowers/specs/2026-04-18-imageinfo-props-design.md`, `docs/superpowers/plans/2026-03-31-revisions.md`, `docs/superpowers/plans/2026-03-31-deduplicate-revisions-module.md`, `docs/superpowers/plans/2026-03-31-optional-revision-content.md` and `reports/MediaWiki API client design.md`.
+- All live specs were run one at a time during execution with the default User-Agent, not as one `MEDIAWIKI4S_INTEGRATION=1 sbt test` run with an operator contact. Task 17's step 2 asks for that run; should it be done before landing?
+- The multi-value limit stays 50 until Project 3 reads `apihighlimits`. Is that still the intended order?

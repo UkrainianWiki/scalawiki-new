@@ -77,3 +77,16 @@ class TitleMapSpec extends AnyFlatSpec with Matchers:
     val later = TitleMap(Map("a" -> "A2"), Map.empty, Map.empty)
     (earlier ++ later).normalized shouldBe Map("a" -> "A2")
   }
+
+  "fromQuery" should "decode a percent-encoded from when the entry says fromencoded" in {
+    val encoded = TitleMap.fromQuery(
+      ujson.Obj(
+        "normalized" -> ujson.Arr(
+          ujson.Obj("fromencoded" -> true, "from" -> "Caf%C3%A9_x", "to" -> "Caf\u00e9 x"),
+          ujson.Obj("fromencoded" -> false, "from" -> "a%20b", "to" -> "A%20b")
+        )
+      )
+    )
+    encoded.resolve("Caf\u00e9_x") shouldBe "Caf\u00e9 x"
+    encoded.normalized.keySet shouldBe Set("Caf\u00e9_x", "a%20b")
+  }

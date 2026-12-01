@@ -40,14 +40,16 @@ final class QueryBuilder[F[_], N <: Tuple, V <: Tuple] private[mediawiki4s] (
   def redirects(): QueryBuilder[F, N, V] = new QueryBuilder(wiki, pageSet, modules, true)
 
   /** Complete pages, one batch per step: the fragments of a page are merged by each module's
-    * `merge` until `batchcomplete`, and each page is emitted once. A continuation it hands out is a
-    * complete resume token for an equal query.
+    * `merge` until `batchcomplete`, and each page is emitted once per chunk of the page set; the
+    * same page reached from two chunks (two spellings of one title, two redirects to one target) is
+    * emitted in each. A continuation it hands out is a complete resume token for an equal query.
     */
   def pages: Pager[F, PageResult[RowOf[N, V]]] = run.pages
 
-  /** What each response holds, one response per step, without merging. Its continuations resume
-    * `fragments` only: handed to `pages` or `batches` in the middle of a batch, they would give
-    * partial pages as complete ones.
+  /** What each response holds, one response per step, without merging. A continuation it takes at
+    * the end of a batch resumes any of the three pagers; one it takes inside a batch is marked and
+    * resumes `fragments` only: `pages` and `batches` refuse it inside `F`, since they would give
+    * the rest of the batch as complete pages.
     */
   def fragments: Pager[F, PageResult[RowOf[N, V]]] = run.fragments
 
@@ -64,12 +66,6 @@ final class QueryBuilder[F[_], N <: Tuple, V <: Tuple] private[mediawiki4s] (
       resolveRedirects
     ).batches
       .foldLeft(TitleMap.empty)(_ ++ _.titles)
-
-  /** Complete pages that `pf` is defined at. */
-  private[mediawiki4s] def collect[B](
-      pf: PartialFunction[PageResult[RowOf[N, V]], B]
-  ): Pager[F, B] =
-    run.collect(pf)
 
   private def run: QueryRun[F, RowOf[N, V]] =
     val labels = modules.map(_.name: String)

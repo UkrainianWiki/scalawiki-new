@@ -51,7 +51,7 @@ object SiteInfo:
     * one is a `NoSuchElementException`); a section that was not requested is empty. A malformed
     * entry fails with an `IllegalArgumentException` that names the section and the entry.
     */
-  def fromJson(query: ujson.Obj): SiteInfo =
+  private[mediawiki4s] def fromJson(query: ujson.Obj): SiteInfo =
     val general = query("general").obj
     SiteInfo(
       readGeneral(general),

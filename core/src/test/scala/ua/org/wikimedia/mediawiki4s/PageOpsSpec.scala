@@ -118,6 +118,24 @@ class PageOpsSpec extends AnyFlatSpec with Matchers:
     backend.assertExhausted()
   }
 
+  it should "end the invalid-title message once, with or without the server's reason" in {
+    val (backend, wiki) = sync(
+      text("Bad<Title")(
+        pages(
+          """{"title":"Bad<Title","invalidreason":"The title contains \"<\".","invalid":true}"""
+        )
+      ),
+      text("Bad<Title")(Reply.json(QueryTestKit.pagesJson(Nil, Some("Bad<Title")))),
+      text("Bad<Title")(pages("""{"title":"Bad<Title","invalid":true}"""))
+    )
+    intercept[ApiError](wiki.pages.text("Bad<Title")).info shouldBe
+      "Bad title \"Bad<Title\": The title contains \"<\"."
+    intercept[ApiError](wiki.pages.text("Bad<Title")).info shouldBe
+      "Bad title \"Bad<Title\": bad title."
+    intercept[ApiError](wiki.pages.text("Bad<Title")).info shouldBe "Bad title \"Bad<Title\"."
+    backend.assertExhausted()
+  }
+
   "texts" should "batch by the multi-value limit" in {
     val titles = (1 to 51).map(i => s"T$i")
     val (backend, wiki) = sync(
@@ -144,7 +162,7 @@ class PageOpsSpec extends AnyFlatSpec with Matchers:
       .all shouldBe Vector(
       Missing(Some("File:Shared.jpg"), None),
       Special("Special:RecentChanges"),
-      Invalid("Bad<Title", "bad title"),
+      Invalid("Bad<Title", Some("bad title")),
       Interwiki("w:Foo", "w")
     )
     backend.assertExhausted()
@@ -310,6 +328,24 @@ class PageOpsSpec extends AnyFlatSpec with Matchers:
       )
     )
     wiki.pages.exists(Seq("no_such_page")) shouldBe Map("no_such_page" -> false)
+    backend.assertExhausted()
+  }
+
+  private val decomposed = "Cafe\u0301"
+  private val composed = "Caf\u00e9"
+
+  "exists" should "send the NFC form of a decomposed title and key the answer by the input" in {
+    val (backend, wiki) =
+      sync(exists(composed)(pages(s"""{"pageid":104,"ns":0,"title":"$composed"}""")))
+    wiki.pages.exists(Seq(decomposed)) shouldBe Map(decomposed -> true)
+    backend.assertExhausted()
+  }
+
+  it should "send one title for two spellings with the same NFC form and answer for both" in {
+    val (backend, wiki) =
+      sync(exists(composed)(pages(s"""{"pageid":104,"ns":0,"title":"$composed"}""")))
+    wiki.pages.exists(Seq(decomposed, composed)) shouldBe
+      Map(decomposed -> true, composed -> true)
     backend.assertExhausted()
   }
 

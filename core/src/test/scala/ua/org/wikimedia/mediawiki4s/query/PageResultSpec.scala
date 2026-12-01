@@ -18,14 +18,14 @@ class PageResultSpec extends AnyFlatSpec with Matchers:
       case Known(6, "File:Shared.jpg", 7, _) =>
     }
     page("""{"title":"Bad<Title","invalidreason":"bad","invalid":true}""") shouldBe
-      Invalid("Bad<Title", "bad")
+      Invalid("Bad<Title", Some("bad"))
     page("""{"ns":-1,"title":"Special:Version","special":true}""") shouldBe
       Special("Special:Version")
     intercept[NoSuchElementException](page("""{"ns":0,"title":"A"}"""))
   }
 
-  it should "give an empty reason for an invalid title without one" in {
-    page("""{"title":"Bad<Title","invalid":true}""") shouldBe Invalid("Bad<Title", "")
+  it should "give no reason for an invalid title without one" in {
+    page("""{"title":"Bad<Title","invalid":true}""") shouldBe Invalid("Bad<Title", None)
   }
 
   it should "not evaluate props for a page without any" in {
