@@ -1,6 +1,7 @@
 package ua.org.wikimedia.mediawiki4s.codegen
 
 import java.nio.charset.StandardCharsets
+import java.util.Locale
 import java.util.regex.Pattern
 
 /** Reads a hand-kept tab-separated file: comment lines (`#`) and blank lines are skipped, each
@@ -49,11 +50,12 @@ object ModuleNames:
     val pairs = entries.map { (number, fields) =>
       val Vector(path, name) = fields: @unchecked
       val segments = Words.pathSegments(path)
-      def joined(parts: Vector[String]) = parts.flatMap(Words.split).mkString.toLowerCase
+      def joined(parts: Vector[String]) =
+        parts.flatMap(Words.split).mkString.toLowerCase(Locale.ROOT)
       val allowed = Set(joined(segments.takeRight(1)), joined(segments))
       if !Naming.isIdentifier(name) || !Character.isUpperCase(name.codePointAt(0)) then
         throw TsvFile.bad(number, s"'$name' is not an identifier that starts with a capital: $name")
-      if !allowed(name.toLowerCase) || name.exists(c => !c.isLetterOrDigit) then
+      if !allowed(name.toLowerCase(Locale.ROOT)) || name.exists(c => !c.isLetterOrDigit) then
         throw TsvFile.bad(
           number,
           s"'$name' is not the name of module '$path' (its last segment, or all segments, " +

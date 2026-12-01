@@ -73,6 +73,25 @@ class NamingSpec extends AnyFlatSpec with Matchers:
     Naming.identifier("namespace") shouldBe "namespace"
   }
 
+  it should "put macro and this in backticks, which Scala 3 reserves too" in {
+    Naming.identifier("macro") shouldBe "`macro`"
+    Naming.identifier("this") shouldBe "`this`"
+  }
+
+  "argument" should "put using in backticks, as it would open a using clause" in {
+    Naming.argument("using") shouldBe "`using`"
+    Naming.identifier("using") shouldBe "using"
+  }
+
+  it should "otherwise name an argument as identifier does" in {
+    Naming.argument("type") shouldBe "`type`"
+    Naming.argument("macro") shouldBe "`macro`"
+    Naming.argument("this") shouldBe "`this`"
+    Seq("inline", "opaque", "open", "transparent", "infix", "end", "extension", "derives", "as")
+      .foreach(name => Naming.argument(name) shouldBe name)
+    an[IllegalArgumentException] should be thrownBy Naming.argument("a b")
+  }
+
   "enumType" should "capitalise the method name and avoid names the companion uses" in {
     Naming.enumType("type") shouldBe "Type"
     Naming.enumType("offset-dir") shouldBe "OffsetDir"

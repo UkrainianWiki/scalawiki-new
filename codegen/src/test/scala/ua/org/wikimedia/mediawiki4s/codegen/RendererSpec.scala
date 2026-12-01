@@ -304,6 +304,25 @@ class RendererSpec extends AnyFlatSpec with Matchers:
     Seq("def text(", "def ids(", "def toGeneratorParams").foreach(s => text should not include s)
   }
 
+  it should "write using in backticks as an argument and a template variable, not as a method" in {
+    val text = flat(
+      render(
+        action(
+          "probe",
+          param(1, "using").copy(required = true),
+          param(2, "body-{using}"),
+          param(3, "x")
+        )
+      ).source
+    )
+    text should include("def apply(`using`: String): ProbeParams")
+    text should include("\"using\" -> ParamValue.Single(`using`)")
+    text should include("def bodyUsing(`using`: String, value: String): ProbeParams")
+    text should include("\"body-\" + `using`")
+    val method = flat(render(action("probe", param(1, "using"))).source)
+    method should include("def using(value: String): ProbeParams")
+  }
+
   it should "make a required token without a token type an argument of apply" in {
     val m = action(
       "checktoken",
@@ -477,6 +496,15 @@ class RendererSpec extends AnyFlatSpec with Matchers:
     val odd = render(listModule("odd", param(1, "shape", "polygon")))
     flat(odd.source) should include("def shape(value: String): OddParams")
     odd.warnings.exists(w => w.contains("shape") && w.contains("polygon")) shouldBe true
+  }
+
+  it should "write an unknown type name in the scaladoc as an inert code span" in {
+    val hostile = "poly*/gon @see `x` $y"
+    val doc = docOf(render(listModule("odd", param(1, "shape", hostile))).source, "def shape(")
+    flat(doc) should include("`xxshape`: `poly*&#47;gon &#64;see &#96;x&#96; &#36;y`.")
+    flat(render(listModule("odd", param(1, "shape"))).source) should include(
+      "`xxshape`: string."
+    )
   }
 
   it should "write every snapshot string as a literal and make comment text inert" in {

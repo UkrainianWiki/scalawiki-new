@@ -9,6 +9,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
 import scala.jdk.CollectionConverters.*
+import scala.util.Using
 
 class SnapshotSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll:
 
@@ -43,13 +44,17 @@ class SnapshotSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll:
 
   override protected def afterAll(): Unit =
     def delete(path: Path): Unit =
-      if Files.isDirectory(path) then Files.list(path).iterator().asScala.toList.foreach(delete)
+      if Files.isDirectory(path) then
+        Using.resource(Files.list(path))(_.iterator().asScala.toList).foreach(delete)
       Files.delete(path)
     tempDirs.foreach(delete)
 
   private def listing(dir: Path): Vector[String] =
     if !Files.exists(dir) then Vector.empty
-    else Files.list(dir).iterator().asScala.map(_.getFileName.toString).toVector.sorted
+    else
+      Using
+        .resource(Files.list(dir))(_.iterator().asScala.map(_.getFileName.toString).toVector)
+        .sorted
 
   private def manifest(dir: Path): ujson.Value =
     ujson.read(Files.readString(dir.resolve("manifest.json"), StandardCharsets.UTF_8))

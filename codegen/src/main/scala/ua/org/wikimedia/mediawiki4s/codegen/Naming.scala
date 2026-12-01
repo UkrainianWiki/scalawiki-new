@@ -3,7 +3,9 @@ package ua.org.wikimedia.mediawiki4s.codegen
 /** The Scala identifier rules, over the language-neutral `Words`. */
 object Naming:
 
-  /** Scala 3 hard keywords: a name that is one is written in backticks. */
+  /** Scala 3 hard keywords, with `macro` and `this`, which Scala 3 also reserves: a name that is
+    * one is written in backticks.
+    */
   val HardKeywords: Set[String] = Set(
     "abstract",
     "case",
@@ -24,6 +26,7 @@ object Naming:
     "implicit",
     "import",
     "lazy",
+    "macro",
     "match",
     "new",
     "null",
@@ -36,6 +39,7 @@ object Naming:
     "sealed",
     "super",
     "then",
+    "this",
     "throw",
     "trait",
     "true",
@@ -200,6 +204,18 @@ object Naming:
     checked("identifier", name, name)
     if HardKeywords(name) then s"`$name`" else name
 
+  /** Soft keywords that are no argument name as they are: `using` opens a using clause where it
+    * starts a parameter list, and also in an argument list (`f(using)`).
+    */
+  val ArgumentKeywords: Set[String] = Set("using")
+
+  /** `identifier` for the name of an argument or a template variable, which the generated code
+    * declares and also passes on: a hard keyword or one of `ArgumentKeywords` in backticks.
+    */
+  def argument(name: String): String =
+    val id = identifier(name)
+    if ArgumentKeywords(name) then s"`$name`" else id
+
   /** The enum type of a parameter: its method name before rules 4 and 5, capitalised. Throws
     * `IllegalArgumentException` for a name with no usable word.
     */
@@ -219,7 +235,7 @@ object Naming:
     val name = Words.enumValue(wireValue) match
       case Words.EnumValue.Empty               => "Empty"
       case Words.EnumValue.Symbols(codePoints) =>
-        codePoints.map(cp => "U%04X".format(cp)).mkString
+        codePoints.map(cp => "U%04X".formatLocal(java.util.Locale.ROOT, cp)).mkString
       case Words.EnumValue.Named(negated, words) =>
         val joined = words
           .map(capitalise)
@@ -253,7 +269,9 @@ object Naming:
       if cp == '\\' then out.append("\\\\")
       else if cp == '"' then out.append("\\\"")
       else if invisible(cp) then
-        Character.toChars(cp).foreach(c => out.append("\\u%04x".format(c.toInt)))
+        Character
+          .toChars(cp)
+          .foreach(c => out.append("\\u%04x".formatLocal(java.util.Locale.ROOT, c.toInt)))
       else out.appendCodePoint(cp)
     }
     out.append('"').toString

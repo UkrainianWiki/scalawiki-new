@@ -92,6 +92,11 @@ lazy val codegen = project
     Compile / run / fork := true,
     Compile / run / baseDirectory := (ThisBuild / baseDirectory).value,
     Test / unmanagedResourceDirectories += (ThisBuild / baseDirectory).value / "snapshots",
+    // LocaleSpec changes the JVM's default locale: the generator's specs run in a JVM of their own,
+    // one suite after another, started in the locale of sbt's JVM.
+    Test / fork := true,
+    Test / javaOptions ++= Seq("user.language", "user.country")
+      .flatMap(key => sys.props.get(key).map(value => s"-D$key=$value")),
     libraryDependencies ++= Seq(
       "com.lihaoyi" %% "ujson" % "4.4.1",
       "com.softwaremill.sttp.client4" %% "core" % SttpVersion,

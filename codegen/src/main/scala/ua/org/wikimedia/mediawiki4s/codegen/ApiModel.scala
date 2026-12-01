@@ -239,7 +239,8 @@ object ApiModel:
     text.foreach {
       case '\\'                           => out.append("\\\\")
       case '"'                            => out.append("\\\"")
-      case c if Character.isISOControl(c) => out.append("\\u%04x".format(c.toInt))
-      case c                              => out.append(c)
+      case c if Character.isISOControl(c) =>
+        out.append("\\u%04x".formatLocal(java.util.Locale.ROOT, c.toInt))
+      case c => out.append(c)
     }
     out.append('"').toString

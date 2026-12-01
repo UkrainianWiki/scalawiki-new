@@ -237,7 +237,8 @@ object Snapshot:
 
   private def printable(text: String): String =
     val escaped = text.flatMap { c =>
-      if c >= ' ' && c != '\u007f' then c.toString else f"\\u${c.toInt}%04x"
+      if c >= ' ' && c != '\u007f' then c.toString
+      else "\\u%04x".formatLocal(java.util.Locale.ROOT, c.toInt)
     }
     if escaped.length > 80 then escaped.take(80) + "..." else escaped
 
@@ -296,7 +297,10 @@ object Snapshot:
       if writeIfChanged(modulesDirectory.resolve(s"$path.json"), text) then changed = true
     }
     val wanted = paths.map(path => s"$path.json").toSet
-    val present = Files.list(modulesDirectory).iterator().asScala.toList
+    val present =
+      val stream = Files.list(modulesDirectory)
+      try stream.iterator().asScala.toList
+      finally stream.close()
     val stale = present.filter { file =>
       val name = file.getFileName.toString
       Files.isRegularFile(file) && name.endsWith(".json") && !wanted.contains(name)

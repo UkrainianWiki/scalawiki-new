@@ -2,6 +2,7 @@ package ua.org.wikimedia.mediawiki4s.codegen
 
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, LinkOption, Path}
+import java.util.Locale
 
 import scala.jdk.CollectionConverters.*
 
@@ -44,11 +45,12 @@ object Output:
       if !content.startsWith(Header) then
         throw GenerationError(s"$directory/$name: the content does not start with the header")
     }
-    files.keys.toVector.groupBy(_.toLowerCase).toVector.sortBy(_._1).foreach { (_, same) =>
-      if same.size > 1 then
-        throw GenerationError(
-          s"$directory: file names that differ only in case: ${same.sorted.mkString(", ")}"
-        )
+    files.keys.toVector.groupBy(_.toLowerCase(Locale.ROOT)).toVector.sortBy(_._1).foreach {
+      (_, same) =>
+        if same.size > 1 then
+          throw GenerationError(
+            s"$directory: file names that differ only in case: ${same.sorted.mkString(", ")}"
+          )
     }
     if Files.isSymbolicLink(directory) then
       throw GenerationError(s"$directory is a symbolic link; the generator will not follow it")

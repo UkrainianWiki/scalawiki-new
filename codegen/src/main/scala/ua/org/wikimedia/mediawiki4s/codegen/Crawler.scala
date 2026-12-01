@@ -26,7 +26,11 @@ object Crawler:
 
   /** At most 40 characters of `text`, control characters escaped. */
   private def shown(text: String): String =
-    text.take(40).flatMap(c => if c.isControl then f"\\u${c.toInt}%04x" else c.toString)
+    text
+      .take(40)
+      .flatMap(c =>
+        if c.isControl then "\\u%04x".formatLocal(java.util.Locale.ROOT, c.toInt) else c.toString
+      )
 
   /** The version of the wiki, then `main` and every module reachable through `submodules`. */
   def crawl(endpoint: Uri, userAgent: String, backend: SyncBackend): Crawl =
