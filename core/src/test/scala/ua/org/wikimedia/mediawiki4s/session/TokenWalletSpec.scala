@@ -178,6 +178,25 @@ class TokenWalletSpec extends AnyFlatSpec with Matchers:
     finally pool.shutdownNow()
   }
 
+  "a declined fetch" should "fail its caller only, record nothing and let a waiting caller fetch" in {
+    // `parasitic` runs every step on the calling thread, so the second caller waits for the permit
+    // while the first one's fetch is pending.
+    given ExecutionContext = ExecutionContext.parasitic
+    val wallet = new TokenWallet[Future](ApiRuntime.futureRuntime, new FutureMonad())
+    val declining = Promise[String]()
+    var fetchCount = 0
+    val first = wallet.get("csrf")(declining.future)
+    val second = wallet.get("csrf") {
+      fetchCount += 1
+      Future.successful("csrf-2+\\")
+    }
+    second.isCompleted shouldBe false
+    declining.failure(new TokenWallet.Declined)
+    a[TokenWallet.Declined] should be thrownBy Await.result(first, 10.seconds)
+    Await.result(second, 10.seconds) shouldBe "csrf-2+\\"
+    fetchCount shouldBe 1
+  }
+
   "clear and invalidate" should "return at once when called from inside a fetch" in {
     // The fetch runs inside the wallet's permit, as a re-login during a token fetch does.
     var calls = 0

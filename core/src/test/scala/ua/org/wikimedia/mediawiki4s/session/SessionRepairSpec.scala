@@ -570,3 +570,141 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     logins(scripted.sent) shouldBe 2
     scripted.assertExhausted()
   }
+
+  // The generation is checked again once the token is resolved, just before the send.
+
+  /** A logged-in request for a token of `tokenType`, answering `{tokenType}-1+\`. */
+  private def tokenStep(tokenType: String, step: Seq[(String, String)] => Reply => Step): Step =
+    step(Seq("action" -> "query", "meta" -> "tokens", "type" -> tokenType))(
+      Reply.json(
+        s"""{"batchcomplete":true,"query":{"tokens":{"${tokenType}token":"$tokenType-1+\\\\"}}}"""
+      )
+    )
+  private def userToken(tokenType: String): Step = tokenStep(tokenType, p => Step.user(p*))
+  private def anonymousToken(tokenType: String): Step = tokenStep(tokenType, p => Step.api(p*))
+
+  /** Each sent request as its action, with the token type of a token request. */
+  private def sequence(sent: Seq[SentRequest]): Seq[String] =
+    sent.map(r => r.params("action") + r.params.get("type").fold("")("/" + _))
+
+  private val loginSequence = Seq("query/login", "login", "query")
+
+  "a repaired request whose session switches account while it waits for its token" should "surface the badtoken and send nothing more" in {
+    given ExecutionContext = ExecutionContext.global
+    val scripted = ScriptedBackend.future(
+      (TestSession.login() ++ Seq(TestSession.csrf(), eStep(badtoken), userToken("rollback")) ++
+        otherLogin)*
+    )
+    val held = PipelineTesting.Held(scripted)
+    val editSent = TestSession.login().size + 2
+    val editAnswer = held.hold(editSent)
+    val rollbackAnswer = held.hold(editSent + 1)
+    val (wiki, runtime) = counted(held, TestWiki.config.copy(maxConcurrent = 3))
+    await(wiki.session.login(TestSession.credentials))
+    await(wiki.session.token("csrf")) shouldBe TestSession.CsrfToken
+    val write = wiki.request(e)
+    while held.nextSend() != editSent do ()
+    // Another caller's token fetch holds the wallet's permit.
+    val rollback = wiki.session.token("rollback")
+    while held.nextSend() != editSent + 1 do ()
+    editAnswer.success(())
+    // The repaired attempt has passed the identity check and waits for the wallet's permit.
+    runtime.awaitWaiting(1)
+    await(wiki.session.login(other))
+    rollbackAnswer.success(())
+    intercept[ApiError](await(write)).code shouldBe "badtoken"
+    await(rollback) shouldBe "rollback-1+\\"
+    sequence(scripted.sent) shouldBe
+      loginSequence ++ Seq("query/csrf", "edit", "query/rollback") ++ loginSequence
+    scripted.assertExhausted()
+  }
+
+  it should "surface the badtoken whether its token comes from a shared fetch or from the cache" in {
+    given ExecutionContext = ExecutionContext.global
+    val scripted = ScriptedBackend.future(
+      (TestSession.login() ++ Seq(TestSession.csrf(), eStep(badtoken), eStep(badtoken)) ++
+        (TestSession.csrf("csrf-2+\\") +: otherLogin))*
+    )
+    val held = PipelineTesting.Held(scripted)
+    val firstEdit = TestSession.login().size + 2
+    val answers = Seq(held.hold(firstEdit), held.hold(firstEdit + 1))
+    val newToken = held.hold(firstEdit + 2)
+    val (wiki, runtime) = counted(held, TestWiki.config.copy(maxConcurrent = 3))
+    await(wiki.session.login(TestSession.credentials))
+    await(wiki.session.token("csrf")) shouldBe TestSession.CsrfToken
+    // Unpaced, so that both writes are in flight with the same token at once.
+    val writes = Seq.fill(2)(wiki.core.execute(e, paced = false))
+    var seen = Set.empty[Int]
+    while !(seen(firstEdit) && seen(firstEdit + 1)) do seen += held.nextSend()
+    // The first refused write invalidates the token and fetches a new one, in A's session.
+    answers(0).success(())
+    while held.nextSend() != firstEdit + 2 do ()
+    // The second waits for that fetch; it will find its result in the cache.
+    answers(1).success(())
+    runtime.awaitWaiting(1)
+    await(wiki.session.login(other))
+    newToken.success(())
+    for write <- writes do intercept[ApiError](await(write)).code shouldBe "badtoken"
+    sequence(scripted.sent) shouldBe
+      loginSequence ++ Seq("query/csrf", "edit", "edit", "query/csrf") ++ loginSequence
+    scripted.assertExhausted()
+  }
+
+  "a first attempt that races a login" should "start again and go out under the new session only" in {
+    given ExecutionContext = ExecutionContext.global
+    val scripted = ScriptedBackend.future(
+      (anonymousToken("rollback") +: TestSession.login()) ++
+        Seq(TestSession.csrf("csrf-2+\\"), eStep(ok, "csrf-2+\\"))*
+    )
+    val held = PipelineTesting.Held(scripted)
+    val rollbackAnswer = held.hold(1)
+    val (wiki, runtime) = counted(held, TestWiki.config.copy(maxConcurrent = 3))
+    val rollback = wiki.session.token("rollback")
+    while held.nextSend() != 1 do ()
+    // An anonymous write waits for the wallet's permit while a login completes.
+    val write = wiki.request(e)
+    runtime.awaitWaiting(1)
+    await(wiki.session.login(TestSession.credentials))
+    rollbackAnswer.success(())
+    await(write).batchComplete shouldBe true
+    await(rollback) shouldBe "rollback-1+\\"
+    // The token and the edit both carry the logged-in session's assert (the scripted steps).
+    sequence(scripted.sent) shouldBe
+      ("query/rollback" +: loginSequence) ++ Seq("query/csrf", "edit")
+    scripted.assertExhausted()
+  }
+
+  it should "give up when the session changes on every attempt" in {
+    given ExecutionContext = ExecutionContext.global
+    val types = Seq("rollback", "patrol", "watch", "userrights")
+    val scripted = ScriptedBackend.future(
+      (TestSession.login() ++ types.flatMap(t => userToken(t) +: TestSession.login()))*
+    )
+    val held = PipelineTesting.Held(scripted)
+    val per = 1 + TestSession.login().size
+    val fetchSent = types.indices.map(i => TestSession.login().size + 1 + i * per)
+    val answers = fetchSent.map(held.hold)
+    val (wiki, runtime) = counted(held, TestWiki.config.copy(maxConcurrent = 3))
+    await(wiki.session.login(TestSession.credentials))
+    val fetches = Vector.newBuilder[Future[String]]
+    fetches += wiki.session.token(types(0))
+    while held.nextSend() != fetchSent(0) do ()
+    val write = wiki.request(e)
+    for i <- types.indices do
+      // The write waits for the wallet's permit behind the fetch of types(i).
+      runtime.awaitWaiting(1)
+      await(wiki.session.login(TestSession.credentials))
+      if i + 1 < types.size then
+        // The next fetch queues behind the write, so that it holds the permit when the write
+        // starts again.
+        fetches += wiki.session.token(types(i + 1))
+        runtime.awaitWaiting(2)
+      answers(i).success(())
+      if i + 1 < types.size then while held.nextSend() != fetchSent(i + 1) do ()
+    val failure = intercept[RetriesExhausted](await(write))
+    failure.attempts shouldBe 4
+    failure.last shouldBe an[IllegalStateException]
+    await(Future.sequence(fetches.result())) shouldBe types.map(t => s"$t-1+\\")
+    edits(scripted.sent) shouldBe 0
+    scripted.assertExhausted()
+  }

@@ -1,6 +1,6 @@
 package ua.org.wikimedia.mediawiki4s.session
 
-import scala.util.control.NonFatal
+import scala.util.control.{NoStackTrace, NonFatal}
 import sttp.monad.MonadError
 import ua.org.wikimedia.mediawiki4s.api.{ApiRuntime, Cell, Limiter}
 
@@ -13,7 +13,10 @@ import ua.org.wikimedia.mediawiki4s.api.{ApiRuntime, Cell, Limiter}
   * that fetch receive its failure, and a later `get` fetches again.
   *
   * The fetch is given with each `get`, so that it can carry the caller's view of the session (its
-  * `assert`); callers that share a fetch receive the token of the one that ran it.
+  * `assert`); callers that share a fetch receive the token of the one that ran it. A fetch may
+  * decline to run by failing with [[TokenWallet.Declined]] (the caller's view of the session is out
+  * of date): that failure goes to its caller only, is not recorded, and the callers waiting behind
+  * it fetch in turn.
   *
   * `invalidate` and `clear` only change the cell and never take the permit, so a fetch may call
   * them (a re-login during a token fetch clears the wallet) without a deadlock.
@@ -67,14 +70,19 @@ private[mediawiki4s] final class TokenWallet[F[_]](runtime: ApiRuntime[F], monad
               def fetched = monad.flatMap(monad.suspend(fetch)) { token =>
                 cell.modify(s => (s.succeeded(tokenType, token), token))
               }
-              monad.handleError(fetched) { case NonFatal(failure) =>
-                monad.flatMap(cell.modify(s => (s.failed(tokenType, failure), ()))) { _ =>
-                  monad.error(failure)
-                }
+              monad.handleError(fetched) {
+                case declined: TokenWallet.Declined => monad.error(declined)
+                case NonFatal(failure)              =>
+                  monad.flatMap(cell.modify(s => (s.failed(tokenType, failure), ()))) { _ =>
+                    monad.error(failure)
+                  }
               }
     }
 
 private[mediawiki4s] object TokenWallet:
+
+  /** The failure of a fetch that declined to run; never recorded or shared. */
+  final class Declined extends Exception("the token fetch declined to run") with NoStackTrace
 
   /** `rounds` counts the ended fetches per type; `failures` holds the last failed fetch of a type
     * with its round, until a fetch of that type succeeds or the wallet is cleared.
