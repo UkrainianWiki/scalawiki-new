@@ -1,0 +1,54 @@
+package ua.org.wikimedia.mediawiki4s.query
+
+/** How the titles a request named map to the titles of its result pages. */
+final case class TitleMap(
+    normalized: Map[String, String],
+    converted: Map[String, String],
+    redirects: Map[String, TitleMap.Redirect]
+):
+
+  /** Applies `normalized`, then `converted`, then `redirects` until a title repeats. Local titles
+    * only: a redirect to another wiki is not followed, see `redirects(title).interwiki`.
+    */
+  def resolve(title: String): String =
+    val start =
+      converted.getOrElse(normalized.getOrElse(title, title), normalized.getOrElse(title, title))
+    @scala.annotation.tailrec
+    def follow(current: String, seen: Set[String]): String =
+      redirects.get(current) match
+        case Some(r) if r.interwiki.isEmpty && !seen.contains(r.to) => follow(r.to, seen + r.to)
+        case _                                                      => current
+    follow(start, Set(start))
+
+  /** Where both name the same key, `that` (the later batch) wins. */
+  def ++(that: TitleMap): TitleMap =
+    TitleMap(
+      normalized ++ that.normalized,
+      converted ++ that.converted,
+      redirects ++ that.redirects
+    )
+
+object TitleMap:
+  final case class Redirect(to: String, fragment: Option[String], interwiki: Option[String])
+
+  val empty: TitleMap = TitleMap(Map.empty, Map.empty, Map.empty)
+
+  private[mediawiki4s] def fromQuery(query: ujson.Obj): TitleMap =
+    def entries(key: String): Vector[ujson.Value] =
+      query.value
+        .get(key)
+        .collect { case ujson.Arr(items) => items.toVector }
+        .getOrElse(Vector.empty)
+    def opt(entry: ujson.Value, key: String): Option[String] =
+      entry.obj.get(key).collect { case ujson.Str(s) => s }
+    def pairs(key: String): Map[String, String] =
+      entries(key).map(e => e("from").str -> e("to").str).toMap
+    TitleMap(
+      pairs("normalized"),
+      pairs("converted"),
+      entries("redirects")
+        .map(e =>
+          e("from").str -> Redirect(e("to").str, opt(e, "tofragment"), opt(e, "tointerwiki"))
+        )
+        .toMap
+    )

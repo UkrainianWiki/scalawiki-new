@@ -1,0 +1,9 @@
+package ua.org.wikimedia.mediawiki4s.query
+
+/** The pages a query asks about: explicit titles, page ids or revision ids, or a generator. */
+enum PageSet:
+  case Unset
+  case Titles(values: Seq[String])
+  case PageIds(values: Seq[Long])
+  case RevIds(values: Seq[Long])
+  case Generated(module: GeneratorModule)

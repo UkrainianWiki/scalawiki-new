@@ -1,0 +1,256 @@
+package ua.org.wikimedia.mediawiki4s.query
+
+import scala.util.control.NonFatal
+import ua.org.wikimedia.mediawiki4s.{ApiMessage, DecodeError, Wiki, WikiError}
+import ua.org.wikimedia.mediawiki4s.api.*
+
+/** The requests of one query, as [[QueryBuilder.plan]] gives them for one limit. */
+private[mediawiki4s] enum QueryPlan:
+
+  /** An explicit page set: its deduplicated values, the most values one request carries, and the
+    * request of a chunk of values.
+    */
+  case Explicit(values: Vector[String], size: Int, request: Seq[String] => ApiRequest)
+
+  /** A generator: one request that the server pages. */
+  case Generated(request: ApiRequest)
+
+private[mediawiki4s] object QueryRun:
+
+  /** The continuation key holding the position in an explicit page set; it is never sent to the
+    * server, and with it a continuation is a complete resume token: a pager built again from an
+    * equal query resumes from it. The position does not depend on the limit. `{offset}` is the
+    * number of values that earlier chunks have finished; the next chunk is cut from there with the
+    * limit current then. `{offset}:{size}` names the chunk in progress, whose server continuation
+    * the same continuation carries; a resume sends exactly those values. Absent means offset 0; a
+    * generator's position is always 0.
+    */
+  val ChunkKey = "mediawiki4s-batch"
+
+  /** The request of one step: `size` values from `offset` of `total` (all 0 for a generator). */
+  private final case class Chunk(request: ApiRequest, offset: Int, size: Int, total: Int)
+
+  /** Where a page is merged: its id, else its title; a page with neither stands alone. */
+  private enum Key:
+    case Id(value: Long)
+    case Title(value: String)
+    case Alone(index: Int)
+
+  /** A page so far: its merged JSON and one merged value per prop module. */
+  private final case class Entry(raw: ujson.Obj, props: Vector[Any])
+
+  /** The responses of one step so far. */
+  private final case class Acc(
+      order: Vector[Key],
+      entries: Map[Key, Entry],
+      interwiki: Vector[(String, String)],
+      titles: TitleMap,
+      warnings: List[ApiMessage]
+  )
+
+  private val emptyAcc = Acc(Vector.empty, Map.empty, Vector.empty, TitleMap.empty, Nil)
+
+  /** `later`'s keys added to `earlier`'s: two arrays are concatenated, otherwise the earlier value
+    * stays.
+    */
+  private def mergeRaw(earlier: ujson.Obj, later: ujson.Obj): ujson.Obj =
+    val out = ujson.Obj.from(earlier.value)
+    later.value.foreach { (key, value) =>
+      (out.value.get(key), value) match
+        case (None, _)                          => out(key) = value
+        case (Some(ujson.Arr(a)), ujson.Arr(b)) => out(key) = ujson.Arr.from(a ++ b)
+        case _                                  => ()
+    }
+    out
+
+  private def asObj(what: String, value: ujson.Value): ujson.Obj = value match
+    case o: ujson.Obj => o
+    case other        =>
+      throw new IllegalStateException(s"$what is not an object: ${other.toString.take(200)}")
+
+  private def stuck(continuation: Continuation): DecodeError =
+    DecodeError(
+      "the query continuation did not advance",
+      new IllegalStateException(s"continue=${continuation.params}")
+    )
+
+/** Runs the requests of one query. `plan(limit)` gives the page set and how to request it; each
+  * chunk of an explicit page set has its own continuation. `row` builds a row from one value per
+  * module, in module order. Nothing is requested before a pager runs a step, and every failure
+  * surfaces inside `F`.
+  */
+private[mediawiki4s] final class QueryRun[F[_], R](
+    wiki: Wiki[F],
+    plan: Int => QueryPlan,
+    modules: Vector[PropModule[?, ?]],
+    row: Vector[Any] => R
+):
+  import QueryRun.*
+
+  private val monad = wiki.monad
+  private val props = modules.map(_.asInstanceOf[PropModule[?, Any]])
+
+  /** One item per complete batch: the step's requests are followed until `batchcomplete`. */
+  def batches: Pager[F, QueryBatch[R]] = Pager.fromStep(monad, wiki.runtime)(batchStep)
+
+  /** Complete pages, one batch per step. */
+  def pages: Pager[F, PageResult[R]] = collect { case page => page }
+
+  /** Complete pages that `pf` is defined at, one batch per step. */
+  def collect[B](pf: PartialFunction[PageResult[R], B]): Pager[F, B] =
+    Pager.fromStep(monad, wiki.runtime) { continuation =>
+      monad.map(batchStep(continuation)) { batch =>
+        Batch(batch.items.flatMap(_.pages).collect(pf), batch.next, batch.warnings)
+      }
+    }
+
+  /** The pages of each response as it holds them, one response per step. Its continuations resume
+    * `fragments` only.
+    */
+  def fragments: Pager[F, PageResult[R]] =
+    Pager.fromStep(monad, wiki.runtime) { continuation =>
+      prepared(continuation) {
+        case (None, _)             => monad.unit(Batch(Vector.empty, None, Nil))
+        case (Some(chunk), server) =>
+          monad.flatMap(send(chunk.request, server)) { response =>
+            guarded {
+              response.continuation.filter(server.contains).foreach(c => throw stuck(c))
+              val acc = add(emptyAcc, response)
+              Batch(results(acc), next(response, chunk), acc.warnings)
+            }
+          }
+      }
+    }
+
+  private def batchStep(continuation: Option[Continuation]): F[Batch[QueryBatch[R]]] =
+    prepared(continuation) {
+      case (None, _) =>
+        monad.unit(Batch(Vector(QueryBatch(Vector.empty, TitleMap.empty)), None, Nil))
+      case (Some(chunk), server) =>
+        type State = (Option[Continuation], Acc, Set[Continuation])
+        wiki.runtime.loop[State, Batch[QueryBatch[R]]]((server, emptyAcc, server.toSet)) {
+          case (current, acc, seen) =>
+            monad.flatMap(send(chunk.request, current)) { response =>
+              guarded {
+                val updated = add(acc, response)
+                response.continuation.filter(seen).foreach(c => throw stuck(c))
+                response.continuation match
+                  case Some(c) if !response.batchComplete => Left((Some(c), updated, seen + c))
+                  case _                                  =>
+                    val batch = QueryBatch(results(updated), updated.titles)
+                    Right(Batch(Vector(batch), next(response, chunk), updated.warnings))
+              }
+            }
+        }
+    }
+
+  /** Reads the limit, the plan and the position inside `F`, then runs `body` with the chunk of this
+    * step (None for an empty page set) and the server's part of the continuation.
+    */
+  private def prepared[B](continuation: Option[Continuation])(
+      body: ((Option[Chunk], Option[Continuation])) => F[B]
+  ): F[B] =
+    monad.flatMap(monad.suspend(wiki.multiValueLimit)) { limit =>
+      val cursor =
+        try
+          val params = continuation.fold(Map.empty[String, String])(_.params)
+          val server = params - ChunkKey
+          val chunk = locate(plan(limit), params.get(ChunkKey))
+          monad.unit((chunk, Option.when(server.nonEmpty)(Continuation(server))))
+        catch case NonFatal(e) => monad.error(e)
+      monad.flatMap(cursor)(body)
+    }
+
+  /** The chunk at `position`; a malformed position fails with `IllegalArgumentException`. */
+  private def locate(plan: QueryPlan, position: Option[String]): Option[Chunk] =
+    def bad(why: String) = throw IllegalArgumentException(s"$ChunkKey=${position.get}: $why")
+    def number(text: String) = text.toIntOption.getOrElse(bad(s"$text is not a number"))
+    plan match
+      case QueryPlan.Generated(request) =>
+        if position.exists(_ != "0") then bad("the position of a generator is always 0")
+        Some(Chunk(request, 0, 0, 0))
+      case QueryPlan.Explicit(values, limit, request) =>
+        val (offset, inProgress) = position.fold((0, None)) { text =>
+          text.split(":", -1) match
+            case Array(o)    => (number(o), None)
+            case Array(o, n) => (number(o), Some(number(n)))
+            case _           => bad("not {offset} or {offset}:{size}")
+        }
+        if position.isDefined && (offset < 0 || offset >= values.size) then
+          bad(s"the offset is outside the ${values.size} values of the page set")
+        inProgress.foreach { n =>
+          if n <= 0 || n > values.size - offset then
+            bad(s"no chunk of $n values from $offset in ${values.size} values")
+        }
+        val size = inProgress.getOrElse(limit min (values.size - offset))
+        Option.when(size > 0)(
+          Chunk(request(values.slice(offset, offset + size)), offset, size, values.size)
+        )
+
+  private def send(request: ApiRequest, server: Option[Continuation]): F[ApiResponse] =
+    monad.suspend(wiki.request(server.fold(request)(request.continued)))
+
+  /** With a server continuation, the same chunk; else the offset after it, unless that is the end.
+    */
+  private def next(response: ApiResponse, chunk: Chunk): Option[Continuation] =
+    val position = if chunk.size == 0 then "0" else s"${chunk.offset}:${chunk.size}"
+    val after = chunk.offset + chunk.size
+    response.continuation match
+      case Some(c)                     => Some(Continuation(c.params + (ChunkKey -> position)))
+      case None if after < chunk.total => Some(Continuation(Map(ChunkKey -> after.toString)))
+      case None                        => None
+
+  /** A failure that is not a [[WikiError]] becomes a [[DecodeError]]. */
+  private def guarded[B](value: => B): F[B] =
+    try monad.unit(value)
+    catch
+      case e: WikiError => monad.error(e)
+      case NonFatal(e)  => monad.error(DecodeError(Option(e.getMessage).getOrElse(e.toString), e))
+
+  /** A failure of `module` on `page` becomes a [[DecodeError]] that names both. */
+  private def inModule[B](module: PropModule[?, ?], what: String, page: ujson.Obj)(value: => B): B =
+    try value
+    catch
+      case e: WikiError => throw e
+      case NonFatal(e)  =>
+        val title = page.value.get("title").collect { case ujson.Str(t) => s"\"$t\"" }
+        val id = page.value.get("pageid").collect { case ujson.Num(n) => s"pageid ${n.toLong}" }
+        val name = (title ++ id).map(" " + _).mkString(",")
+        throw DecodeError(s"prop ${module.name} could not $what page$name: ${e.getMessage}", e)
+
+  private def add(acc: Acc, response: ApiResponse): Acc =
+    val query = response.body.obj.get("query").map(asObj("query", _))
+    val pages = query.flatMap(_.value.get("pages")).fold(Vector.empty[ujson.Value])(_.arr.toVector)
+    val interwiki = query
+      .flatMap(_.value.get("interwiki"))
+      .fold(Vector.empty[(String, String)])(_.arr.toVector.map(e => e("title").str -> e("iw").str))
+    val withPages = pages.foldLeft(acc)((a, page) => addPage(a, asObj("page", page)))
+    withPages.copy(
+      interwiki = withPages.interwiki ++ interwiki,
+      titles = withPages.titles ++ query.fold(TitleMap.empty)(TitleMap.fromQuery),
+      warnings = withPages.warnings ++ response.warnings
+    )
+
+  private def addPage(acc: Acc, page: ujson.Obj): Acc =
+    val key = page.value.get("pageid") match
+      case Some(ujson.Num(id)) => Key.Id(id.toLong)
+      case _                   =>
+        page.value.get("title") match
+          case Some(ujson.Str(title)) => Key.Title(title)
+          case _                      => Key.Alone(acc.order.size)
+    val decoded = props.map(m => inModule(m, "decode", page)(m.decode(page)))
+    acc.entries.get(key) match
+      case None =>
+        acc.copy(order = acc.order :+ key, entries = acc.entries + (key -> Entry(page, decoded)))
+      case Some(entry) =>
+        val merged = props.indices.toVector.map { i =>
+          inModule(props(i), "merge", page)(props(i).merge(entry.props(i), decoded(i)))
+        }
+        acc.copy(entries = acc.entries + (key -> Entry(mergeRaw(entry.raw, page), merged)))
+
+  /** The pages in first-seen order, classified on their merged JSON, then the interwiki titles. */
+  private def results(acc: Acc): Vector[PageResult[R]] =
+    acc.order.map { key =>
+      val entry = acc.entries(key)
+      PageResult.fromPage(entry.raw)(row(entry.props))
+    } ++ acc.interwiki.distinctBy(_._1).map(PageResult.Interwiki(_, _))

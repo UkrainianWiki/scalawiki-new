@@ -1,0 +1,79 @@
+package ua.org.wikimedia.mediawiki4s.query
+
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
+
+class TitleMapSpec extends AnyFlatSpec with Matchers:
+
+  private val m = TitleMap.fromQuery(
+    ujson
+      .read(
+        """{"normalized":[{"fromencoded":false,"from":"main_Page","to":"Main Page"}],"redirects":[{"from":"Main Page","to":"Example Home","tofragment":"Top"}]}"""
+      )
+      .obj
+  )
+
+  "resolve" should "walk normalized, then redirects" in {
+    m.resolve("main_Page") shouldBe "Example Home"
+    m.resolve("Other") shouldBe "Other"
+    m.redirects("Main Page") shouldBe TitleMap.Redirect("Example Home", Some("Top"), None)
+  }
+
+  it should "apply converted after normalized" in {
+    val c = TitleMap.fromQuery(
+      ujson
+        .read(
+          """{"converted":[{"from":"a","to":"b"}],"redirects":[{"from":"b","to":"c","tointerwiki":"fr"}]}"""
+        )
+        .obj
+    )
+    c.resolve("a") shouldBe "b"
+    c.redirects("b") shouldBe TitleMap.Redirect("c", None, Some("fr"))
+  }
+
+  it should "stop on a redirect loop" in {
+    val loop = TitleMap.fromQuery(
+      ujson
+        .read("""{"redirects":[{"from":"A","to":"B"},{"from":"B","to":"A"}]}""")
+        .obj
+    )
+    loop.resolve("A") shouldBe "B"
+  }
+
+  "fromQuery" should "treat absent sections as empty" in {
+    TitleMap.fromQuery(ujson.Obj()) shouldBe TitleMap.empty
+  }
+
+  "++" should "join the sections" in {
+    (TitleMap.empty ++ m) shouldBe m
+    (m ++ TitleMap.empty) shouldBe m
+  }
+
+  private def redirects(entries: (String, TitleMap.Redirect)*) =
+    TitleMap(Map.empty, Map.empty, entries.toMap)
+
+  "resolve" should "not follow a redirect to another wiki" in {
+    val t = redirects(
+      "X" -> TitleMap.Redirect("Foo", None, Some("fr")),
+      "Foo" -> TitleMap.Redirect("Bar", None, None)
+    )
+    t.resolve("X") shouldBe "X"
+  }
+
+  it should "stop before an interwiki hop of a local chain" in {
+    val t = redirects(
+      "a" -> TitleMap.Redirect("b", None, None),
+      "b" -> TitleMap.Redirect("c", None, Some("fr"))
+    )
+    t.resolve("a") shouldBe "b"
+  }
+
+  it should "resolve a title that maps to itself to itself" in {
+    redirects("a" -> TitleMap.Redirect("a", None, None)).resolve("a") shouldBe "a"
+  }
+
+  "++" should "let the later batch win when both name a key" in {
+    val earlier = TitleMap(Map("a" -> "A1"), Map.empty, Map.empty)
+    val later = TitleMap(Map("a" -> "A2"), Map.empty, Map.empty)
+    (earlier ++ later).normalized shouldBe Map("a" -> "A2")
+  }

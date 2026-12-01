@@ -1,0 +1,231 @@
+package ua.org.wikimedia.mediawiki4s.query
+
+import java.time.Instant
+import scala.util.control.NonFatal
+
+/** Which prop values make the server send a field. */
+enum Gate:
+  /** Sent whatever is requested; adds no prop value. */
+  case Always
+
+  /** Sent when any of these is requested; never empty. */
+  case AnyOf(props: Seq[String])
+
+object Gate:
+  def anyOf(prop: String, alternatives: String*): Gate = AnyOf(prop +: alternatives)
+
+/** How a field's value is read from its JSON value. */
+trait FieldReader[A]:
+  def read(value: ujson.Value): A
+
+private[query] trait LowPriorityFieldReaders:
+  given fromUpickle[A](using reader: upickle.default.Reader[A]): FieldReader[A] =
+    // without the trace, the failure carries upickle's own message rather than only a JSON path
+    value => upickle.default.read[A](value, trace = false)
+
+object FieldReader extends LowPriorityFieldReaders:
+  given instant: FieldReader[Instant] = value => Instant.parse(value.str)
+
+  given json: FieldReader[ujson.Value] = value => value
+
+  given vector[A](using reader: FieldReader[A]): FieldReader[Vector[A]] =
+    value => value.arr.iterator.map(reader.read).toVector
+
+  given map[A](using reader: FieldReader[A]): FieldReader[Map[String, A]] =
+    value => value.obj.iterator.map((key, item) => key -> reader.read(item)).toMap
+
+/** A selection of response fields: the API prop values to send and how to read each field.
+  *
+  * `N` holds the labels and `V` the types of the selected fields; a decoded row is a named tuple
+  * with exactly those fields. Values come only from the DSL in the companion and from `++`, which
+  * rejects a label selected twice at compile time.
+  */
+final class Fields[N <: Tuple, V <: Tuple] private[mediawiki4s] (
+    private val specs: Vector[Fields.Spec]
+):
+  type Row = RowOf[N, V]
+
+  val labels: Vector[String] = specs.map(_.label)
+
+  /** The prop values to send: each single-prop gate's value, and for a gate with alternatives its
+    * first prop unless one of them is already sent.
+    */
+  def values: Set[String] =
+    val gates = specs.map(_.gate)
+    val definite = gates.collect { case Gate.AnyOf(Seq(one)) => one }.toSet
+    gates.foldLeft(definite) {
+      case (acc, Gate.AnyOf(props)) if !props.exists(acc) => acc + props.head
+      case (acc, _)                                       => acc
+    }
+
+  def decode(obj: ujson.Obj): Row =
+    RowOf.build[N, V](labels, specs.iterator.map(_.read(obj).asInstanceOf[Object]).toArray)
+
+  /** Joins two fragments of the same row, field by field. */
+  def merge(earlier: Row, later: Row): Row =
+    val cells = Array.tabulate[Object](specs.size) { index =>
+      specs(index).merge(RowOf.cell(earlier, index), RowOf.cell(later, index)).asInstanceOf[Object]
+    }
+    RowOf.build[N, V](labels, cells)
+
+  def ++[N2 <: Tuple, V2 <: Tuple](that: Fields[N2, V2])(using
+      Fields.Distinct[N, N2]
+  ): Fields[Tuple.Concat[N, N2], Tuple.Concat[V, V2]] =
+    new Fields(specs ++ that.specs)
+
+  override def toString: String = labels.mkString("Fields(", ", ", ")")
+
+object Fields:
+
+  /** One selected field: its label, gate, how it is read from the object holding it and how two
+    * fragments of it are joined.
+    */
+  private[mediawiki4s] final case class Spec(
+      label: String,
+      gate: Gate,
+      read: ujson.Obj => Any,
+      merge: (Any, Any) => Any
+  )
+
+  /** Evidence that no label of `A` is in `B`. */
+  sealed trait Distinct[A <: Tuple, B <: Tuple]
+
+  object Distinct:
+    private val instance = new Distinct[EmptyTuple, EmptyTuple] {}
+    type Common[A <: Tuple, B <: Tuple] = Tuple.Filter[A, [x] =>> Tuple.Contains[B, x]]
+    type FirstCommon[A <: Tuple, B <: Tuple] = Common[A, B] match
+      case h *: t => h
+    inline given distinct[A <: Tuple, B <: Tuple]: Distinct[A, B] =
+      compiletime.summonFrom {
+        case _: (Tuple.Disjoint[A, B] =:= true) => instance.asInstanceOf[Distinct[A, B]]
+        case _                                  =>
+          compiletime.error(
+            "selected twice: " + compiletime.constValue[FirstCommon[A, B]] +
+              ". A field or prop may be selected once."
+          )
+      }
+
+  /** Members every named tuple has: a field with such a label would compile on a row that lacks it.
+    */
+  val Reserved: Set[String] = Set(
+    "toTuple",
+    "size",
+    "apply",
+    "head",
+    "tail",
+    "last",
+    "init",
+    "take",
+    "drop",
+    "splitAt",
+    "map",
+    "reverse",
+    "zip",
+    "toList",
+    "toArray",
+    "toIArray",
+    "toSeqMap"
+  )
+
+  val empty: Fields[EmptyTuple, EmptyTuple] = new Fields(Vector.empty)
+
+  /** A field the server always sends; an absent or `null` key fails the decoding. */
+  def required[A]: Define[A, A] = new Define(readRequired, (earlier, _) => earlier)
+
+  /** A field the server may omit: `None` for an absent or `null` key. */
+  def optional[A]: Define[A, Option[A]] =
+    new Define(readOptional, (earlier, later) => earlier.orElse(later))
+
+  /** A presence flag: `true` when the key is present and neither `false` nor `null`. */
+  def flag(
+      label: String & Singleton,
+      gate: Gate
+  ): Fields[label.type *: EmptyTuple, Boolean *: EmptyTuple] =
+    flag(label, gate, label)
+
+  def flag(
+      label: String & Singleton,
+      gate: Gate,
+      key: String
+  ): Fields[label.type *: EmptyTuple, Boolean *: EmptyTuple] =
+    single(label, gate, readFlag(key), _ || _)
+
+  /** A field read by `read` from the whole object; merge keeps the earlier value. */
+  def computed[T](label: String & Singleton, gate: Gate)(
+      read: ujson.Obj => T
+  ): Fields[label.type *: EmptyTuple, T *: EmptyTuple] =
+    single(label, gate, obj => reading(s"field $label")(read(obj)), (earlier, _) => earlier)
+
+  /** The definition of a field of one kind: how a value of `A` read from a key becomes a cell of
+    * `T`, and how two cells are joined.
+    *
+    * The label's type is the singleton type of the label argument (`label.type`) rather than a type
+    * parameter: a type parameter that occurs only invariantly in the result stays uninstantiated
+    * until the enclosing expression is typed, and a field selected right away on such a row, as in
+    * `Fields.optional[String]("user").decode(obj).user`, then fails with "Malformed NamedTuple".
+    */
+  final class Define[A, T] private[Fields] (
+      reading: (String, String, FieldReader[A]) => ujson.Obj => T,
+      joining: (T, T) => T
+  ):
+    /** The gate and the key are the label. */
+    def apply(label: String & Singleton)(using
+        FieldReader[A]
+    ): Fields[label.type *: EmptyTuple, T *: EmptyTuple] =
+      apply(label, Gate.anyOf(label), label)
+
+    /** The key is the label. */
+    def apply(label: String & Singleton, gate: Gate)(using
+        FieldReader[A]
+    ): Fields[label.type *: EmptyTuple, T *: EmptyTuple] =
+      apply(label, gate, label)
+
+    def apply(label: String & Singleton, gate: Gate, key: String)(using
+        reader: FieldReader[A]
+    ): Fields[label.type *: EmptyTuple, T *: EmptyTuple] =
+      single(label, gate, reading(label, key, reader), joining)
+
+  private def readRequired[A](label: String, key: String, reader: FieldReader[A])(
+      obj: ujson.Obj
+  ): A =
+    obj.value.get(key) match
+      case None | Some(ujson.Null) =>
+        throw new NoSuchElementException(s"field $label: key $key is absent")
+      case Some(value) => reading(s"field $label: key $key")(reader.read(value))
+
+  private def readOptional[A](label: String, key: String, reader: FieldReader[A])(
+      obj: ujson.Obj
+  ): Option[A] =
+    obj.value.get(key) match
+      case None | Some(ujson.Null) => None
+      case Some(value)             => Some(reading(s"field $label: key $key")(reader.read(value)))
+
+  /** Runs `read`; a failure becomes an `IllegalArgumentException` that names the field. */
+  private def reading[A](field: String)(read: => A): A =
+    try read
+    catch
+      case NonFatal(cause) =>
+        throw IllegalArgumentException(s"$field: $cause", cause)
+
+  private def readFlag(key: String)(obj: ujson.Obj): Boolean =
+    obj.value.get(key) match
+      case None | Some(ujson.Null) | Some(ujson.False) => false
+      case Some(_)                                     => true
+
+  private def single[N <: Tuple, T](
+      label: String,
+      gate: Gate,
+      read: ujson.Obj => T,
+      merge: (T, T) => T
+  ): Fields[N, T *: EmptyTuple] =
+    if Reserved(label) then
+      throw IllegalArgumentException(
+        s"$label is a member of every named tuple; give the field another label"
+      )
+    gate match
+      case Gate.AnyOf(props) if props.isEmpty =>
+        throw IllegalArgumentException(s"field $label: a gate needs at least one prop value")
+      case _ => ()
+    new Fields(
+      Vector(Spec(label, gate, read, (a, b) => merge(a.asInstanceOf[T], b.asInstanceOf[T])))
+    )

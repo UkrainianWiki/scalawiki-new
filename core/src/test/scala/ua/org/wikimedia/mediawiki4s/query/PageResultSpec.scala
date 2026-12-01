@@ -1,0 +1,79 @@
+package ua.org.wikimedia.mediawiki4s.query
+
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
+import ua.org.wikimedia.mediawiki4s.query.PageResult.*
+
+class PageResultSpec extends AnyFlatSpec with Matchers:
+
+  private def page(json: String): PageResult[Int] = PageResult.fromPage(ujson.read(json).obj)(7)
+
+  "fromPage" should "classify a page object" in {
+    page("""{"pageid":1,"ns":0,"title":"A"}""") should matchPattern {
+      case Found(1L, 0, "A", 7, _) =>
+    }
+    page("""{"ns":0,"title":"A","missing":true}""") shouldBe Missing(Some("A"), None)
+    page("""{"pageid":9,"missing":true}""") shouldBe Missing(None, Some(9L))
+    page("""{"ns":6,"title":"File:Shared.jpg","missing":true,"known":true}""") should matchPattern {
+      case Known(6, "File:Shared.jpg", 7, _) =>
+    }
+    page("""{"title":"Bad<Title","invalidreason":"bad","invalid":true}""") shouldBe
+      Invalid("Bad<Title", "bad")
+    page("""{"ns":-1,"title":"Special:Version","special":true}""") shouldBe
+      Special("Special:Version")
+    intercept[NoSuchElementException](page("""{"ns":0,"title":"A"}"""))
+  }
+
+  it should "give an empty reason for an invalid title without one" in {
+    page("""{"title":"Bad<Title","invalid":true}""") shouldBe Invalid("Bad<Title", "")
+  }
+
+  it should "not evaluate props for a page without any" in {
+    noException should be thrownBy PageResult.fromPage(
+      ujson.read("""{"ns":0,"title":"A","missing":true}""").obj
+    )(sys.error("no"))
+  }
+
+  "map" should "change props and keep the other cases" in {
+    Found(1L, 0, "A", 7, ujson.Obj()).map(_ + 1) should matchPattern {
+      case Found(1L, 0, "A", 8, _) =>
+    }
+    Known(6, "File:A.jpg", 7, ujson.Obj()).map(_ + 1) should matchPattern {
+      case Known(6, "File:A.jpg", 8, _) =>
+    }
+    Missing(Some("A"), None).map((_: Int) + 1) shouldBe Missing(Some("A"), None)
+    Found(1L, 0, "A", 7, ujson.Obj()).title shouldBe Some("A")
+    Missing(None, Some(9L)).title shouldBe None
+    Interwiki("fr:A", "fr").title shouldBe Some("fr:A")
+  }
+
+  it should "treat a flag that is false as not set" in {
+    page("""{"pageid":1,"ns":0,"title":"A","missing":false}""") should matchPattern {
+      case Found(1L, 0, "A", 7, _) =>
+    }
+  }
+
+  it should "name the page in the failure for a malformed page" in {
+    intercept[NoSuchElementException](page("""{"pageid":41,"ns":0}""")).getMessage should include(
+      "41"
+    )
+    intercept[NoSuchElementException](
+      page("""{"ns":0,"title":"NoId"}""")
+    ).getMessage should include(
+      "NoId"
+    )
+    intercept[NoSuchElementException](
+      page("""{"pageid":1,"title":"NoNs"}""")
+    ).getMessage should include("NoNs")
+    intercept[NoSuchElementException](
+      page("""{"title":"NoNs","missing":true,"known":true}""")
+    ).getMessage should include("NoNs")
+  }
+
+  it should "truncate the page in the failure message to 200 characters" in {
+    val long = "x" * 500
+    val message =
+      intercept[NoSuchElementException](page(s"""{"pageid":1,"title":"$long"}""")).getMessage
+    message should include("xxx")
+    message.length should be < 400
+  }
