@@ -37,13 +37,13 @@ final class DeletedRevisionsParams private (private val underlying: Vector[(Stri
     withParam("drvslots", ParamValue.Multi(values.map(ParamsSupport.wire)))
 
   /** `drvslots` = `*`: every value. */
-  def slotsAll: DeletedRevisionsParams = withParam("drvslots", ParamValue.Single("*"))
+  def slotsAll(): DeletedRevisionsParams = withParam("drvslots", ParamValue.Single("*"))
 
   /** `drvlimit`: limit; from 1 to 500 (5000 with `apihighlimits`). */
   def limit(n: Int): DeletedRevisionsParams = withParam("drvlimit", ParamValue.Single(n.toString))
 
   /** `drvlimit` = `max`: the highest limit the user may use. */
-  def limitMax: DeletedRevisionsParams = withParam("drvlimit", ParamValue.Single("max"))
+  def limitMax(): DeletedRevisionsParams = withParam("drvlimit", ParamValue.Single("max"))
 
   /** `drvexpandtemplates`: boolean. */
   @deprecated("Deprecated in the MediaWiki API.", "")
@@ -166,8 +166,31 @@ object DeletedRevisionsParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("prop", "drvprop", "enum", multi = true),
-      ParamMeta("slots", "drvslots", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "drvprop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "comment",
+          "content",
+          "contentmodel",
+          "flags",
+          "ids",
+          "parsedcomment",
+          "roles",
+          "sha1",
+          "size",
+          "slotsha1",
+          "slotsize",
+          "tags",
+          "timestamp",
+          "user",
+          "userid",
+          "parsetree"
+        )
+      ),
+      ParamMeta("slots", "drvslots", "enum", multi = true, values = Vector("main"), open = true),
       ParamMeta("limit", "drvlimit", "limit"),
       ParamMeta("expandtemplates", "drvexpandtemplates", "boolean", deprecated = true),
       ParamMeta("generatexml", "drvgeneratexml", "boolean", deprecated = true),
@@ -176,15 +199,51 @@ object DeletedRevisionsParams:
       ParamMeta("diffto", "drvdiffto", "string", deprecated = true),
       ParamMeta("difftotext", "drvdifftotext", "string", deprecated = true),
       ParamMeta("difftotextpst", "drvdifftotextpst", "boolean", deprecated = true),
-      ParamMeta("contentformat", "drvcontentformat", "enum", deprecated = true),
+      ParamMeta(
+        "contentformat",
+        "drvcontentformat",
+        "enum",
+        deprecated = true,
+        values = Vector(
+          "application/json",
+          "application/octet-stream",
+          "application/unknown",
+          "application/x-binary",
+          "text/css",
+          "text/javascript",
+          "text/plain",
+          "text/unknown",
+          "text/x-wiki",
+          "unknown/unknown"
+        ),
+        open = true
+      ),
       ParamMeta("start", "drvstart", "timestamp"),
       ParamMeta("end", "drvend", "timestamp"),
-      ParamMeta("dir", "drvdir", "enum"),
+      ParamMeta("dir", "drvdir", "enum", values = Vector("newer", "older")),
       ParamMeta("tag", "drvtag", "string"),
       ParamMeta("user", "drvuser", "user"),
       ParamMeta("excludeuser", "drvexcludeuser", "user"),
       ParamMeta("continue", "drvcontinue", "string"),
-      ParamMeta("contentformat-{slot}", "drvcontentformat-{slot}", "enum", templated = true)
+      ParamMeta(
+        "contentformat-{slot}",
+        "drvcontentformat-{slot}",
+        "enum",
+        templated = true,
+        values = Vector(
+          "application/json",
+          "application/octet-stream",
+          "application/unknown",
+          "application/x-binary",
+          "text/css",
+          "text/javascript",
+          "text/plain",
+          "text/unknown",
+          "text/x-wiki",
+          "unknown/unknown"
+        ),
+        open = true
+      )
     )
   )
 

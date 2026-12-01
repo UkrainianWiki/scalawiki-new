@@ -25,7 +25,7 @@ final class QueryPageParams private (private val underlying: Vector[(String, Par
   def limit(n: Int): QueryPageParams = withParam("qplimit", ParamValue.Single(n.toString))
 
   /** `qplimit` = `max`: the highest limit the user may use. */
-  def limitMax: QueryPageParams = withParam("qplimit", ParamValue.Single("max"))
+  def limitMax(): QueryPageParams = withParam("qplimit", ParamValue.Single("max"))
 
   /** Any parameter by its wire name, also one the snapshot lacks; replaces an earlier value. */
   def param(wireName: String, value: ParamValue): QueryPageParams = withParam(wireName, value)
@@ -63,7 +63,46 @@ object QueryPageParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("page", "qppage", "enum", required = true),
+      ParamMeta(
+        "page",
+        "qppage",
+        "enum",
+        required = true,
+        values = Vector(
+          "Ancientpages",
+          "BrokenRedirects",
+          "Deadendpages",
+          "DoubleRedirects",
+          "Fewestrevisions",
+          "ListDuplicatedFiles",
+          "Listredirects",
+          "Lonelypages",
+          "Longpages",
+          "MediaStatistics",
+          "Mostcategories",
+          "Mostimages",
+          "Mostinterwikis",
+          "Mostlinked",
+          "Mostlinkedcategories",
+          "Mostlinkedtemplates",
+          "Mostrevisions",
+          "Shortpages",
+          "Uncategorizedcategories",
+          "Uncategorizedimages",
+          "Uncategorizedpages",
+          "Uncategorizedtemplates",
+          "Unusedcategories",
+          "Unusedimages",
+          "Unusedtemplates",
+          "Unwatchedpages",
+          "Wantedcategories",
+          "Wantedfiles",
+          "Wantedpages",
+          "Wantedtemplates",
+          "Withoutinterwiki"
+        ),
+        open = true
+      ),
       ParamMeta("offset", "qpoffset", "integer"),
       ParamMeta("limit", "qplimit", "limit")
     )

@@ -33,7 +33,7 @@ final class IwBacklinksParams private (private val underlying: Vector[(String, P
   def limit(n: Int): IwBacklinksParams = withParam("iwbllimit", ParamValue.Single(n.toString))
 
   /** `iwbllimit` = `max`: the highest limit the user may use. */
-  def limitMax: IwBacklinksParams = withParam("iwbllimit", ParamValue.Single("max"))
+  def limitMax(): IwBacklinksParams = withParam("iwbllimit", ParamValue.Single("max"))
 
   /** `iwblprop`: enum, multi-value; at most 50 values (500 with `apihighlimits`); default empty. */
   @varargs
@@ -79,8 +79,8 @@ object IwBacklinksParams:
       ParamMeta("title", "iwbltitle", "string"),
       ParamMeta("continue", "iwblcontinue", "string"),
       ParamMeta("limit", "iwbllimit", "limit"),
-      ParamMeta("prop", "iwblprop", "enum", multi = true),
-      ParamMeta("dir", "iwbldir", "enum")
+      ParamMeta("prop", "iwblprop", "enum", multi = true, values = Vector("iwprefix", "iwtitle")),
+      ParamMeta("dir", "iwbldir", "enum", values = Vector("ascending", "descending"))
     )
   )
 

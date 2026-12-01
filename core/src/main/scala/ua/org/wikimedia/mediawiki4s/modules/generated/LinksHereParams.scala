@@ -32,7 +32,7 @@ final class LinksHereParams private (private val underlying: Vector[(String, Par
     withParam("lhnamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `lhnamespace` = `*`: every value. */
-  def namespaceAll: LinksHereParams = withParam("lhnamespace", ParamValue.Single("*"))
+  def namespaceAll(): LinksHereParams = withParam("lhnamespace", ParamValue.Single("*"))
 
   /** `lhshow`: enum, multi-value; at most 50 values (500 with `apihighlimits`). */
   @varargs
@@ -43,7 +43,7 @@ final class LinksHereParams private (private val underlying: Vector[(String, Par
   def limit(n: Int): LinksHereParams = withParam("lhlimit", ParamValue.Single(n.toString))
 
   /** `lhlimit` = `max`: the highest limit the user may use. */
-  def limitMax: LinksHereParams = withParam("lhlimit", ParamValue.Single("max"))
+  def limitMax(): LinksHereParams = withParam("lhlimit", ParamValue.Single("max"))
 
   /** `lhcontinue`: string. */
   def continue(value: String): LinksHereParams = withParam("lhcontinue", ParamValue.Single(value))
@@ -79,9 +79,15 @@ object LinksHereParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("prop", "lhprop", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "lhprop",
+        "enum",
+        multi = true,
+        values = Vector("pageid", "redirect", "title")
+      ),
       ParamMeta("namespace", "lhnamespace", "namespace", multi = true),
-      ParamMeta("show", "lhshow", "enum", multi = true),
+      ParamMeta("show", "lhshow", "enum", multi = true, values = Vector("!redirect", "redirect")),
       ParamMeta("limit", "lhlimit", "limit"),
       ParamMeta("continue", "lhcontinue", "string")
     )

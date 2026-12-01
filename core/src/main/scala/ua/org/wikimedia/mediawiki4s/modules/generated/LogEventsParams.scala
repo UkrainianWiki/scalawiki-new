@@ -68,7 +68,7 @@ final class LogEventsParams private (private val underlying: Vector[(String, Par
   def limit(n: Int): LogEventsParams = withParam("lelimit", ParamValue.Single(n.toString))
 
   /** `lelimit` = `max`: the highest limit the user may use. */
-  def limitMax: LogEventsParams = withParam("lelimit", ParamValue.Single("max"))
+  def limitMax(): LogEventsParams = withParam("lelimit", ParamValue.Single("max"))
 
   /** `lecontinue`: string. */
   def continue(value: String): LogEventsParams = withParam("lecontinue", ParamValue.Single(value))
@@ -99,12 +99,104 @@ object LogEventsParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("prop", "leprop", "enum", multi = true),
-      ParamMeta("type", "letype", "enum"),
-      ParamMeta("action", "leaction", "enum"),
+      ParamMeta(
+        "prop",
+        "leprop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "comment",
+          "details",
+          "ids",
+          "parsedcomment",
+          "tags",
+          "timestamp",
+          "title",
+          "type",
+          "user",
+          "userid"
+        )
+      ),
+      ParamMeta(
+        "type",
+        "letype",
+        "enum",
+        values = Vector(
+          "",
+          "block",
+          "contentmodel",
+          "create",
+          "delete",
+          "import",
+          "managetags",
+          "merge",
+          "move",
+          "newusers",
+          "patrol",
+          "protect",
+          "renameuser",
+          "rights",
+          "suppress",
+          "tag",
+          "upload"
+        ),
+        open = true
+      ),
+      ParamMeta(
+        "action",
+        "leaction",
+        "enum",
+        values = Vector(
+          "block/block",
+          "block/reblock",
+          "block/unblock",
+          "contentmodel/change",
+          "contentmodel/new",
+          "create/create",
+          "delete/delete",
+          "delete/delete_redir",
+          "delete/delete_redir2",
+          "delete/event",
+          "delete/restore",
+          "delete/revision",
+          "import/interwiki",
+          "import/upload",
+          "managetags/activate",
+          "managetags/create",
+          "managetags/deactivate",
+          "managetags/delete",
+          "merge/merge",
+          "move/move",
+          "move/move_redir",
+          "newusers/autocreate",
+          "newusers/byemail",
+          "newusers/create",
+          "newusers/create2",
+          "newusers/newusers",
+          "patrol/autopatrol",
+          "patrol/patrol",
+          "protect/modify",
+          "protect/move_prot",
+          "protect/protect",
+          "protect/unprotect",
+          "renameuser/renameuser",
+          "rights/autopromote",
+          "rights/rights",
+          "suppress/block",
+          "suppress/delete",
+          "suppress/event",
+          "suppress/reblock",
+          "suppress/revision",
+          "tag/update",
+          "upload/overwrite",
+          "upload/revert",
+          "upload/upload"
+        ),
+        open = true
+      ),
       ParamMeta("start", "lestart", "timestamp"),
       ParamMeta("end", "leend", "timestamp"),
-      ParamMeta("dir", "ledir", "enum"),
+      ParamMeta("dir", "ledir", "enum", values = Vector("newer", "older")),
       ParamMeta("user", "leuser", "user"),
       ParamMeta("title", "letitle", "string"),
       ParamMeta("namespace", "lenamespace", "namespace"),

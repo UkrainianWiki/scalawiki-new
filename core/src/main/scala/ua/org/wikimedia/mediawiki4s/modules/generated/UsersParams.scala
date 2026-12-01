@@ -63,7 +63,25 @@ object UsersParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("prop", "usprop", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "usprop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "blockinfo",
+          "cancreate",
+          "centralids",
+          "editcount",
+          "emailable",
+          "gender",
+          "groupmemberships",
+          "groups",
+          "implicitgroups",
+          "registration",
+          "rights"
+        )
+      ),
       ParamMeta("attachedwiki", "usattachedwiki", "string"),
       ParamMeta("users", "ususers", "string", multi = true),
       ParamMeta("userids", "ususerids", "integer", multi = true)

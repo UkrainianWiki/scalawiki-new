@@ -58,7 +58,14 @@ object LanguageInfoParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("prop", "liprop", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "liprop",
+        "enum",
+        multi = true,
+        values =
+          Vector("autonym", "bcp47", "code", "dir", "fallbacks", "name", "variantnames", "variants")
+      ),
       ParamMeta("code", "licode", "string", multi = true),
       ParamMeta("continue", "licontinue", "string")
     )

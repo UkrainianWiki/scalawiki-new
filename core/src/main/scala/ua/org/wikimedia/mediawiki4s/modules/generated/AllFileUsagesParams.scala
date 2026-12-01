@@ -51,7 +51,7 @@ final class AllFileUsagesParams private (private val underlying: Vector[(String,
   def limit(n: Int): AllFileUsagesParams = withParam("aflimit", ParamValue.Single(n.toString))
 
   /** `aflimit` = `max`: the highest limit the user may use. */
-  def limitMax: AllFileUsagesParams = withParam("aflimit", ParamValue.Single("max"))
+  def limitMax(): AllFileUsagesParams = withParam("aflimit", ParamValue.Single("max"))
 
   /** `afdir`: enum; default `ascending`. */
   def dir(value: AllFileUsagesParams.Dir): AllFileUsagesParams =
@@ -93,9 +93,9 @@ object AllFileUsagesParams:
       ParamMeta("to", "afto", "string"),
       ParamMeta("prefix", "afprefix", "string"),
       ParamMeta("unique", "afunique", "boolean"),
-      ParamMeta("prop", "afprop", "enum", multi = true),
+      ParamMeta("prop", "afprop", "enum", multi = true, values = Vector("ids", "title")),
       ParamMeta("limit", "aflimit", "limit"),
-      ParamMeta("dir", "afdir", "enum")
+      ParamMeta("dir", "afdir", "enum", values = Vector("ascending", "descending"))
     )
   )
 

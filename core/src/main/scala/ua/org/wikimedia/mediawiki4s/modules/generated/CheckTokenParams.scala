@@ -56,7 +56,15 @@ object CheckTokenParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("type", "type", "enum", required = true),
+      ParamMeta(
+        "type",
+        "type",
+        "enum",
+        required = true,
+        values =
+          Vector("createaccount", "csrf", "login", "patrol", "rollback", "userrights", "watch"),
+        open = true
+      ),
       ParamMeta("token", "token", "string", required = true, sensitive = true),
       ParamMeta("maxtokenage", "maxtokenage", "integer")
     )

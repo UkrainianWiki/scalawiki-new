@@ -30,13 +30,13 @@ final class SearchParams private (private val underlying: Vector[(String, ParamV
     withParam("srnamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `srnamespace` = `*`: every value. */
-  def namespaceAll: SearchParams = withParam("srnamespace", ParamValue.Single("*"))
+  def namespaceAll(): SearchParams = withParam("srnamespace", ParamValue.Single("*"))
 
   /** `srlimit`: limit; from 1 to 500 (5000 with `apihighlimits`); default `10`. */
   def limit(n: Int): SearchParams = withParam("srlimit", ParamValue.Single(n.toString))
 
   /** `srlimit` = `max`: the highest limit the user may use. */
-  def limitMax: SearchParams = withParam("srlimit", ParamValue.Single("max"))
+  def limitMax(): SearchParams = withParam("srlimit", ParamValue.Single("max"))
 
   /** `sroffset`: integer; at least 0; default `0`. */
   def offset(value: Long): SearchParams = withParam("sroffset", ParamValue.Single(value.toString))
@@ -117,12 +117,39 @@ object SearchParams:
       ParamMeta("namespace", "srnamespace", "namespace", multi = true),
       ParamMeta("limit", "srlimit", "limit"),
       ParamMeta("offset", "sroffset", "integer"),
-      ParamMeta("what", "srwhat", "enum"),
-      ParamMeta("info", "srinfo", "enum", multi = true),
-      ParamMeta("prop", "srprop", "enum", multi = true),
+      ParamMeta("what", "srwhat", "enum", values = Vector("nearmatch", "text", "title")),
+      ParamMeta(
+        "info",
+        "srinfo",
+        "enum",
+        multi = true,
+        values = Vector("rewrittenquery", "suggestion", "totalhits")
+      ),
+      ParamMeta(
+        "prop",
+        "srprop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "categorysnippet",
+          "extensiondata",
+          "isfilematch",
+          "redirectsnippet",
+          "redirecttitle",
+          "sectionsnippet",
+          "sectiontitle",
+          "size",
+          "snippet",
+          "timestamp",
+          "titlesnippet",
+          "wordcount",
+          "hasrelated",
+          "score"
+        )
+      ),
       ParamMeta("interwiki", "srinterwiki", "boolean"),
       ParamMeta("enablerewrites", "srenablerewrites", "boolean"),
-      ParamMeta("sort", "srsort", "enum")
+      ParamMeta("sort", "srsort", "enum", values = Vector("relevance"), open = true)
     )
   )
 

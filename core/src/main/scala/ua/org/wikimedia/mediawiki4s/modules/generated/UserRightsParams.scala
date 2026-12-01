@@ -94,12 +94,26 @@ object UserRightsParams:
     parameters = Vector(
       ParamMeta("user", "user", "user"),
       ParamMeta("userid", "userid", "integer", deprecated = true),
-      ParamMeta("add", "add", "enum", multi = true),
+      ParamMeta(
+        "add",
+        "add",
+        "enum",
+        multi = true,
+        values = Vector("bot", "bureaucrat", "interface-admin", "suppress", "sysop"),
+        open = true
+      ),
       ParamMeta("expiry", "expiry", "string", multi = true),
-      ParamMeta("remove", "remove", "enum", multi = true),
+      ParamMeta(
+        "remove",
+        "remove",
+        "enum",
+        multi = true,
+        values = Vector("bot", "bureaucrat", "interface-admin", "suppress", "sysop"),
+        open = true
+      ),
       ParamMeta("reason", "reason", "string"),
       ParamMeta("token", "token", "string", required = true, sensitive = true),
-      ParamMeta("tags", "tags", "enum", multi = true),
+      ParamMeta("tags", "tags", "enum", multi = true, open = true),
       ParamMeta("watchuser", "watchuser", "boolean")
     )
   )

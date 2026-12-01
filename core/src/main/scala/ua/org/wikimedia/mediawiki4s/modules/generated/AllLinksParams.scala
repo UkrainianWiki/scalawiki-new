@@ -54,7 +54,7 @@ final class AllLinksParams private (private val underlying: Vector[(String, Para
   def limit(n: Int): AllLinksParams = withParam("allimit", ParamValue.Single(n.toString))
 
   /** `allimit` = `max`: the highest limit the user may use. */
-  def limitMax: AllLinksParams = withParam("allimit", ParamValue.Single("max"))
+  def limitMax(): AllLinksParams = withParam("allimit", ParamValue.Single("max"))
 
   /** `aldir`: enum; default `ascending`. */
   def dir(value: AllLinksParams.Dir): AllLinksParams =
@@ -96,10 +96,10 @@ object AllLinksParams:
       ParamMeta("to", "alto", "string"),
       ParamMeta("prefix", "alprefix", "string"),
       ParamMeta("unique", "alunique", "boolean"),
-      ParamMeta("prop", "alprop", "enum", multi = true),
+      ParamMeta("prop", "alprop", "enum", multi = true, values = Vector("ids", "title")),
       ParamMeta("namespace", "alnamespace", "namespace"),
       ParamMeta("limit", "allimit", "limit"),
-      ParamMeta("dir", "aldir", "enum")
+      ParamMeta("dir", "aldir", "enum", values = Vector("ascending", "descending"))
     )
   )
 

@@ -45,13 +45,13 @@ final class ExtUrlUsageParams private (private val underlying: Vector[(String, P
     withParam("eunamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `eunamespace` = `*`: every value. */
-  def namespaceAll: ExtUrlUsageParams = withParam("eunamespace", ParamValue.Single("*"))
+  def namespaceAll(): ExtUrlUsageParams = withParam("eunamespace", ParamValue.Single("*"))
 
   /** `eulimit`: limit; from 1 to 500 (5000 with `apihighlimits`); default `10`. */
   def limit(n: Int): ExtUrlUsageParams = withParam("eulimit", ParamValue.Single(n.toString))
 
   /** `eulimit` = `max`: the highest limit the user may use. */
-  def limitMax: ExtUrlUsageParams = withParam("eulimit", ParamValue.Single("max"))
+  def limitMax(): ExtUrlUsageParams = withParam("eulimit", ParamValue.Single("max"))
 
   /** `euexpandurl`: boolean. */
   @deprecated("Deprecated in the MediaWiki API.", "")
@@ -93,9 +93,45 @@ object ExtUrlUsageParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("prop", "euprop", "enum", multi = true),
+      ParamMeta("prop", "euprop", "enum", multi = true, values = Vector("ids", "title", "url")),
       ParamMeta("continue", "eucontinue", "string"),
-      ParamMeta("protocol", "euprotocol", "enum"),
+      ParamMeta(
+        "protocol",
+        "euprotocol",
+        "enum",
+        values = Vector(
+          "",
+          "bitcoin",
+          "ftp",
+          "ftps",
+          "geo",
+          "git",
+          "gopher",
+          "http",
+          "https",
+          "irc",
+          "ircs",
+          "magnet",
+          "mailto",
+          "matrix",
+          "mms",
+          "news",
+          "nntp",
+          "redis",
+          "sftp",
+          "sip",
+          "sips",
+          "sms",
+          "ssh",
+          "svn",
+          "tel",
+          "telnet",
+          "urn",
+          "worldwind",
+          "xmpp"
+        ),
+        open = true
+      ),
       ParamMeta("query", "euquery", "string"),
       ParamMeta("namespace", "eunamespace", "namespace", multi = true),
       ParamMeta("limit", "eulimit", "limit"),

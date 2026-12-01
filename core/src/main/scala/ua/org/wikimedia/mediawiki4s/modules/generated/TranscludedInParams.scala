@@ -32,7 +32,7 @@ final class TranscludedInParams private (private val underlying: Vector[(String,
     withParam("tinamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `tinamespace` = `*`: every value. */
-  def namespaceAll: TranscludedInParams = withParam("tinamespace", ParamValue.Single("*"))
+  def namespaceAll(): TranscludedInParams = withParam("tinamespace", ParamValue.Single("*"))
 
   /** `tishow`: enum, multi-value; at most 50 values (500 with `apihighlimits`). */
   @varargs
@@ -43,7 +43,7 @@ final class TranscludedInParams private (private val underlying: Vector[(String,
   def limit(n: Int): TranscludedInParams = withParam("tilimit", ParamValue.Single(n.toString))
 
   /** `tilimit` = `max`: the highest limit the user may use. */
-  def limitMax: TranscludedInParams = withParam("tilimit", ParamValue.Single("max"))
+  def limitMax(): TranscludedInParams = withParam("tilimit", ParamValue.Single("max"))
 
   /** `ticontinue`: string. */
   def continue(value: String): TranscludedInParams =
@@ -80,9 +80,15 @@ object TranscludedInParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("prop", "tiprop", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "tiprop",
+        "enum",
+        multi = true,
+        values = Vector("pageid", "redirect", "title")
+      ),
       ParamMeta("namespace", "tinamespace", "namespace", multi = true),
-      ParamMeta("show", "tishow", "enum", multi = true),
+      ParamMeta("show", "tishow", "enum", multi = true, values = Vector("!redirect", "redirect")),
       ParamMeta("limit", "tilimit", "limit"),
       ParamMeta("continue", "ticontinue", "string")
     )

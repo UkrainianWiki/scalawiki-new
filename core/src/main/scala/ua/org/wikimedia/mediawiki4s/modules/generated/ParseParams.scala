@@ -222,7 +222,41 @@ object ParseParams:
       ParamMeta("pageid", "pageid", "integer"),
       ParamMeta("redirects", "redirects", "boolean"),
       ParamMeta("oldid", "oldid", "integer"),
-      ParamMeta("prop", "prop", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "prop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "categories",
+          "categorieshtml",
+          "displaytitle",
+          "encodedjsconfigvars",
+          "externallinks",
+          "headhtml",
+          "images",
+          "indicators",
+          "iwlinks",
+          "jsconfigvars",
+          "langlinks",
+          "limitreportdata",
+          "limitreporthtml",
+          "links",
+          "modules",
+          "parsetree",
+          "parsewarnings",
+          "parsewarningshtml",
+          "properties",
+          "revid",
+          "sections",
+          "subtitle",
+          "templates",
+          "text",
+          "tocdata",
+          "wikitext",
+          "headitems"
+        )
+      ),
       ParamMeta("wrapoutputclass", "wrapoutputclass", "string"),
       ParamMeta("usearticle", "usearticle", "boolean"),
       ParamMeta("parsoid", "parsoid", "boolean"),
@@ -240,9 +274,48 @@ object ParseParams:
       ParamMeta("preview", "preview", "boolean"),
       ParamMeta("sectionpreview", "sectionpreview", "boolean"),
       ParamMeta("disabletoc", "disabletoc", "boolean"),
-      ParamMeta("useskin", "useskin", "enum"),
-      ParamMeta("contentformat", "contentformat", "enum"),
-      ParamMeta("contentmodel", "contentmodel", "enum")
+      ParamMeta(
+        "useskin",
+        "useskin",
+        "enum",
+        values = Vector(
+          "apioutput",
+          "authentication-popup",
+          "fallback",
+          "json",
+          "minerva",
+          "monobook",
+          "timeless",
+          "vector",
+          "vector-2022"
+        ),
+        open = true
+      ),
+      ParamMeta(
+        "contentformat",
+        "contentformat",
+        "enum",
+        values = Vector(
+          "application/json",
+          "application/octet-stream",
+          "application/unknown",
+          "application/x-binary",
+          "text/css",
+          "text/javascript",
+          "text/plain",
+          "text/unknown",
+          "text/x-wiki",
+          "unknown/unknown"
+        ),
+        open = true
+      ),
+      ParamMeta(
+        "contentmodel",
+        "contentmodel",
+        "enum",
+        values = Vector("css", "javascript", "json", "text", "unknown", "wikitext"),
+        open = true
+      )
     )
   )
 

@@ -115,7 +115,7 @@ final class BlockParams private (private val underlying: Vector[(String, ParamVa
     withParam("namespacerestrictions", ParamValue.Multi(values.map(_.toString)))
 
   /** `namespacerestrictions` = `*`: every value. */
-  def namespacerestrictionsAll: BlockParams =
+  def namespacerestrictionsAll(): BlockParams =
     withParam("namespacerestrictions", ParamValue.Single("*"))
 
   /** `token`: string; sensitive; the session supplies it when it is not set. */
@@ -162,7 +162,7 @@ object BlockParams:
       ParamMeta("allowusertalk", "allowusertalk", "boolean"),
       ParamMeta("reblock", "reblock", "boolean"),
       ParamMeta("watchuser", "watchuser", "boolean"),
-      ParamMeta("tags", "tags", "enum", multi = true),
+      ParamMeta("tags", "tags", "enum", multi = true, open = true),
       ParamMeta("partial", "partial", "boolean"),
       ParamMeta("pagerestrictions", "pagerestrictions", "title", multi = true),
       ParamMeta("namespacerestrictions", "namespacerestrictions", "namespace", multi = true),

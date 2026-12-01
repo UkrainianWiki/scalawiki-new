@@ -19,7 +19,7 @@ final class PagePropNamesParams private (private val underlying: Vector[(String,
   def limit(n: Int): PagePropNamesParams = withParam("ppnlimit", ParamValue.Single(n.toString))
 
   /** `ppnlimit` = `max`: the highest limit the user may use. */
-  def limitMax: PagePropNamesParams = withParam("ppnlimit", ParamValue.Single("max"))
+  def limitMax(): PagePropNamesParams = withParam("ppnlimit", ParamValue.Single("max"))
 
   /** Any parameter by its wire name, also one the snapshot lacks; replaces an earlier value. */
   def param(wireName: String, value: ParamValue): PagePropNamesParams = withParam(wireName, value)

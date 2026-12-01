@@ -92,11 +92,16 @@ object UndeleteParams:
     parameters = Vector(
       ParamMeta("title", "title", "string", required = true),
       ParamMeta("reason", "reason", "string"),
-      ParamMeta("tags", "tags", "enum", multi = true),
+      ParamMeta("tags", "tags", "enum", multi = true, open = true),
       ParamMeta("timestamps", "timestamps", "timestamp", multi = true),
       ParamMeta("fileids", "fileids", "integer", multi = true),
       ParamMeta("undeletetalk", "undeletetalk", "boolean"),
-      ParamMeta("watchlist", "watchlist", "enum"),
+      ParamMeta(
+        "watchlist",
+        "watchlist",
+        "enum",
+        values = Vector("nochange", "preferences", "unwatch", "watch")
+      ),
       ParamMeta("token", "token", "string", required = true, sensitive = true)
     )
   )

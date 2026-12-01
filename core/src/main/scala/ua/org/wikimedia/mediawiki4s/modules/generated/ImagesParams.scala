@@ -23,7 +23,7 @@ final class ImagesParams private (private val underlying: Vector[(String, ParamV
   def limit(n: Int): ImagesParams = withParam("imlimit", ParamValue.Single(n.toString))
 
   /** `imlimit` = `max`: the highest limit the user may use. */
-  def limitMax: ImagesParams = withParam("imlimit", ParamValue.Single("max"))
+  def limitMax(): ImagesParams = withParam("imlimit", ParamValue.Single("max"))
 
   /** `imcontinue`: string. */
   def continue(value: String): ImagesParams = withParam("imcontinue", ParamValue.Single(value))
@@ -69,7 +69,7 @@ object ImagesParams:
       ParamMeta("limit", "imlimit", "limit"),
       ParamMeta("continue", "imcontinue", "string"),
       ParamMeta("images", "imimages", "string", multi = true),
-      ParamMeta("dir", "imdir", "enum")
+      ParamMeta("dir", "imdir", "enum", values = Vector("ascending", "descending"))
     )
   )
 

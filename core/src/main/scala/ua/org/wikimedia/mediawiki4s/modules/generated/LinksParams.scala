@@ -25,13 +25,13 @@ final class LinksParams private (private val underlying: Vector[(String, ParamVa
     withParam("plnamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `plnamespace` = `*`: every value. */
-  def namespaceAll: LinksParams = withParam("plnamespace", ParamValue.Single("*"))
+  def namespaceAll(): LinksParams = withParam("plnamespace", ParamValue.Single("*"))
 
   /** `pllimit`: limit; from 1 to 500 (5000 with `apihighlimits`); default `10`. */
   def limit(n: Int): LinksParams = withParam("pllimit", ParamValue.Single(n.toString))
 
   /** `pllimit` = `max`: the highest limit the user may use. */
-  def limitMax: LinksParams = withParam("pllimit", ParamValue.Single("max"))
+  def limitMax(): LinksParams = withParam("pllimit", ParamValue.Single("max"))
 
   /** `plcontinue`: string. */
   def continue(value: String): LinksParams = withParam("plcontinue", ParamValue.Single(value))
@@ -78,7 +78,7 @@ object LinksParams:
       ParamMeta("limit", "pllimit", "limit"),
       ParamMeta("continue", "plcontinue", "string"),
       ParamMeta("titles", "pltitles", "string", multi = true),
-      ParamMeta("dir", "pldir", "enum")
+      ParamMeta("dir", "pldir", "enum", values = Vector("ascending", "descending"))
     )
   )
 

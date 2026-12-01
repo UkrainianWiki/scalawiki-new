@@ -78,7 +78,7 @@ final class DeletedRevsParams private (private val underlying: Vector[(String, P
   def limit(n: Int): DeletedRevsParams = withParam("drlimit", ParamValue.Single(n.toString))
 
   /** `drlimit` = `max`: the highest limit the user may use. */
-  def limitMax: DeletedRevsParams = withParam("drlimit", ParamValue.Single("max"))
+  def limitMax(): DeletedRevsParams = withParam("drlimit", ParamValue.Single("max"))
 
   /** `drcontinue`: string. */
   def continue(value: String): DeletedRevsParams = withParam("drcontinue", ParamValue.Single(value))
@@ -112,7 +112,7 @@ object DeletedRevsParams:
     parameters = Vector(
       ParamMeta("start", "drstart", "timestamp"),
       ParamMeta("end", "drend", "timestamp"),
-      ParamMeta("dir", "drdir", "enum"),
+      ParamMeta("dir", "drdir", "enum", values = Vector("newer", "older")),
       ParamMeta("from", "drfrom", "string"),
       ParamMeta("to", "drto", "string"),
       ParamMeta("prefix", "drprefix", "string"),
@@ -121,7 +121,26 @@ object DeletedRevsParams:
       ParamMeta("tag", "drtag", "string"),
       ParamMeta("user", "druser", "user"),
       ParamMeta("excludeuser", "drexcludeuser", "user"),
-      ParamMeta("prop", "drprop", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "drprop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "comment",
+          "content",
+          "len",
+          "minor",
+          "parentid",
+          "parsedcomment",
+          "revid",
+          "sha1",
+          "tags",
+          "user",
+          "userid",
+          "token"
+        )
+      ),
       ParamMeta("limit", "drlimit", "limit"),
       ParamMeta("continue", "drcontinue", "string")
     )

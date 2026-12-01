@@ -95,14 +95,39 @@ object FeedWatchlistParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("feedformat", "feedformat", "enum"),
+      ParamMeta("feedformat", "feedformat", "enum", values = Vector("atom", "rss")),
       ParamMeta("hours", "hours", "integer"),
       ParamMeta("linktosections", "linktosections", "boolean"),
       ParamMeta("allrev", "allrev", "boolean"),
       ParamMeta("wlowner", "wlowner", "user"),
       ParamMeta("wltoken", "wltoken", "string", sensitive = true),
-      ParamMeta("wlshow", "wlshow", "enum", multi = true),
-      ParamMeta("wltype", "wltype", "enum", multi = true),
+      ParamMeta(
+        "wlshow",
+        "wlshow",
+        "enum",
+        multi = true,
+        values = Vector(
+          "!anon",
+          "!autopatrolled",
+          "!bot",
+          "!minor",
+          "!patrolled",
+          "!unread",
+          "anon",
+          "autopatrolled",
+          "bot",
+          "minor",
+          "patrolled",
+          "unread"
+        )
+      ),
+      ParamMeta(
+        "wltype",
+        "wltype",
+        "enum",
+        multi = true,
+        values = Vector("categorize", "edit", "external", "log", "new")
+      ),
       ParamMeta("wlexcludeuser", "wlexcludeuser", "user")
     )
   )

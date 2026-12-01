@@ -75,11 +75,17 @@ object ManageTagsParams:
     dynamicParameters = false,
     tokenType = Some("csrf"),
     parameters = Vector(
-      ParamMeta("operation", "operation", "enum", required = true),
+      ParamMeta(
+        "operation",
+        "operation",
+        "enum",
+        required = true,
+        values = Vector("activate", "create", "deactivate", "delete")
+      ),
       ParamMeta("tag", "tag", "string", required = true),
       ParamMeta("reason", "reason", "string"),
       ParamMeta("ignorewarnings", "ignorewarnings", "boolean"),
-      ParamMeta("tags", "tags", "enum", multi = true),
+      ParamMeta("tags", "tags", "enum", multi = true, open = true),
       ParamMeta("token", "token", "string", required = true, sensitive = true)
     )
   )

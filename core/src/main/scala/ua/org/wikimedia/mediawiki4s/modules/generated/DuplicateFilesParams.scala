@@ -24,7 +24,7 @@ final class DuplicateFilesParams private (private val underlying: Vector[(String
   def limit(n: Int): DuplicateFilesParams = withParam("dflimit", ParamValue.Single(n.toString))
 
   /** `dflimit` = `max`: the highest limit the user may use. */
-  def limitMax: DuplicateFilesParams = withParam("dflimit", ParamValue.Single("max"))
+  def limitMax(): DuplicateFilesParams = withParam("dflimit", ParamValue.Single("max"))
 
   /** `dfcontinue`: string. */
   def continue(value: String): DuplicateFilesParams =
@@ -74,7 +74,7 @@ object DuplicateFilesParams:
     parameters = Vector(
       ParamMeta("limit", "dflimit", "limit"),
       ParamMeta("continue", "dfcontinue", "string"),
-      ParamMeta("dir", "dfdir", "enum"),
+      ParamMeta("dir", "dfdir", "enum", values = Vector("ascending", "descending")),
       ParamMeta("localonly", "dflocalonly", "boolean")
     )
   )

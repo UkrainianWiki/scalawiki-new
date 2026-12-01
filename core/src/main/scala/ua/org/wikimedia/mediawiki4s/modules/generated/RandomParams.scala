@@ -28,7 +28,7 @@ final class RandomParams private (private val underlying: Vector[(String, ParamV
     withParam("rnnamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `rnnamespace` = `*`: every value. */
-  def namespaceAll: RandomParams = withParam("rnnamespace", ParamValue.Single("*"))
+  def namespaceAll(): RandomParams = withParam("rnnamespace", ParamValue.Single("*"))
 
   /** `rnfilterredir`: enum; default `nonredirects`. */
   def filterredir(value: RandomParams.Filterredir): RandomParams =
@@ -47,7 +47,7 @@ final class RandomParams private (private val underlying: Vector[(String, ParamV
   def limit(n: Int): RandomParams = withParam("rnlimit", ParamValue.Single(n.toString))
 
   /** `rnlimit` = `max`: the highest limit the user may use. */
-  def limitMax: RandomParams = withParam("rnlimit", ParamValue.Single("max"))
+  def limitMax(): RandomParams = withParam("rnlimit", ParamValue.Single("max"))
 
   /** `rncontinue`: string. */
   def continue(value: String): RandomParams = withParam("rncontinue", ParamValue.Single(value))
@@ -84,7 +84,12 @@ object RandomParams:
     tokenType = None,
     parameters = Vector(
       ParamMeta("namespace", "rnnamespace", "namespace", multi = true),
-      ParamMeta("filterredir", "rnfilterredir", "enum"),
+      ParamMeta(
+        "filterredir",
+        "rnfilterredir",
+        "enum",
+        values = Vector("all", "nonredirects", "redirects")
+      ),
       ParamMeta("redirect", "rnredirect", "boolean", deprecated = true),
       ParamMeta("limit", "rnlimit", "limit"),
       ParamMeta("continue", "rncontinue", "string")

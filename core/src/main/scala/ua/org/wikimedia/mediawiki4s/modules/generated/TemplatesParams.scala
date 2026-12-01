@@ -25,13 +25,13 @@ final class TemplatesParams private (private val underlying: Vector[(String, Par
     withParam("tlnamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `tlnamespace` = `*`: every value. */
-  def namespaceAll: TemplatesParams = withParam("tlnamespace", ParamValue.Single("*"))
+  def namespaceAll(): TemplatesParams = withParam("tlnamespace", ParamValue.Single("*"))
 
   /** `tllimit`: limit; from 1 to 500 (5000 with `apihighlimits`); default `10`. */
   def limit(n: Int): TemplatesParams = withParam("tllimit", ParamValue.Single(n.toString))
 
   /** `tllimit` = `max`: the highest limit the user may use. */
-  def limitMax: TemplatesParams = withParam("tllimit", ParamValue.Single("max"))
+  def limitMax(): TemplatesParams = withParam("tllimit", ParamValue.Single("max"))
 
   /** `tlcontinue`: string. */
   def continue(value: String): TemplatesParams = withParam("tlcontinue", ParamValue.Single(value))
@@ -80,7 +80,7 @@ object TemplatesParams:
       ParamMeta("limit", "tllimit", "limit"),
       ParamMeta("continue", "tlcontinue", "string"),
       ParamMeta("templates", "tltemplates", "string", multi = true),
-      ParamMeta("dir", "tldir", "enum")
+      ParamMeta("dir", "tldir", "enum", values = Vector("ascending", "descending"))
     )
   )
 

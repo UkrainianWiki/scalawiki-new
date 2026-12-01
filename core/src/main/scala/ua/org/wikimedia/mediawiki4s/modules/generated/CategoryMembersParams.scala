@@ -41,7 +41,7 @@ final class CategoryMembersParams private (private val underlying: Vector[(Strin
     withParam("cmnamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `cmnamespace` = `*`: every value. */
-  def namespaceAll: CategoryMembersParams = withParam("cmnamespace", ParamValue.Single("*"))
+  def namespaceAll(): CategoryMembersParams = withParam("cmnamespace", ParamValue.Single("*"))
 
   /** `cmtype`: enum, multi-value; at most 50 values (500 with `apihighlimits`); default
     * `page|subcat|file`.
@@ -58,7 +58,7 @@ final class CategoryMembersParams private (private val underlying: Vector[(Strin
   def limit(n: Int): CategoryMembersParams = withParam("cmlimit", ParamValue.Single(n.toString))
 
   /** `cmlimit` = `max`: the highest limit the user may use. */
-  def limitMax: CategoryMembersParams = withParam("cmlimit", ParamValue.Single("max"))
+  def limitMax(): CategoryMembersParams = withParam("cmlimit", ParamValue.Single("max"))
 
   /** `cmsort`: enum; default `sortkey`. */
   def sort(value: CategoryMembersParams.Sort): CategoryMembersParams =
@@ -136,13 +136,24 @@ object CategoryMembersParams:
     parameters = Vector(
       ParamMeta("title", "cmtitle", "string"),
       ParamMeta("pageid", "cmpageid", "integer"),
-      ParamMeta("prop", "cmprop", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "cmprop",
+        "enum",
+        multi = true,
+        values = Vector("ids", "sortkey", "sortkeyprefix", "timestamp", "title", "type")
+      ),
       ParamMeta("namespace", "cmnamespace", "namespace", multi = true),
-      ParamMeta("type", "cmtype", "enum", multi = true),
+      ParamMeta("type", "cmtype", "enum", multi = true, values = Vector("file", "page", "subcat")),
       ParamMeta("continue", "cmcontinue", "string"),
       ParamMeta("limit", "cmlimit", "limit"),
-      ParamMeta("sort", "cmsort", "enum"),
-      ParamMeta("dir", "cmdir", "enum"),
+      ParamMeta("sort", "cmsort", "enum", values = Vector("sortkey", "timestamp")),
+      ParamMeta(
+        "dir",
+        "cmdir",
+        "enum",
+        values = Vector("asc", "ascending", "desc", "descending", "newer", "older")
+      ),
       ParamMeta("start", "cmstart", "timestamp"),
       ParamMeta("end", "cmend", "timestamp"),
       ParamMeta("starthexsortkey", "cmstarthexsortkey", "string"),

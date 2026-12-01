@@ -117,7 +117,7 @@ final class CompareParams private (private val underlying: Vector[(String, Param
     withParam("slots", ParamValue.Multi(values.map(ParamsSupport.wire)))
 
   /** `slots` = `*`: every value. */
-  def slotsAll: CompareParams = withParam("slots", ParamValue.Single("*"))
+  def slotsAll(): CompareParams = withParam("slots", ParamValue.Single("*"))
 
   /** `difftype`: enum; default `table`. */
   def difftype(value: CompareParams.Difftype): CompareParams =
@@ -199,33 +199,157 @@ object CompareParams:
       ParamMeta("fromtitle", "fromtitle", "string"),
       ParamMeta("fromid", "fromid", "integer"),
       ParamMeta("fromrev", "fromrev", "integer"),
-      ParamMeta("fromslots", "fromslots", "enum", multi = true),
+      ParamMeta(
+        "fromslots",
+        "fromslots",
+        "enum",
+        multi = true,
+        values = Vector("main"),
+        open = true
+      ),
       ParamMeta("frompst", "frompst", "boolean"),
       ParamMeta("fromtext", "fromtext", "text", deprecated = true),
-      ParamMeta("fromcontentformat", "fromcontentformat", "enum", deprecated = true),
-      ParamMeta("fromcontentmodel", "fromcontentmodel", "enum", deprecated = true),
+      ParamMeta(
+        "fromcontentformat",
+        "fromcontentformat",
+        "enum",
+        deprecated = true,
+        values = Vector(
+          "application/json",
+          "application/octet-stream",
+          "application/unknown",
+          "application/x-binary",
+          "text/css",
+          "text/javascript",
+          "text/plain",
+          "text/unknown",
+          "text/x-wiki",
+          "unknown/unknown"
+        ),
+        open = true
+      ),
+      ParamMeta(
+        "fromcontentmodel",
+        "fromcontentmodel",
+        "enum",
+        deprecated = true,
+        values = Vector("css", "javascript", "json", "text", "unknown", "wikitext"),
+        open = true
+      ),
       ParamMeta("fromsection", "fromsection", "string", deprecated = true),
       ParamMeta("totitle", "totitle", "string"),
       ParamMeta("toid", "toid", "integer"),
       ParamMeta("torev", "torev", "integer"),
-      ParamMeta("torelative", "torelative", "enum"),
-      ParamMeta("toslots", "toslots", "enum", multi = true),
+      ParamMeta("torelative", "torelative", "enum", values = Vector("cur", "next", "prev")),
+      ParamMeta("toslots", "toslots", "enum", multi = true, values = Vector("main"), open = true),
       ParamMeta("topst", "topst", "boolean"),
       ParamMeta("totext", "totext", "text", deprecated = true),
-      ParamMeta("tocontentformat", "tocontentformat", "enum", deprecated = true),
-      ParamMeta("tocontentmodel", "tocontentmodel", "enum", deprecated = true),
+      ParamMeta(
+        "tocontentformat",
+        "tocontentformat",
+        "enum",
+        deprecated = true,
+        values = Vector(
+          "application/json",
+          "application/octet-stream",
+          "application/unknown",
+          "application/x-binary",
+          "text/css",
+          "text/javascript",
+          "text/plain",
+          "text/unknown",
+          "text/x-wiki",
+          "unknown/unknown"
+        ),
+        open = true
+      ),
+      ParamMeta(
+        "tocontentmodel",
+        "tocontentmodel",
+        "enum",
+        deprecated = true,
+        values = Vector("css", "javascript", "json", "text", "unknown", "wikitext"),
+        open = true
+      ),
       ParamMeta("tosection", "tosection", "string", deprecated = true),
-      ParamMeta("prop", "prop", "enum", multi = true),
-      ParamMeta("slots", "slots", "enum", multi = true),
-      ParamMeta("difftype", "difftype", "enum"),
+      ParamMeta(
+        "prop",
+        "prop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "comment",
+          "diff",
+          "diffsize",
+          "ids",
+          "parsedcomment",
+          "rel",
+          "size",
+          "timestamp",
+          "title",
+          "user"
+        )
+      ),
+      ParamMeta("slots", "slots", "enum", multi = true, values = Vector("main"), open = true),
+      ParamMeta("difftype", "difftype", "enum", values = Vector("table", "unified")),
       ParamMeta("fromtext-{slot}", "fromtext-{slot}", "text", templated = true),
       ParamMeta("fromsection-{slot}", "fromsection-{slot}", "string", templated = true),
-      ParamMeta("fromcontentformat-{slot}", "fromcontentformat-{slot}", "enum", templated = true),
-      ParamMeta("fromcontentmodel-{slot}", "fromcontentmodel-{slot}", "enum", templated = true),
+      ParamMeta(
+        "fromcontentformat-{slot}",
+        "fromcontentformat-{slot}",
+        "enum",
+        templated = true,
+        values = Vector(
+          "application/json",
+          "application/octet-stream",
+          "application/unknown",
+          "application/x-binary",
+          "text/css",
+          "text/javascript",
+          "text/plain",
+          "text/unknown",
+          "text/x-wiki",
+          "unknown/unknown"
+        ),
+        open = true
+      ),
+      ParamMeta(
+        "fromcontentmodel-{slot}",
+        "fromcontentmodel-{slot}",
+        "enum",
+        templated = true,
+        values = Vector("css", "javascript", "json", "text", "unknown", "wikitext"),
+        open = true
+      ),
       ParamMeta("totext-{slot}", "totext-{slot}", "text", templated = true),
       ParamMeta("tosection-{slot}", "tosection-{slot}", "string", templated = true),
-      ParamMeta("tocontentformat-{slot}", "tocontentformat-{slot}", "enum", templated = true),
-      ParamMeta("tocontentmodel-{slot}", "tocontentmodel-{slot}", "enum", templated = true)
+      ParamMeta(
+        "tocontentformat-{slot}",
+        "tocontentformat-{slot}",
+        "enum",
+        templated = true,
+        values = Vector(
+          "application/json",
+          "application/octet-stream",
+          "application/unknown",
+          "application/x-binary",
+          "text/css",
+          "text/javascript",
+          "text/plain",
+          "text/unknown",
+          "text/x-wiki",
+          "unknown/unknown"
+        ),
+        open = true
+      ),
+      ParamMeta(
+        "tocontentmodel-{slot}",
+        "tocontentmodel-{slot}",
+        "enum",
+        templated = true,
+        values = Vector("css", "javascript", "json", "text", "unknown", "wikitext"),
+        open = true
+      )
     )
   )
 

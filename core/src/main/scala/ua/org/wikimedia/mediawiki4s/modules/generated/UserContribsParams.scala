@@ -28,7 +28,7 @@ final class UserContribsParams private (private val underlying: Vector[(String, 
   def limit(n: Int): UserContribsParams = withParam("uclimit", ParamValue.Single(n.toString))
 
   /** `uclimit` = `max`: the highest limit the user may use. */
-  def limitMax: UserContribsParams = withParam("uclimit", ParamValue.Single("max"))
+  def limitMax(): UserContribsParams = withParam("uclimit", ParamValue.Single("max"))
 
   /** `ucstart`: timestamp. */
   def start(value: Instant): UserContribsParams =
@@ -70,7 +70,7 @@ final class UserContribsParams private (private val underlying: Vector[(String, 
     withParam("ucnamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `ucnamespace` = `*`: every value. */
-  def namespaceAll: UserContribsParams = withParam("ucnamespace", ParamValue.Single("*"))
+  def namespaceAll(): UserContribsParams = withParam("ucnamespace", ParamValue.Single("*"))
 
   /** `ucprop`: enum, multi-value; at most 50 values (500 with `apihighlimits`); default
     * `ids|title|timestamp|comment|size|flags`.
@@ -130,10 +130,44 @@ object UserContribsParams:
       ParamMeta("userids", "ucuserids", "integer", multi = true),
       ParamMeta("userprefix", "ucuserprefix", "string"),
       ParamMeta("iprange", "uciprange", "string"),
-      ParamMeta("dir", "ucdir", "enum"),
+      ParamMeta("dir", "ucdir", "enum", values = Vector("newer", "older")),
       ParamMeta("namespace", "ucnamespace", "namespace", multi = true),
-      ParamMeta("prop", "ucprop", "enum", multi = true),
-      ParamMeta("show", "ucshow", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "ucprop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "comment",
+          "flags",
+          "ids",
+          "parsedcomment",
+          "patrolled",
+          "size",
+          "sizediff",
+          "tags",
+          "timestamp",
+          "title"
+        )
+      ),
+      ParamMeta(
+        "show",
+        "ucshow",
+        "enum",
+        multi = true,
+        values = Vector(
+          "!autopatrolled",
+          "!minor",
+          "!new",
+          "!patrolled",
+          "!top",
+          "autopatrolled",
+          "minor",
+          "new",
+          "patrolled",
+          "top"
+        )
+      ),
       ParamMeta("tag", "uctag", "string"),
       ParamMeta("toponly", "uctoponly", "boolean", deprecated = true)
     )

@@ -83,7 +83,7 @@ object UnblockParams:
       ParamMeta("user", "user", "user"),
       ParamMeta("userid", "userid", "integer", deprecated = true),
       ParamMeta("reason", "reason", "string"),
-      ParamMeta("tags", "tags", "enum", multi = true),
+      ParamMeta("tags", "tags", "enum", multi = true, open = true),
       ParamMeta("watchuser", "watchuser", "boolean"),
       ParamMeta("token", "token", "string", required = true, sensitive = true)
     )

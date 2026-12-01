@@ -21,13 +21,13 @@ final class PrefixSearchParams private (private val underlying: Vector[(String, 
     withParam("psnamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `psnamespace` = `*`: every value. */
-  def namespaceAll: PrefixSearchParams = withParam("psnamespace", ParamValue.Single("*"))
+  def namespaceAll(): PrefixSearchParams = withParam("psnamespace", ParamValue.Single("*"))
 
   /** `pslimit`: limit; from 1 to 500 (5000 with `apihighlimits`); default `10`. */
   def limit(n: Int): PrefixSearchParams = withParam("pslimit", ParamValue.Single(n.toString))
 
   /** `pslimit` = `max`: the highest limit the user may use. */
-  def limitMax: PrefixSearchParams = withParam("pslimit", ParamValue.Single("max"))
+  def limitMax(): PrefixSearchParams = withParam("pslimit", ParamValue.Single("max"))
 
   /** `psoffset`: integer; at least 0; default `0`. */
   def offset(value: Long): PrefixSearchParams =

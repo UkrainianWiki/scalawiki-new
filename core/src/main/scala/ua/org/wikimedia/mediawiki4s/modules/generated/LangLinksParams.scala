@@ -45,7 +45,7 @@ final class LangLinksParams private (private val underlying: Vector[(String, Par
   def limit(n: Int): LangLinksParams = withParam("lllimit", ParamValue.Single(n.toString))
 
   /** `lllimit` = `max`: the highest limit the user may use. */
-  def limitMax: LangLinksParams = withParam("lllimit", ParamValue.Single("max"))
+  def limitMax(): LangLinksParams = withParam("lllimit", ParamValue.Single("max"))
 
   /** `llcontinue`: string. */
   def continue(value: String): LangLinksParams = withParam("llcontinue", ParamValue.Single(value))
@@ -85,10 +85,16 @@ object LangLinksParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("prop", "llprop", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "llprop",
+        "enum",
+        multi = true,
+        values = Vector("autonym", "langname", "url")
+      ),
       ParamMeta("lang", "lllang", "string"),
       ParamMeta("title", "lltitle", "string"),
-      ParamMeta("dir", "lldir", "enum"),
+      ParamMeta("dir", "lldir", "enum", values = Vector("ascending", "descending")),
       ParamMeta("inlanguagecode", "llinlanguagecode", "string"),
       ParamMeta("limit", "lllimit", "limit"),
       ParamMeta("continue", "llcontinue", "string"),

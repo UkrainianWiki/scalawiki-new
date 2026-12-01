@@ -107,13 +107,18 @@ object AllMessagesParams:
     tokenType = None,
     parameters = Vector(
       ParamMeta("messages", "ammessages", "string", multi = true),
-      ParamMeta("prop", "amprop", "enum", multi = true),
+      ParamMeta("prop", "amprop", "enum", multi = true, values = Vector("default")),
       ParamMeta("enableparser", "amenableparser", "boolean"),
       ParamMeta("nocontent", "amnocontent", "boolean"),
       ParamMeta("includelocal", "amincludelocal", "boolean"),
       ParamMeta("args", "amargs", "string", multi = true),
       ParamMeta("filter", "amfilter", "string"),
-      ParamMeta("customised", "amcustomised", "enum"),
+      ParamMeta(
+        "customised",
+        "amcustomised",
+        "enum",
+        values = Vector("all", "modified", "unmodified")
+      ),
       ParamMeta("lang", "amlang", "string"),
       ParamMeta("from", "amfrom", "string"),
       ParamMeta("to", "amto", "string"),

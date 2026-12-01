@@ -56,7 +56,7 @@ final class AllTransclusionsParams private (private val underlying: Vector[(Stri
   def limit(n: Int): AllTransclusionsParams = withParam("atlimit", ParamValue.Single(n.toString))
 
   /** `atlimit` = `max`: the highest limit the user may use. */
-  def limitMax: AllTransclusionsParams = withParam("atlimit", ParamValue.Single("max"))
+  def limitMax(): AllTransclusionsParams = withParam("atlimit", ParamValue.Single("max"))
 
   /** `atdir`: enum; default `ascending`. */
   def dir(value: AllTransclusionsParams.Dir): AllTransclusionsParams =
@@ -100,10 +100,10 @@ object AllTransclusionsParams:
       ParamMeta("to", "atto", "string"),
       ParamMeta("prefix", "atprefix", "string"),
       ParamMeta("unique", "atunique", "boolean"),
-      ParamMeta("prop", "atprop", "enum", multi = true),
+      ParamMeta("prop", "atprop", "enum", multi = true, values = Vector("ids", "title")),
       ParamMeta("namespace", "atnamespace", "namespace"),
       ParamMeta("limit", "atlimit", "limit"),
-      ParamMeta("dir", "atdir", "enum")
+      ParamMeta("dir", "atdir", "enum", values = Vector("ascending", "descending"))
     )
   )
 

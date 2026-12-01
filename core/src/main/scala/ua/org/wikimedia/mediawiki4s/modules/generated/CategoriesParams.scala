@@ -33,7 +33,7 @@ final class CategoriesParams private (private val underlying: Vector[(String, Pa
   def limit(n: Int): CategoriesParams = withParam("cllimit", ParamValue.Single(n.toString))
 
   /** `cllimit` = `max`: the highest limit the user may use. */
-  def limitMax: CategoriesParams = withParam("cllimit", ParamValue.Single("max"))
+  def limitMax(): CategoriesParams = withParam("cllimit", ParamValue.Single("max"))
 
   /** `clcontinue`: string. */
   def continue(value: String): CategoriesParams = withParam("clcontinue", ParamValue.Single(value))
@@ -78,12 +78,18 @@ object CategoriesParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("prop", "clprop", "enum", multi = true),
-      ParamMeta("show", "clshow", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "clprop",
+        "enum",
+        multi = true,
+        values = Vector("hidden", "sortkey", "timestamp")
+      ),
+      ParamMeta("show", "clshow", "enum", multi = true, values = Vector("!hidden", "hidden")),
       ParamMeta("limit", "cllimit", "limit"),
       ParamMeta("continue", "clcontinue", "string"),
       ParamMeta("categories", "clcategories", "string", multi = true),
-      ParamMeta("dir", "cldir", "enum")
+      ParamMeta("dir", "cldir", "enum", values = Vector("ascending", "descending"))
     )
   )
 

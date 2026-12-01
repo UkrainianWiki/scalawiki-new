@@ -73,7 +73,7 @@ final class AllPagesParams private (private val underlying: Vector[(String, Para
   def limit(n: Int): AllPagesParams = withParam("aplimit", ParamValue.Single(n.toString))
 
   /** `aplimit` = `max`: the highest limit the user may use. */
-  def limitMax: AllPagesParams = withParam("aplimit", ParamValue.Single("max"))
+  def limitMax(): AllPagesParams = withParam("aplimit", ParamValue.Single("max"))
 
   /** `apdir`: enum; default `ascending`. */
   def dir(value: AllPagesParams.Dir): AllPagesParams =
@@ -115,16 +115,45 @@ object AllPagesParams:
       ParamMeta("to", "apto", "string"),
       ParamMeta("prefix", "apprefix", "string"),
       ParamMeta("namespace", "apnamespace", "namespace"),
-      ParamMeta("filterredir", "apfilterredir", "enum"),
-      ParamMeta("filterlanglinks", "apfilterlanglinks", "enum"),
+      ParamMeta(
+        "filterredir",
+        "apfilterredir",
+        "enum",
+        values = Vector("all", "nonredirects", "redirects")
+      ),
+      ParamMeta(
+        "filterlanglinks",
+        "apfilterlanglinks",
+        "enum",
+        values = Vector("all", "withlanglinks", "withoutlanglinks")
+      ),
       ParamMeta("minsize", "apminsize", "integer"),
       ParamMeta("maxsize", "apmaxsize", "integer"),
-      ParamMeta("prtype", "apprtype", "enum", multi = true),
-      ParamMeta("prlevel", "apprlevel", "enum", multi = true),
-      ParamMeta("prfiltercascade", "apprfiltercascade", "enum"),
-      ParamMeta("prexpiry", "apprexpiry", "enum"),
+      ParamMeta(
+        "prtype",
+        "apprtype",
+        "enum",
+        multi = true,
+        values = Vector("edit", "move", "upload"),
+        open = true
+      ),
+      ParamMeta(
+        "prlevel",
+        "apprlevel",
+        "enum",
+        multi = true,
+        values = Vector("", "autoconfirmed", "sysop"),
+        open = true
+      ),
+      ParamMeta(
+        "prfiltercascade",
+        "apprfiltercascade",
+        "enum",
+        values = Vector("all", "cascading", "noncascading")
+      ),
+      ParamMeta("prexpiry", "apprexpiry", "enum", values = Vector("all", "definite", "indefinite")),
       ParamMeta("limit", "aplimit", "limit"),
-      ParamMeta("dir", "apdir", "enum")
+      ParamMeta("dir", "apdir", "enum", values = Vector("ascending", "descending"))
     )
   )
 

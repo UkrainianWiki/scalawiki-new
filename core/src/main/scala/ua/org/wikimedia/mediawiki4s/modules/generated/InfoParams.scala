@@ -105,15 +105,48 @@ object InfoParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("prop", "inprop", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "inprop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "associatedpage",
+          "displaytitle",
+          "editintro",
+          "linkclasses",
+          "notificationtimestamp",
+          "preloadcontent",
+          "protection",
+          "subjectid",
+          "talkid",
+          "url",
+          "varianttitles",
+          "visitingwatchers",
+          "watched",
+          "watchers",
+          "preload",
+          "readable"
+        )
+      ),
       ParamMeta("linkcontext", "inlinkcontext", "title"),
       ParamMeta("testactions", "intestactions", "string", multi = true),
-      ParamMeta("testactionsdetail", "intestactionsdetail", "enum"),
+      ParamMeta(
+        "testactionsdetail",
+        "intestactionsdetail",
+        "enum",
+        values = Vector("boolean", "full", "quick")
+      ),
       ParamMeta("testactionsautocreate", "intestactionsautocreate", "boolean"),
       ParamMeta("preloadcustom", "inpreloadcustom", "string"),
       ParamMeta("preloadparams", "inpreloadparams", "string", multi = true),
       ParamMeta("preloadnewsection", "inpreloadnewsection", "boolean"),
-      ParamMeta("editintrostyle", "ineditintrostyle", "enum"),
+      ParamMeta(
+        "editintrostyle",
+        "ineditintrostyle",
+        "enum",
+        values = Vector("lessframes", "moreframes")
+      ),
       ParamMeta("editintroskip", "ineditintroskip", "string", multi = true),
       ParamMeta("editintrocustom", "ineditintrocustom", "string"),
       ParamMeta("continue", "incontinue", "string")

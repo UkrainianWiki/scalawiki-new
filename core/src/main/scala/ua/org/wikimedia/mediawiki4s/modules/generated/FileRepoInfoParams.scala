@@ -52,7 +52,24 @@ object FileRepoInfoParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("prop", "friprop", "enum", multi = true)
+      ParamMeta(
+        "prop",
+        "friprop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "canUpload",
+          "displayname",
+          "favicon",
+          "initialCapital",
+          "local",
+          "name",
+          "rootUrl",
+          "scriptDirUrl",
+          "thumbUrl",
+          "url"
+        )
+      )
     )
   )
 

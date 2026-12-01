@@ -39,14 +39,14 @@ final class AllDeletedRevisionsParams private (
     withParam("adrslots", ParamValue.Multi(values.map(ParamsSupport.wire)))
 
   /** `adrslots` = `*`: every value. */
-  def slotsAll: AllDeletedRevisionsParams = withParam("adrslots", ParamValue.Single("*"))
+  def slotsAll(): AllDeletedRevisionsParams = withParam("adrslots", ParamValue.Single("*"))
 
   /** `adrlimit`: limit; from 1 to 500 (5000 with `apihighlimits`). */
   def limit(n: Int): AllDeletedRevisionsParams =
     withParam("adrlimit", ParamValue.Single(n.toString))
 
   /** `adrlimit` = `max`: the highest limit the user may use. */
-  def limitMax: AllDeletedRevisionsParams = withParam("adrlimit", ParamValue.Single("max"))
+  def limitMax(): AllDeletedRevisionsParams = withParam("adrlimit", ParamValue.Single("max"))
 
   /** `adrexpandtemplates`: boolean. */
   @deprecated("Deprecated in the MediaWiki API.", "")
@@ -116,7 +116,7 @@ final class AllDeletedRevisionsParams private (
     withParam("adrnamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `adrnamespace` = `*`: every value. */
-  def namespaceAll: AllDeletedRevisionsParams = withParam("adrnamespace", ParamValue.Single("*"))
+  def namespaceAll(): AllDeletedRevisionsParams = withParam("adrnamespace", ParamValue.Single("*"))
 
   /** `adrstart`: timestamp. */
   def start(value: Instant): AllDeletedRevisionsParams =
@@ -200,8 +200,31 @@ object AllDeletedRevisionsParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("prop", "adrprop", "enum", multi = true),
-      ParamMeta("slots", "adrslots", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "adrprop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "comment",
+          "content",
+          "contentmodel",
+          "flags",
+          "ids",
+          "parsedcomment",
+          "roles",
+          "sha1",
+          "size",
+          "slotsha1",
+          "slotsize",
+          "tags",
+          "timestamp",
+          "user",
+          "userid",
+          "parsetree"
+        )
+      ),
+      ParamMeta("slots", "adrslots", "enum", multi = true, values = Vector("main"), open = true),
       ParamMeta("limit", "adrlimit", "limit"),
       ParamMeta("expandtemplates", "adrexpandtemplates", "boolean", deprecated = true),
       ParamMeta("generatexml", "adrgeneratexml", "boolean", deprecated = true),
@@ -210,12 +233,30 @@ object AllDeletedRevisionsParams:
       ParamMeta("diffto", "adrdiffto", "string", deprecated = true),
       ParamMeta("difftotext", "adrdifftotext", "string", deprecated = true),
       ParamMeta("difftotextpst", "adrdifftotextpst", "boolean", deprecated = true),
-      ParamMeta("contentformat", "adrcontentformat", "enum", deprecated = true),
+      ParamMeta(
+        "contentformat",
+        "adrcontentformat",
+        "enum",
+        deprecated = true,
+        values = Vector(
+          "application/json",
+          "application/octet-stream",
+          "application/unknown",
+          "application/x-binary",
+          "text/css",
+          "text/javascript",
+          "text/plain",
+          "text/unknown",
+          "text/x-wiki",
+          "unknown/unknown"
+        ),
+        open = true
+      ),
       ParamMeta("user", "adruser", "user"),
       ParamMeta("namespace", "adrnamespace", "namespace", multi = true),
       ParamMeta("start", "adrstart", "timestamp"),
       ParamMeta("end", "adrend", "timestamp"),
-      ParamMeta("dir", "adrdir", "enum"),
+      ParamMeta("dir", "adrdir", "enum", values = Vector("newer", "older")),
       ParamMeta("from", "adrfrom", "string"),
       ParamMeta("to", "adrto", "string"),
       ParamMeta("prefix", "adrprefix", "string"),
@@ -223,7 +264,25 @@ object AllDeletedRevisionsParams:
       ParamMeta("tag", "adrtag", "string"),
       ParamMeta("continue", "adrcontinue", "string"),
       ParamMeta("generatetitles", "adrgeneratetitles", "boolean"),
-      ParamMeta("contentformat-{slot}", "adrcontentformat-{slot}", "enum", templated = true)
+      ParamMeta(
+        "contentformat-{slot}",
+        "adrcontentformat-{slot}",
+        "enum",
+        templated = true,
+        values = Vector(
+          "application/json",
+          "application/octet-stream",
+          "application/unknown",
+          "application/x-binary",
+          "text/css",
+          "text/javascript",
+          "text/plain",
+          "text/unknown",
+          "text/x-wiki",
+          "unknown/unknown"
+        ),
+        open = true
+      )
     )
   )
 

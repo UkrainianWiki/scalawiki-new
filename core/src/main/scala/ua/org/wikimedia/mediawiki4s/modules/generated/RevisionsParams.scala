@@ -37,13 +37,13 @@ final class RevisionsParams private (private val underlying: Vector[(String, Par
     withParam("rvslots", ParamValue.Multi(values.map(ParamsSupport.wire)))
 
   /** `rvslots` = `*`: every value. */
-  def slotsAll: RevisionsParams = withParam("rvslots", ParamValue.Single("*"))
+  def slotsAll(): RevisionsParams = withParam("rvslots", ParamValue.Single("*"))
 
   /** `rvlimit`: limit; from 1 to 500 (5000 with `apihighlimits`). */
   def limit(n: Int): RevisionsParams = withParam("rvlimit", ParamValue.Single(n.toString))
 
   /** `rvlimit` = `max`: the highest limit the user may use. */
-  def limitMax: RevisionsParams = withParam("rvlimit", ParamValue.Single("max"))
+  def limitMax(): RevisionsParams = withParam("rvlimit", ParamValue.Single("max"))
 
   /** `rvexpandtemplates`: boolean. */
   @deprecated("Deprecated in the MediaWiki API.", "")
@@ -168,8 +168,31 @@ object RevisionsParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("prop", "rvprop", "enum", multi = true),
-      ParamMeta("slots", "rvslots", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "rvprop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "comment",
+          "content",
+          "contentmodel",
+          "flags",
+          "ids",
+          "parsedcomment",
+          "roles",
+          "sha1",
+          "size",
+          "slotsha1",
+          "slotsize",
+          "tags",
+          "timestamp",
+          "user",
+          "userid",
+          "parsetree"
+        )
+      ),
+      ParamMeta("slots", "rvslots", "enum", multi = true, values = Vector("main"), open = true),
       ParamMeta("limit", "rvlimit", "limit"),
       ParamMeta("expandtemplates", "rvexpandtemplates", "boolean", deprecated = true),
       ParamMeta("generatexml", "rvgeneratexml", "boolean", deprecated = true),
@@ -178,17 +201,53 @@ object RevisionsParams:
       ParamMeta("diffto", "rvdiffto", "string", deprecated = true),
       ParamMeta("difftotext", "rvdifftotext", "string", deprecated = true),
       ParamMeta("difftotextpst", "rvdifftotextpst", "boolean", deprecated = true),
-      ParamMeta("contentformat", "rvcontentformat", "enum", deprecated = true),
+      ParamMeta(
+        "contentformat",
+        "rvcontentformat",
+        "enum",
+        deprecated = true,
+        values = Vector(
+          "application/json",
+          "application/octet-stream",
+          "application/unknown",
+          "application/x-binary",
+          "text/css",
+          "text/javascript",
+          "text/plain",
+          "text/unknown",
+          "text/x-wiki",
+          "unknown/unknown"
+        ),
+        open = true
+      ),
       ParamMeta("startid", "rvstartid", "integer"),
       ParamMeta("endid", "rvendid", "integer"),
       ParamMeta("start", "rvstart", "timestamp"),
       ParamMeta("end", "rvend", "timestamp"),
-      ParamMeta("dir", "rvdir", "enum"),
+      ParamMeta("dir", "rvdir", "enum", values = Vector("newer", "older")),
       ParamMeta("user", "rvuser", "user"),
       ParamMeta("excludeuser", "rvexcludeuser", "user"),
       ParamMeta("tag", "rvtag", "string"),
       ParamMeta("continue", "rvcontinue", "string"),
-      ParamMeta("contentformat-{slot}", "rvcontentformat-{slot}", "enum", templated = true)
+      ParamMeta(
+        "contentformat-{slot}",
+        "rvcontentformat-{slot}",
+        "enum",
+        templated = true,
+        values = Vector(
+          "application/json",
+          "application/octet-stream",
+          "application/unknown",
+          "application/x-binary",
+          "text/css",
+          "text/javascript",
+          "text/plain",
+          "text/unknown",
+          "text/x-wiki",
+          "unknown/unknown"
+        ),
+        open = true
+      )
     )
   )
 

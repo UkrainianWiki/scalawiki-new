@@ -77,7 +77,28 @@ object StashImageInfoParams:
     parameters = Vector(
       ParamMeta("filekey", "siifilekey", "string", multi = true),
       ParamMeta("sessionkey", "siisessionkey", "string", multi = true, deprecated = true),
-      ParamMeta("prop", "siiprop", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "siiprop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "badfile",
+          "bitdepth",
+          "canonicaltitle",
+          "commonmetadata",
+          "dimensions",
+          "extmetadata",
+          "metadata",
+          "mime",
+          "sha1",
+          "size",
+          "thumbmime",
+          "thumburls",
+          "timestamp",
+          "url"
+        )
+      ),
       ParamMeta("urlwidth", "siiurlwidth", "integer"),
       ParamMeta("urlheight", "siiurlheight", "integer"),
       ParamMeta("urlparam", "siiurlparam", "string")

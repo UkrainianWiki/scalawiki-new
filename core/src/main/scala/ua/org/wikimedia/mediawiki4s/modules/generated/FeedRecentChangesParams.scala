@@ -157,7 +157,7 @@ object FeedRecentChangesParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("feedformat", "feedformat", "enum"),
+      ParamMeta("feedformat", "feedformat", "enum", values = Vector("atom", "rss")),
       ParamMeta("namespace", "namespace", "namespace"),
       ParamMeta("invert", "invert", "boolean"),
       ParamMeta("associated", "associated", "boolean"),

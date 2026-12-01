@@ -50,7 +50,7 @@ final class FileArchiveParams private (private val underlying: Vector[(String, P
   def limit(n: Int): FileArchiveParams = withParam("falimit", ParamValue.Single(n.toString))
 
   /** `falimit` = `max`: the highest limit the user may use. */
-  def limitMax: FileArchiveParams = withParam("falimit", ParamValue.Single("max"))
+  def limitMax(): FileArchiveParams = withParam("falimit", ParamValue.Single("max"))
 
   /** `facontinue`: string. */
   def continue(value: String): FileArchiveParams = withParam("facontinue", ParamValue.Single(value))
@@ -84,10 +84,29 @@ object FileArchiveParams:
       ParamMeta("from", "fafrom", "string"),
       ParamMeta("to", "fato", "string"),
       ParamMeta("prefix", "faprefix", "string"),
-      ParamMeta("dir", "fadir", "enum"),
+      ParamMeta("dir", "fadir", "enum", values = Vector("ascending", "descending")),
       ParamMeta("sha1", "fasha1", "string"),
       ParamMeta("sha1base36", "fasha1base36", "string"),
-      ParamMeta("prop", "faprop", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "faprop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "archivename",
+          "bitdepth",
+          "description",
+          "dimensions",
+          "mediatype",
+          "metadata",
+          "mime",
+          "parseddescription",
+          "sha1",
+          "size",
+          "timestamp",
+          "user"
+        )
+      ),
       ParamMeta("limit", "falimit", "limit"),
       ParamMeta("continue", "facontinue", "string")
     )

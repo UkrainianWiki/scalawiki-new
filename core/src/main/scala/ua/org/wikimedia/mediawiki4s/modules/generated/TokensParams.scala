@@ -25,7 +25,7 @@ final class TokensParams private (private val underlying: Vector[(String, ParamV
     withParam("type", ParamValue.Multi(values.map(ParamsSupport.wire)))
 
   /** `type` = `*`: every value. */
-  def typeAll: TokensParams = withParam("type", ParamValue.Single("*"))
+  def typeAll(): TokensParams = withParam("type", ParamValue.Single("*"))
 
   /** Any parameter by its wire name, also one the snapshot lacks; replaces an earlier value. */
   def param(wireName: String, value: ParamValue): TokensParams = withParam(wireName, value)
@@ -53,7 +53,15 @@ object TokensParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("type", "type", "enum", multi = true)
+      ParamMeta(
+        "type",
+        "type",
+        "enum",
+        multi = true,
+        values =
+          Vector("createaccount", "csrf", "login", "patrol", "rollback", "userrights", "watch"),
+        open = true
+      )
     )
   )
 

@@ -32,7 +32,7 @@ final class RedirectsParams private (private val underlying: Vector[(String, Par
     withParam("rdnamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `rdnamespace` = `*`: every value. */
-  def namespaceAll: RedirectsParams = withParam("rdnamespace", ParamValue.Single("*"))
+  def namespaceAll(): RedirectsParams = withParam("rdnamespace", ParamValue.Single("*"))
 
   /** `rdshow`: enum, multi-value; at most 50 values (500 with `apihighlimits`). */
   @varargs
@@ -43,7 +43,7 @@ final class RedirectsParams private (private val underlying: Vector[(String, Par
   def limit(n: Int): RedirectsParams = withParam("rdlimit", ParamValue.Single(n.toString))
 
   /** `rdlimit` = `max`: the highest limit the user may use. */
-  def limitMax: RedirectsParams = withParam("rdlimit", ParamValue.Single("max"))
+  def limitMax(): RedirectsParams = withParam("rdlimit", ParamValue.Single("max"))
 
   /** `rdcontinue`: string. */
   def continue(value: String): RedirectsParams = withParam("rdcontinue", ParamValue.Single(value))
@@ -79,9 +79,15 @@ object RedirectsParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("prop", "rdprop", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "rdprop",
+        "enum",
+        multi = true,
+        values = Vector("fragment", "pageid", "title")
+      ),
       ParamMeta("namespace", "rdnamespace", "namespace", multi = true),
-      ParamMeta("show", "rdshow", "enum", multi = true),
+      ParamMeta("show", "rdshow", "enum", multi = true, values = Vector("!fragment", "fragment")),
       ParamMeta("limit", "rdlimit", "limit"),
       ParamMeta("continue", "rdcontinue", "string")
     )

@@ -33,7 +33,7 @@ final class LangBacklinksParams private (private val underlying: Vector[(String,
   def limit(n: Int): LangBacklinksParams = withParam("lbllimit", ParamValue.Single(n.toString))
 
   /** `lbllimit` = `max`: the highest limit the user may use. */
-  def limitMax: LangBacklinksParams = withParam("lbllimit", ParamValue.Single("max"))
+  def limitMax(): LangBacklinksParams = withParam("lbllimit", ParamValue.Single("max"))
 
   /** `lblprop`: enum, multi-value; at most 50 values (500 with `apihighlimits`); default empty. */
   @varargs
@@ -79,8 +79,8 @@ object LangBacklinksParams:
       ParamMeta("title", "lbltitle", "string"),
       ParamMeta("continue", "lblcontinue", "string"),
       ParamMeta("limit", "lbllimit", "limit"),
-      ParamMeta("prop", "lblprop", "enum", multi = true),
-      ParamMeta("dir", "lbldir", "enum")
+      ParamMeta("prop", "lblprop", "enum", multi = true, values = Vector("lllang", "lltitle")),
+      ParamMeta("dir", "lbldir", "enum", values = Vector("ascending", "descending"))
     )
   )
 

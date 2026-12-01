@@ -38,7 +38,7 @@ final class ImageUsageParams private (private val underlying: Vector[(String, Pa
     withParam("iunamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `iunamespace` = `*`: every value. */
-  def namespaceAll: ImageUsageParams = withParam("iunamespace", ParamValue.Single("*"))
+  def namespaceAll(): ImageUsageParams = withParam("iunamespace", ParamValue.Single("*"))
 
   /** `iudir`: enum; default `ascending`. */
   def dir(value: ImageUsageParams.Dir): ImageUsageParams =
@@ -52,7 +52,7 @@ final class ImageUsageParams private (private val underlying: Vector[(String, Pa
   def limit(n: Int): ImageUsageParams = withParam("iulimit", ParamValue.Single(n.toString))
 
   /** `iulimit` = `max`: the highest limit the user may use. */
-  def limitMax: ImageUsageParams = withParam("iulimit", ParamValue.Single("max"))
+  def limitMax(): ImageUsageParams = withParam("iulimit", ParamValue.Single("max"))
 
   /** `iuredirect`: boolean. */
   def redirect(): ImageUsageParams = withParam("iuredirect", ParamValue.Flag)
@@ -96,8 +96,13 @@ object ImageUsageParams:
       ParamMeta("pageid", "iupageid", "integer"),
       ParamMeta("continue", "iucontinue", "string"),
       ParamMeta("namespace", "iunamespace", "namespace", multi = true),
-      ParamMeta("dir", "iudir", "enum"),
-      ParamMeta("filterredir", "iufilterredir", "enum"),
+      ParamMeta("dir", "iudir", "enum", values = Vector("ascending", "descending")),
+      ParamMeta(
+        "filterredir",
+        "iufilterredir",
+        "enum",
+        values = Vector("all", "nonredirects", "redirects")
+      ),
       ParamMeta("limit", "iulimit", "limit"),
       ParamMeta("redirect", "iuredirect", "boolean")
     )

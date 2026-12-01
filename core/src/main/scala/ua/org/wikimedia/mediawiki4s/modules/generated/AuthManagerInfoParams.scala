@@ -68,9 +68,29 @@ object AuthManagerInfoParams:
     tokenType = None,
     parameters = Vector(
       ParamMeta("securitysensitiveoperation", "amisecuritysensitiveoperation", "string"),
-      ParamMeta("requestsfor", "amirequestsfor", "enum"),
+      ParamMeta(
+        "requestsfor",
+        "amirequestsfor",
+        "enum",
+        values = Vector(
+          "change",
+          "create",
+          "create-continue",
+          "link",
+          "link-continue",
+          "login",
+          "login-continue",
+          "remove",
+          "unlink"
+        )
+      ),
       ParamMeta("mergerequestfields", "amimergerequestfields", "boolean"),
-      ParamMeta("messageformat", "amimessageformat", "enum")
+      ParamMeta(
+        "messageformat",
+        "amimessageformat",
+        "enum",
+        values = Vector("html", "none", "raw", "wikitext")
+      )
     )
   )
 

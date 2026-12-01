@@ -41,7 +41,7 @@ final class IwLinksParams private (private val underlying: Vector[(String, Param
   def limit(n: Int): IwLinksParams = withParam("iwlimit", ParamValue.Single(n.toString))
 
   /** `iwlimit` = `max`: the highest limit the user may use. */
-  def limitMax: IwLinksParams = withParam("iwlimit", ParamValue.Single("max"))
+  def limitMax(): IwLinksParams = withParam("iwlimit", ParamValue.Single("max"))
 
   /** `iwcontinue`: string. */
   def continue(value: String): IwLinksParams = withParam("iwcontinue", ParamValue.Single(value))
@@ -81,10 +81,10 @@ object IwLinksParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("prop", "iwprop", "enum", multi = true),
+      ParamMeta("prop", "iwprop", "enum", multi = true, values = Vector("url")),
       ParamMeta("prefix", "iwprefix", "string"),
       ParamMeta("title", "iwtitle", "string"),
-      ParamMeta("dir", "iwdir", "enum"),
+      ParamMeta("dir", "iwdir", "enum", values = Vector("ascending", "descending")),
       ParamMeta("limit", "iwlimit", "limit"),
       ParamMeta("continue", "iwcontinue", "string"),
       ParamMeta("url", "iwurl", "boolean", deprecated = true)

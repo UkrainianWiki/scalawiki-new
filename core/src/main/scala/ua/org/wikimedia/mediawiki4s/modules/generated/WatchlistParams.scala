@@ -45,7 +45,7 @@ final class WatchlistParams private (private val underlying: Vector[(String, Par
     withParam("wlnamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `wlnamespace` = `*`: every value. */
-  def namespaceAll: WatchlistParams = withParam("wlnamespace", ParamValue.Single("*"))
+  def namespaceAll(): WatchlistParams = withParam("wlnamespace", ParamValue.Single("*"))
 
   /** `wluser`: user; subtypes `name`, `ip`, `temp`, `interwiki`, `id`. */
   def user(value: String): WatchlistParams = withParam("wluser", ParamValue.Single(value))
@@ -62,7 +62,7 @@ final class WatchlistParams private (private val underlying: Vector[(String, Par
   def limit(n: Int): WatchlistParams = withParam("wllimit", ParamValue.Single(n.toString))
 
   /** `wllimit` = `max`: the highest limit the user may use. */
-  def limitMax: WatchlistParams = withParam("wllimit", ParamValue.Single("max"))
+  def limitMax(): WatchlistParams = withParam("wllimit", ParamValue.Single("max"))
 
   /** `wlprop`: enum, multi-value; at most 50 values (500 with `apihighlimits`); default
     * `ids|title|flags`.
@@ -129,11 +129,57 @@ object WatchlistParams:
       ParamMeta("namespace", "wlnamespace", "namespace", multi = true),
       ParamMeta("user", "wluser", "user"),
       ParamMeta("excludeuser", "wlexcludeuser", "user"),
-      ParamMeta("dir", "wldir", "enum"),
+      ParamMeta("dir", "wldir", "enum", values = Vector("newer", "older")),
       ParamMeta("limit", "wllimit", "limit"),
-      ParamMeta("prop", "wlprop", "enum", multi = true),
-      ParamMeta("show", "wlshow", "enum", multi = true),
-      ParamMeta("type", "wltype", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "wlprop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "comment",
+          "expiry",
+          "flags",
+          "ids",
+          "loginfo",
+          "notificationtimestamp",
+          "parsedcomment",
+          "patrol",
+          "sizes",
+          "tags",
+          "timestamp",
+          "title",
+          "user",
+          "userid"
+        )
+      ),
+      ParamMeta(
+        "show",
+        "wlshow",
+        "enum",
+        multi = true,
+        values = Vector(
+          "!anon",
+          "!autopatrolled",
+          "!bot",
+          "!minor",
+          "!patrolled",
+          "!unread",
+          "anon",
+          "autopatrolled",
+          "bot",
+          "minor",
+          "patrolled",
+          "unread"
+        )
+      ),
+      ParamMeta(
+        "type",
+        "wltype",
+        "enum",
+        multi = true,
+        values = Vector("categorize", "edit", "external", "log", "new")
+      ),
       ParamMeta("owner", "wlowner", "user"),
       ParamMeta("token", "wltoken", "string", sensitive = true),
       ParamMeta("continue", "wlcontinue", "string")

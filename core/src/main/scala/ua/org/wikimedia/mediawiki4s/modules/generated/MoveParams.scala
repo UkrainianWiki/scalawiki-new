@@ -112,9 +112,14 @@ object MoveParams:
       ParamMeta("movetalk", "movetalk", "boolean"),
       ParamMeta("movesubpages", "movesubpages", "boolean"),
       ParamMeta("noredirect", "noredirect", "boolean"),
-      ParamMeta("watchlist", "watchlist", "enum"),
+      ParamMeta(
+        "watchlist",
+        "watchlist",
+        "enum",
+        values = Vector("nochange", "preferences", "unwatch", "watch")
+      ),
       ParamMeta("ignorewarnings", "ignorewarnings", "boolean"),
-      ParamMeta("tags", "tags", "enum", multi = true),
+      ParamMeta("tags", "tags", "enum", multi = true, open = true),
       ParamMeta("token", "token", "string", required = true, sensitive = true)
     )
   )

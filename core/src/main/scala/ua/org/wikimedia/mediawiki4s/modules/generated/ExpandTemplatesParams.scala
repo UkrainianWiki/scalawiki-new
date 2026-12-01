@@ -94,7 +94,23 @@ object ExpandTemplatesParams:
       ParamMeta("title", "title", "string"),
       ParamMeta("text", "text", "text", required = true),
       ParamMeta("revid", "revid", "integer"),
-      ParamMeta("prop", "prop", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "prop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "categories",
+          "encodedjsconfigvars",
+          "jsconfigvars",
+          "modules",
+          "parsetree",
+          "properties",
+          "ttl",
+          "volatile",
+          "wikitext"
+        )
+      ),
       ParamMeta("includecomments", "includecomments", "boolean"),
       ParamMeta("showstrategykeys", "showstrategykeys", "boolean"),
       ParamMeta("generatexml", "generatexml", "boolean", deprecated = true)

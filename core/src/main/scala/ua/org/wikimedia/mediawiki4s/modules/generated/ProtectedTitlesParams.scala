@@ -27,7 +27,7 @@ final class ProtectedTitlesParams private (private val underlying: Vector[(Strin
     withParam("ptnamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `ptnamespace` = `*`: every value. */
-  def namespaceAll: ProtectedTitlesParams = withParam("ptnamespace", ParamValue.Single("*"))
+  def namespaceAll(): ProtectedTitlesParams = withParam("ptnamespace", ParamValue.Single("*"))
 
   /** `ptlevel`: enum, multi-value; at most 50 values (500 with `apihighlimits`). */
   @varargs
@@ -38,7 +38,7 @@ final class ProtectedTitlesParams private (private val underlying: Vector[(Strin
   def limit(n: Int): ProtectedTitlesParams = withParam("ptlimit", ParamValue.Single(n.toString))
 
   /** `ptlimit` = `max`: the highest limit the user may use. */
-  def limitMax: ProtectedTitlesParams = withParam("ptlimit", ParamValue.Single("max"))
+  def limitMax(): ProtectedTitlesParams = withParam("ptlimit", ParamValue.Single("max"))
 
   /** `ptdir`: enum; default `older`. */
   def dir(value: ProtectedTitlesParams.Dir): ProtectedTitlesParams =
@@ -96,12 +96,26 @@ object ProtectedTitlesParams:
     tokenType = None,
     parameters = Vector(
       ParamMeta("namespace", "ptnamespace", "namespace", multi = true),
-      ParamMeta("level", "ptlevel", "enum", multi = true),
+      ParamMeta(
+        "level",
+        "ptlevel",
+        "enum",
+        multi = true,
+        values = Vector("autoconfirmed", "sysop"),
+        open = true
+      ),
       ParamMeta("limit", "ptlimit", "limit"),
-      ParamMeta("dir", "ptdir", "enum"),
+      ParamMeta("dir", "ptdir", "enum", values = Vector("newer", "older")),
       ParamMeta("start", "ptstart", "timestamp"),
       ParamMeta("end", "ptend", "timestamp"),
-      ParamMeta("prop", "ptprop", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "ptprop",
+        "enum",
+        multi = true,
+        values =
+          Vector("comment", "expiry", "level", "parsedcomment", "timestamp", "user", "userid")
+      ),
       ParamMeta("continue", "ptcontinue", "string")
     )
   )

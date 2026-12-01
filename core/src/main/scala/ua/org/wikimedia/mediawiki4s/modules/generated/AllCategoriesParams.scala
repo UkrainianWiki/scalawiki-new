@@ -46,7 +46,7 @@ final class AllCategoriesParams private (private val underlying: Vector[(String,
   def limit(n: Int): AllCategoriesParams = withParam("aclimit", ParamValue.Single(n.toString))
 
   /** `aclimit` = `max`: the highest limit the user may use. */
-  def limitMax: AllCategoriesParams = withParam("aclimit", ParamValue.Single("max"))
+  def limitMax(): AllCategoriesParams = withParam("aclimit", ParamValue.Single("max"))
 
   /** `acprop`: enum, multi-value; at most 50 values (500 with `apihighlimits`); default empty. */
   @varargs
@@ -88,11 +88,11 @@ object AllCategoriesParams:
       ParamMeta("continue", "accontinue", "string"),
       ParamMeta("to", "acto", "string"),
       ParamMeta("prefix", "acprefix", "string"),
-      ParamMeta("dir", "acdir", "enum"),
+      ParamMeta("dir", "acdir", "enum", values = Vector("ascending", "descending")),
       ParamMeta("min", "acmin", "integer"),
       ParamMeta("max", "acmax", "integer"),
       ParamMeta("limit", "aclimit", "limit"),
-      ParamMeta("prop", "acprop", "enum", multi = true)
+      ParamMeta("prop", "acprop", "enum", multi = true, values = Vector("hidden", "size"))
     )
   )
 

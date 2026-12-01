@@ -35,7 +35,7 @@ final class EmbeddedInParams private (private val underlying: Vector[(String, Pa
     withParam("einamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `einamespace` = `*`: every value. */
-  def namespaceAll: EmbeddedInParams = withParam("einamespace", ParamValue.Single("*"))
+  def namespaceAll(): EmbeddedInParams = withParam("einamespace", ParamValue.Single("*"))
 
   /** `eidir`: enum; default `ascending`. */
   def dir(value: EmbeddedInParams.Dir): EmbeddedInParams =
@@ -49,7 +49,7 @@ final class EmbeddedInParams private (private val underlying: Vector[(String, Pa
   def limit(n: Int): EmbeddedInParams = withParam("eilimit", ParamValue.Single(n.toString))
 
   /** `eilimit` = `max`: the highest limit the user may use. */
-  def limitMax: EmbeddedInParams = withParam("eilimit", ParamValue.Single("max"))
+  def limitMax(): EmbeddedInParams = withParam("eilimit", ParamValue.Single("max"))
 
   /** Any parameter by its wire name, also one the snapshot lacks; replaces an earlier value. */
   def param(wireName: String, value: ParamValue): EmbeddedInParams = withParam(wireName, value)
@@ -86,8 +86,13 @@ object EmbeddedInParams:
       ParamMeta("pageid", "eipageid", "integer"),
       ParamMeta("continue", "eicontinue", "string"),
       ParamMeta("namespace", "einamespace", "namespace", multi = true),
-      ParamMeta("dir", "eidir", "enum"),
-      ParamMeta("filterredir", "eifilterredir", "enum"),
+      ParamMeta("dir", "eidir", "enum", values = Vector("ascending", "descending")),
+      ParamMeta(
+        "filterredir",
+        "eifilterredir",
+        "enum",
+        values = Vector("all", "nonredirects", "redirects")
+      ),
       ParamMeta("limit", "eilimit", "limit")
     )
   )

@@ -64,7 +64,7 @@ object PatrolParams:
     parameters = Vector(
       ParamMeta("rcid", "rcid", "integer"),
       ParamMeta("revid", "revid", "integer"),
-      ParamMeta("tags", "tags", "enum", multi = true),
+      ParamMeta("tags", "tags", "enum", multi = true, open = true),
       ParamMeta("token", "token", "string", required = true, sensitive = true)
     )
   )

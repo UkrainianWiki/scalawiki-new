@@ -32,7 +32,7 @@ final class FileUsageParams private (private val underlying: Vector[(String, Par
     withParam("funamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `funamespace` = `*`: every value. */
-  def namespaceAll: FileUsageParams = withParam("funamespace", ParamValue.Single("*"))
+  def namespaceAll(): FileUsageParams = withParam("funamespace", ParamValue.Single("*"))
 
   /** `fushow`: enum, multi-value; at most 50 values (500 with `apihighlimits`). */
   @varargs
@@ -43,7 +43,7 @@ final class FileUsageParams private (private val underlying: Vector[(String, Par
   def limit(n: Int): FileUsageParams = withParam("fulimit", ParamValue.Single(n.toString))
 
   /** `fulimit` = `max`: the highest limit the user may use. */
-  def limitMax: FileUsageParams = withParam("fulimit", ParamValue.Single("max"))
+  def limitMax(): FileUsageParams = withParam("fulimit", ParamValue.Single("max"))
 
   /** `fucontinue`: string. */
   def continue(value: String): FileUsageParams = withParam("fucontinue", ParamValue.Single(value))
@@ -79,9 +79,15 @@ object FileUsageParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("prop", "fuprop", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "fuprop",
+        "enum",
+        multi = true,
+        values = Vector("pageid", "redirect", "title")
+      ),
       ParamMeta("namespace", "funamespace", "namespace", multi = true),
-      ParamMeta("show", "fushow", "enum", multi = true),
+      ParamMeta("show", "fushow", "enum", multi = true, values = Vector("!redirect", "redirect")),
       ParamMeta("limit", "fulimit", "limit"),
       ParamMeta("continue", "fucontinue", "string")
     )

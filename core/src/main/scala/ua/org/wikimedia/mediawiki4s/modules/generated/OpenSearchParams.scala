@@ -30,13 +30,13 @@ final class OpenSearchParams private (private val underlying: Vector[(String, Pa
     withParam("namespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `namespace` = `*`: every value. */
-  def namespaceAll: OpenSearchParams = withParam("namespace", ParamValue.Single("*"))
+  def namespaceAll(): OpenSearchParams = withParam("namespace", ParamValue.Single("*"))
 
   /** `limit`: limit; from 1 to 500 (5000 with `apihighlimits`); default `10`. */
   def limit(n: Int): OpenSearchParams = withParam("limit", ParamValue.Single(n.toString))
 
   /** `limit` = `max`: the highest limit the user may use. */
-  def limitMax: OpenSearchParams = withParam("limit", ParamValue.Single("max"))
+  def limitMax(): OpenSearchParams = withParam("limit", ParamValue.Single("max"))
 
   /** `suggest`: boolean. */
   @deprecated("Deprecated in the MediaWiki API.", "")
@@ -100,8 +100,8 @@ object OpenSearchParams:
       ParamMeta("namespace", "namespace", "namespace", multi = true),
       ParamMeta("limit", "limit", "limit"),
       ParamMeta("suggest", "suggest", "boolean", deprecated = true),
-      ParamMeta("redirects", "redirects", "enum"),
-      ParamMeta("format", "format", "enum"),
+      ParamMeta("redirects", "redirects", "enum", values = Vector("resolve", "return")),
+      ParamMeta("format", "format", "enum", values = Vector("json", "jsonfm", "xml", "xmlfm")),
       ParamMeta("warningsaserror", "warningsaserror", "boolean")
     )
   )

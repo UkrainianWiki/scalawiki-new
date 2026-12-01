@@ -93,7 +93,12 @@ object CreateAccountParams:
     tokenType = Some("createaccount"),
     parameters = Vector(
       ParamMeta("requests", "createrequests", "string", multi = true),
-      ParamMeta("messageformat", "createmessageformat", "enum"),
+      ParamMeta(
+        "messageformat",
+        "createmessageformat",
+        "enum",
+        values = Vector("html", "none", "raw", "wikitext")
+      ),
       ParamMeta("mergerequestfields", "createmergerequestfields", "boolean"),
       ParamMeta("preservestate", "createpreservestate", "boolean"),
       ParamMeta("returnurl", "createreturnurl", "string"),

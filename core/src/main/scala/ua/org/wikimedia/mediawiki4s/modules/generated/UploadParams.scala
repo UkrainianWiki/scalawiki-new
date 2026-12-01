@@ -147,10 +147,15 @@ object UploadParams:
     parameters = Vector(
       ParamMeta("filename", "filename", "string"),
       ParamMeta("comment", "comment", "string"),
-      ParamMeta("tags", "tags", "enum", multi = true),
+      ParamMeta("tags", "tags", "enum", multi = true, open = true),
       ParamMeta("text", "text", "text"),
       ParamMeta("watch", "watch", "boolean", deprecated = true),
-      ParamMeta("watchlist", "watchlist", "enum"),
+      ParamMeta(
+        "watchlist",
+        "watchlist",
+        "enum",
+        values = Vector("nochange", "preferences", "watch")
+      ),
       ParamMeta("ignorewarnings", "ignorewarnings", "boolean"),
       ParamMeta("file", "file", "upload"),
       ParamMeta("url", "url", "string"),

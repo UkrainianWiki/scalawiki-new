@@ -86,11 +86,16 @@ object RollbackParams:
     parameters = Vector(
       ParamMeta("title", "title", "string"),
       ParamMeta("pageid", "pageid", "integer"),
-      ParamMeta("tags", "tags", "enum", multi = true),
+      ParamMeta("tags", "tags", "enum", multi = true, open = true),
       ParamMeta("user", "user", "user", required = true),
       ParamMeta("summary", "summary", "string"),
       ParamMeta("markbot", "markbot", "boolean"),
-      ParamMeta("watchlist", "watchlist", "enum"),
+      ParamMeta(
+        "watchlist",
+        "watchlist",
+        "enum",
+        values = Vector("nochange", "preferences", "unwatch", "watch")
+      ),
       ParamMeta("token", "token", "string", required = true, sensitive = true)
     )
   )

@@ -42,7 +42,7 @@ final class RecentChangesParams private (private val underlying: Vector[(String,
     withParam("rcnamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `rcnamespace` = `*`: every value. */
-  def namespaceAll: RecentChangesParams = withParam("rcnamespace", ParamValue.Single("*"))
+  def namespaceAll(): RecentChangesParams = withParam("rcnamespace", ParamValue.Single("*"))
 
   /** `rcuser`: user; subtypes `name`, `ip`, `temp`, `interwiki`, `id`. */
   def user(value: String): RecentChangesParams = withParam("rcuser", ParamValue.Single(value))
@@ -70,7 +70,7 @@ final class RecentChangesParams private (private val underlying: Vector[(String,
   def limit(n: Int): RecentChangesParams = withParam("rclimit", ParamValue.Single(n.toString))
 
   /** `rclimit` = `max`: the highest limit the user may use. */
-  def limitMax: RecentChangesParams = withParam("rclimit", ParamValue.Single("max"))
+  def limitMax(): RecentChangesParams = withParam("rclimit", ParamValue.Single("max"))
 
   /** `rctype`: enum, multi-value; at most 50 values (500 with `apihighlimits`); default
     * `edit|new|log|categorize`.
@@ -137,20 +137,67 @@ object RecentChangesParams:
     parameters = Vector(
       ParamMeta("start", "rcstart", "timestamp"),
       ParamMeta("end", "rcend", "timestamp"),
-      ParamMeta("dir", "rcdir", "enum"),
+      ParamMeta("dir", "rcdir", "enum", values = Vector("newer", "older")),
       ParamMeta("namespace", "rcnamespace", "namespace", multi = true),
       ParamMeta("user", "rcuser", "user"),
       ParamMeta("excludeuser", "rcexcludeuser", "user"),
       ParamMeta("tag", "rctag", "string"),
-      ParamMeta("prop", "rcprop", "enum", multi = true),
-      ParamMeta("show", "rcshow", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "rcprop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "comment",
+          "flags",
+          "ids",
+          "loginfo",
+          "parsedcomment",
+          "patrolled",
+          "redirect",
+          "sha1",
+          "sizes",
+          "tags",
+          "timestamp",
+          "title",
+          "user",
+          "userid"
+        )
+      ),
+      ParamMeta(
+        "show",
+        "rcshow",
+        "enum",
+        multi = true,
+        values = Vector(
+          "!anon",
+          "!autopatrolled",
+          "!bot",
+          "!minor",
+          "!patrolled",
+          "!redirect",
+          "anon",
+          "autopatrolled",
+          "bot",
+          "minor",
+          "patrolled",
+          "redirect",
+          "unpatrolled"
+        )
+      ),
       ParamMeta("limit", "rclimit", "limit"),
-      ParamMeta("type", "rctype", "enum", multi = true),
+      ParamMeta(
+        "type",
+        "rctype",
+        "enum",
+        multi = true,
+        values = Vector("categorize", "edit", "external", "log", "new")
+      ),
       ParamMeta("toponly", "rctoponly", "boolean"),
       ParamMeta("title", "rctitle", "string"),
       ParamMeta("continue", "rccontinue", "string"),
       ParamMeta("generaterevisions", "rcgeneraterevisions", "boolean"),
-      ParamMeta("slot", "rcslot", "enum")
+      ParamMeta("slot", "rcslot", "enum", values = Vector("main"), open = true)
     )
   )
 

@@ -85,7 +85,12 @@ object LinkAccountParams:
     tokenType = Some("csrf"),
     parameters = Vector(
       ParamMeta("requests", "linkrequests", "string", multi = true),
-      ParamMeta("messageformat", "linkmessageformat", "enum"),
+      ParamMeta(
+        "messageformat",
+        "linkmessageformat",
+        "enum",
+        values = Vector("html", "none", "raw", "wikitext")
+      ),
       ParamMeta("mergerequestfields", "linkmergerequestfields", "boolean"),
       ParamMeta("returnurl", "linkreturnurl", "string"),
       ParamMeta("continue", "linkcontinue", "boolean"),

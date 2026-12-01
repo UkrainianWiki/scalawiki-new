@@ -29,13 +29,13 @@ final class WatchlistRawParams private (private val underlying: Vector[(String, 
     withParam("wrnamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `wrnamespace` = `*`: every value. */
-  def namespaceAll: WatchlistRawParams = withParam("wrnamespace", ParamValue.Single("*"))
+  def namespaceAll(): WatchlistRawParams = withParam("wrnamespace", ParamValue.Single("*"))
 
   /** `wrlimit`: limit; from 1 to 500 (5000 with `apihighlimits`); default `10`. */
   def limit(n: Int): WatchlistRawParams = withParam("wrlimit", ParamValue.Single(n.toString))
 
   /** `wrlimit` = `max`: the highest limit the user may use. */
-  def limitMax: WatchlistRawParams = withParam("wrlimit", ParamValue.Single("max"))
+  def limitMax(): WatchlistRawParams = withParam("wrlimit", ParamValue.Single("max"))
 
   /** `wrprop`: enum, multi-value; at most 50 values (500 with `apihighlimits`). */
   @varargs
@@ -98,11 +98,11 @@ object WatchlistRawParams:
       ParamMeta("continue", "wrcontinue", "string"),
       ParamMeta("namespace", "wrnamespace", "namespace", multi = true),
       ParamMeta("limit", "wrlimit", "limit"),
-      ParamMeta("prop", "wrprop", "enum", multi = true),
-      ParamMeta("show", "wrshow", "enum", multi = true),
+      ParamMeta("prop", "wrprop", "enum", multi = true, values = Vector("changed")),
+      ParamMeta("show", "wrshow", "enum", multi = true, values = Vector("!changed", "changed")),
       ParamMeta("owner", "wrowner", "user"),
       ParamMeta("token", "wrtoken", "string", sensitive = true),
-      ParamMeta("dir", "wrdir", "enum"),
+      ParamMeta("dir", "wrdir", "enum", values = Vector("ascending", "descending")),
       ParamMeta("fromtitle", "wrfromtitle", "string"),
       ParamMeta("totitle", "wrtotitle", "string")
     )

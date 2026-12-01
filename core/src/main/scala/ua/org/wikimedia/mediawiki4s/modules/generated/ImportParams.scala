@@ -118,14 +118,14 @@ object ImportParams:
       ParamMeta("summary", "summary", "string"),
       ParamMeta("xml", "xml", "upload"),
       ParamMeta("interwikiprefix", "interwikiprefix", "string"),
-      ParamMeta("interwikisource", "interwikisource", "enum"),
+      ParamMeta("interwikisource", "interwikisource", "enum", open = true),
       ParamMeta("interwikipage", "interwikipage", "string"),
       ParamMeta("fullhistory", "fullhistory", "boolean"),
       ParamMeta("templates", "templates", "boolean"),
       ParamMeta("namespace", "namespace", "namespace"),
       ParamMeta("assignknownusers", "assignknownusers", "boolean"),
       ParamMeta("rootpage", "rootpage", "string"),
-      ParamMeta("tags", "tags", "enum", multi = true),
+      ParamMeta("tags", "tags", "enum", multi = true, open = true),
       ParamMeta("token", "token", "string", required = true, sensitive = true)
     )
   )

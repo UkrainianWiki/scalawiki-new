@@ -37,13 +37,13 @@ final class AllRevisionsParams private (private val underlying: Vector[(String, 
     withParam("arvslots", ParamValue.Multi(values.map(ParamsSupport.wire)))
 
   /** `arvslots` = `*`: every value. */
-  def slotsAll: AllRevisionsParams = withParam("arvslots", ParamValue.Single("*"))
+  def slotsAll(): AllRevisionsParams = withParam("arvslots", ParamValue.Single("*"))
 
   /** `arvlimit`: limit; from 1 to 500 (5000 with `apihighlimits`). */
   def limit(n: Int): AllRevisionsParams = withParam("arvlimit", ParamValue.Single(n.toString))
 
   /** `arvlimit` = `max`: the highest limit the user may use. */
-  def limitMax: AllRevisionsParams = withParam("arvlimit", ParamValue.Single("max"))
+  def limitMax(): AllRevisionsParams = withParam("arvlimit", ParamValue.Single("max"))
 
   /** `arvexpandtemplates`: boolean. */
   @deprecated("Deprecated in the MediaWiki API.", "")
@@ -107,7 +107,7 @@ final class AllRevisionsParams private (private val underlying: Vector[(String, 
     withParam("arvnamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `arvnamespace` = `*`: every value. */
-  def namespaceAll: AllRevisionsParams = withParam("arvnamespace", ParamValue.Single("*"))
+  def namespaceAll(): AllRevisionsParams = withParam("arvnamespace", ParamValue.Single("*"))
 
   /** `arvstart`: timestamp. */
   def start(value: Instant): AllRevisionsParams =
@@ -174,8 +174,31 @@ object AllRevisionsParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("prop", "arvprop", "enum", multi = true),
-      ParamMeta("slots", "arvslots", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "arvprop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "comment",
+          "content",
+          "contentmodel",
+          "flags",
+          "ids",
+          "parsedcomment",
+          "roles",
+          "sha1",
+          "size",
+          "slotsha1",
+          "slotsize",
+          "tags",
+          "timestamp",
+          "user",
+          "userid",
+          "parsetree"
+        )
+      ),
+      ParamMeta("slots", "arvslots", "enum", multi = true, values = Vector("main"), open = true),
       ParamMeta("limit", "arvlimit", "limit"),
       ParamMeta("expandtemplates", "arvexpandtemplates", "boolean", deprecated = true),
       ParamMeta("generatexml", "arvgeneratexml", "boolean", deprecated = true),
@@ -184,16 +207,52 @@ object AllRevisionsParams:
       ParamMeta("diffto", "arvdiffto", "string", deprecated = true),
       ParamMeta("difftotext", "arvdifftotext", "string", deprecated = true),
       ParamMeta("difftotextpst", "arvdifftotextpst", "boolean", deprecated = true),
-      ParamMeta("contentformat", "arvcontentformat", "enum", deprecated = true),
+      ParamMeta(
+        "contentformat",
+        "arvcontentformat",
+        "enum",
+        deprecated = true,
+        values = Vector(
+          "application/json",
+          "application/octet-stream",
+          "application/unknown",
+          "application/x-binary",
+          "text/css",
+          "text/javascript",
+          "text/plain",
+          "text/unknown",
+          "text/x-wiki",
+          "unknown/unknown"
+        ),
+        open = true
+      ),
       ParamMeta("user", "arvuser", "user"),
       ParamMeta("namespace", "arvnamespace", "namespace", multi = true),
       ParamMeta("start", "arvstart", "timestamp"),
       ParamMeta("end", "arvend", "timestamp"),
-      ParamMeta("dir", "arvdir", "enum"),
+      ParamMeta("dir", "arvdir", "enum", values = Vector("newer", "older")),
       ParamMeta("excludeuser", "arvexcludeuser", "user"),
       ParamMeta("continue", "arvcontinue", "string"),
       ParamMeta("generatetitles", "arvgeneratetitles", "boolean"),
-      ParamMeta("contentformat-{slot}", "arvcontentformat-{slot}", "enum", templated = true)
+      ParamMeta(
+        "contentformat-{slot}",
+        "arvcontentformat-{slot}",
+        "enum",
+        templated = true,
+        values = Vector(
+          "application/json",
+          "application/octet-stream",
+          "application/unknown",
+          "application/x-binary",
+          "text/css",
+          "text/javascript",
+          "text/plain",
+          "text/unknown",
+          "text/x-wiki",
+          "unknown/unknown"
+        ),
+        open = true
+      )
     )
   )
 

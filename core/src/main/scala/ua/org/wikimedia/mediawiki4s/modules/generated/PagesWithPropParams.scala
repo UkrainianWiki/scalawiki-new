@@ -34,7 +34,7 @@ final class PagesWithPropParams private (private val underlying: Vector[(String,
   def limit(n: Int): PagesWithPropParams = withParam("pwplimit", ParamValue.Single(n.toString))
 
   /** `pwplimit` = `max`: the highest limit the user may use. */
-  def limitMax: PagesWithPropParams = withParam("pwplimit", ParamValue.Single("max"))
+  def limitMax(): PagesWithPropParams = withParam("pwplimit", ParamValue.Single("max"))
 
   /** `pwpdir`: enum; default `ascending`. */
   def dir(value: PagesWithPropParams.Dir): PagesWithPropParams =
@@ -77,10 +77,10 @@ object PagesWithPropParams:
     tokenType = None,
     parameters = Vector(
       ParamMeta("propname", "pwppropname", "string", required = true),
-      ParamMeta("prop", "pwpprop", "enum", multi = true),
+      ParamMeta("prop", "pwpprop", "enum", multi = true, values = Vector("ids", "title", "value")),
       ParamMeta("continue", "pwpcontinue", "string"),
       ParamMeta("limit", "pwplimit", "limit"),
-      ParamMeta("dir", "pwpdir", "enum")
+      ParamMeta("dir", "pwpdir", "enum", values = Vector("ascending", "descending"))
     )
   )
 

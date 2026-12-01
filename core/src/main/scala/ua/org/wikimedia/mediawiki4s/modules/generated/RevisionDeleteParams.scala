@@ -82,14 +82,32 @@ object RevisionDeleteParams:
     dynamicParameters = false,
     tokenType = Some("csrf"),
     parameters = Vector(
-      ParamMeta("type", "type", "enum", required = true),
+      ParamMeta(
+        "type",
+        "type",
+        "enum",
+        required = true,
+        values = Vector("archive", "filearchive", "logging", "oldimage", "revision")
+      ),
       ParamMeta("target", "target", "string"),
       ParamMeta("ids", "ids", "string", required = true, multi = true),
-      ParamMeta("hide", "hide", "enum", multi = true),
-      ParamMeta("show", "show", "enum", multi = true),
-      ParamMeta("suppress", "suppress", "enum"),
+      ParamMeta(
+        "hide",
+        "hide",
+        "enum",
+        multi = true,
+        values = Vector("comment", "content", "user")
+      ),
+      ParamMeta(
+        "show",
+        "show",
+        "enum",
+        multi = true,
+        values = Vector("comment", "content", "user")
+      ),
+      ParamMeta("suppress", "suppress", "enum", values = Vector("no", "nochange", "yes")),
       ParamMeta("reason", "reason", "string"),
-      ParamMeta("tags", "tags", "enum", multi = true),
+      ParamMeta("tags", "tags", "enum", multi = true, open = true),
       ParamMeta("token", "token", "string", required = true, sensitive = true)
     )
   )

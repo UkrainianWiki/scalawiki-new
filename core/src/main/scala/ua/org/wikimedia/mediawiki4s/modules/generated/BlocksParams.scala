@@ -50,7 +50,7 @@ final class BlocksParams private (private val underlying: Vector[(String, ParamV
   def limit(n: Int): BlocksParams = withParam("bklimit", ParamValue.Single(n.toString))
 
   /** `bklimit` = `max`: the highest limit the user may use. */
-  def limitMax: BlocksParams = withParam("bklimit", ParamValue.Single("max"))
+  def limitMax(): BlocksParams = withParam("bklimit", ParamValue.Single("max"))
 
   /** `bkprop`: enum, multi-value; at most 50 values (500 with `apihighlimits`); default
     * `id|user|by|timestamp|expiry|reason|flags`.
@@ -95,13 +95,37 @@ object BlocksParams:
     parameters = Vector(
       ParamMeta("start", "bkstart", "timestamp"),
       ParamMeta("end", "bkend", "timestamp"),
-      ParamMeta("dir", "bkdir", "enum"),
+      ParamMeta("dir", "bkdir", "enum", values = Vector("newer", "older")),
       ParamMeta("ids", "bkids", "integer", multi = true),
       ParamMeta("users", "bkusers", "user", multi = true),
       ParamMeta("ip", "bkip", "string"),
       ParamMeta("limit", "bklimit", "limit"),
-      ParamMeta("prop", "bkprop", "enum", multi = true),
-      ParamMeta("show", "bkshow", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "bkprop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "by",
+          "byid",
+          "expiry",
+          "flags",
+          "id",
+          "range",
+          "reason",
+          "restrictions",
+          "timestamp",
+          "user",
+          "userid"
+        )
+      ),
+      ParamMeta(
+        "show",
+        "bkshow",
+        "enum",
+        multi = true,
+        values = Vector("!account", "!ip", "!range", "!temp", "account", "ip", "range", "temp")
+      ),
       ParamMeta("continue", "bkcontinue", "string")
     )
   )

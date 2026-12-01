@@ -35,7 +35,7 @@ final class ImageInfoParams private (private val underlying: Vector[(String, Par
   def limit(n: Int): ImageInfoParams = withParam("iilimit", ParamValue.Single(n.toString))
 
   /** `iilimit` = `max`: the highest limit the user may use. */
-  def limitMax: ImageInfoParams = withParam("iilimit", ParamValue.Single("max"))
+  def limitMax(): ImageInfoParams = withParam("iilimit", ParamValue.Single("max"))
 
   /** `iistart`: timestamp. */
   def start(value: Instant): ImageInfoParams =
@@ -117,7 +117,35 @@ object ImageInfoParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("prop", "iiprop", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "iiprop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "archivename",
+          "badfile",
+          "bitdepth",
+          "canonicaltitle",
+          "comment",
+          "commonmetadata",
+          "dimensions",
+          "extmetadata",
+          "mediatype",
+          "metadata",
+          "mime",
+          "parsedcomment",
+          "sha1",
+          "size",
+          "thumbmime",
+          "thumburls",
+          "timestamp",
+          "uploadwarning",
+          "url",
+          "user",
+          "userid"
+        )
+      ),
       ParamMeta("limit", "iilimit", "limit"),
       ParamMeta("start", "iistart", "timestamp"),
       ParamMeta("end", "iiend", "timestamp"),

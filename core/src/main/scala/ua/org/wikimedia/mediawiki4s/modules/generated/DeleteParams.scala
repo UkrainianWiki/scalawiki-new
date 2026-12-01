@@ -103,10 +103,15 @@ object DeleteParams:
       ParamMeta("title", "title", "string"),
       ParamMeta("pageid", "pageid", "integer"),
       ParamMeta("reason", "reason", "string"),
-      ParamMeta("tags", "tags", "enum", multi = true),
+      ParamMeta("tags", "tags", "enum", multi = true, open = true),
       ParamMeta("deletetalk", "deletetalk", "boolean"),
       ParamMeta("watch", "watch", "boolean", deprecated = true),
-      ParamMeta("watchlist", "watchlist", "enum"),
+      ParamMeta(
+        "watchlist",
+        "watchlist",
+        "enum",
+        values = Vector("nochange", "preferences", "unwatch", "watch")
+      ),
       ParamMeta("unwatch", "unwatch", "boolean", deprecated = true),
       ParamMeta("oldimage", "oldimage", "string"),
       ParamMeta("token", "token", "string", required = true, sensitive = true)

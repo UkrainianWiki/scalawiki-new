@@ -26,7 +26,7 @@ final class TagsParams private (private val underlying: Vector[(String, ParamVal
   def limit(n: Int): TagsParams = withParam("tglimit", ParamValue.Single(n.toString))
 
   /** `tglimit` = `max`: the highest limit the user may use. */
-  def limitMax: TagsParams = withParam("tglimit", ParamValue.Single("max"))
+  def limitMax(): TagsParams = withParam("tglimit", ParamValue.Single("max"))
 
   /** `tgprop`: enum, multi-value; at most 50 values (500 with `apihighlimits`); default empty. */
   @varargs
@@ -61,7 +61,13 @@ object TagsParams:
     parameters = Vector(
       ParamMeta("continue", "tgcontinue", "string"),
       ParamMeta("limit", "tglimit", "limit"),
-      ParamMeta("prop", "tgprop", "enum", multi = true)
+      ParamMeta(
+        "prop",
+        "tgprop",
+        "enum",
+        multi = true,
+        values = Vector("active", "defined", "description", "displayname", "hitcount", "source")
+      )
     )
   )
 

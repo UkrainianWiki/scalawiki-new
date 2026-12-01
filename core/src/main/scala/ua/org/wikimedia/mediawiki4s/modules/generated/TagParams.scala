@@ -83,10 +83,10 @@ object TagParams:
       ParamMeta("rcid", "rcid", "integer", multi = true),
       ParamMeta("revid", "revid", "integer", multi = true),
       ParamMeta("logid", "logid", "integer", multi = true),
-      ParamMeta("add", "add", "enum", multi = true),
+      ParamMeta("add", "add", "enum", multi = true, open = true),
       ParamMeta("remove", "remove", "string", multi = true),
       ParamMeta("reason", "reason", "string"),
-      ParamMeta("tags", "tags", "enum", multi = true),
+      ParamMeta("tags", "tags", "enum", multi = true, open = true),
       ParamMeta("token", "token", "string", required = true, sensitive = true)
     )
   )

@@ -55,7 +55,7 @@ final class AllRedirectsParams private (private val underlying: Vector[(String, 
   def limit(n: Int): AllRedirectsParams = withParam("arlimit", ParamValue.Single(n.toString))
 
   /** `arlimit` = `max`: the highest limit the user may use. */
-  def limitMax: AllRedirectsParams = withParam("arlimit", ParamValue.Single("max"))
+  def limitMax(): AllRedirectsParams = withParam("arlimit", ParamValue.Single("max"))
 
   /** `ardir`: enum; default `ascending`. */
   def dir(value: AllRedirectsParams.Dir): AllRedirectsParams =
@@ -97,10 +97,16 @@ object AllRedirectsParams:
       ParamMeta("to", "arto", "string"),
       ParamMeta("prefix", "arprefix", "string"),
       ParamMeta("unique", "arunique", "boolean"),
-      ParamMeta("prop", "arprop", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "arprop",
+        "enum",
+        multi = true,
+        values = Vector("fragment", "ids", "interwiki", "title")
+      ),
       ParamMeta("namespace", "arnamespace", "namespace"),
       ParamMeta("limit", "arlimit", "limit"),
-      ParamMeta("dir", "ardir", "enum")
+      ParamMeta("dir", "ardir", "enum", values = Vector("ascending", "descending"))
     )
   )
 

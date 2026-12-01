@@ -82,11 +82,25 @@ object OptionsParams:
     tokenType = Some("csrf"),
     parameters = Vector(
       ParamMeta("reset", "reset", "boolean"),
-      ParamMeta("resetkinds", "resetkinds", "enum", multi = true),
+      ParamMeta(
+        "resetkinds",
+        "resetkinds",
+        "enum",
+        multi = true,
+        values = Vector(
+          "all",
+          "registered",
+          "registered-checkmatrix",
+          "registered-multiselect",
+          "special",
+          "unused",
+          "userjs"
+        )
+      ),
       ParamMeta("change", "change", "string", multi = true),
       ParamMeta("optionname", "optionname", "string"),
       ParamMeta("optionvalue", "optionvalue", "string"),
-      ParamMeta("global", "global", "enum"),
+      ParamMeta("global", "global", "enum", values = Vector("ignore", "override", "update")),
       ParamMeta("token", "token", "string", required = true, sensitive = true)
     )
   )

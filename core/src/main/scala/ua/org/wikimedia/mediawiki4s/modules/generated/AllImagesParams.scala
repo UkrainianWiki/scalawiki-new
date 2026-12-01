@@ -86,7 +86,7 @@ final class AllImagesParams private (private val underlying: Vector[(String, Par
   def limit(n: Int): AllImagesParams = withParam("ailimit", ParamValue.Single(n.toString))
 
   /** `ailimit` = `max`: the highest limit the user may use. */
-  def limitMax: AllImagesParams = withParam("ailimit", ParamValue.Single("max"))
+  def limitMax(): AllImagesParams = withParam("ailimit", ParamValue.Single("max"))
 
   /** Any parameter by its wire name, also one the snapshot lacks; replaces an earlier value. */
   def param(wireName: String, value: ParamValue): AllImagesParams = withParam(wireName, value)
@@ -119,21 +119,51 @@ object AllImagesParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("sort", "aisort", "enum"),
-      ParamMeta("dir", "aidir", "enum"),
+      ParamMeta("sort", "aisort", "enum", values = Vector("name", "timestamp")),
+      ParamMeta(
+        "dir",
+        "aidir",
+        "enum",
+        values = Vector("ascending", "descending", "newer", "older")
+      ),
       ParamMeta("from", "aifrom", "string"),
       ParamMeta("to", "aito", "string"),
       ParamMeta("continue", "aicontinue", "string"),
       ParamMeta("start", "aistart", "timestamp"),
       ParamMeta("end", "aiend", "timestamp"),
-      ParamMeta("prop", "aiprop", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "aiprop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "badfile",
+          "bitdepth",
+          "canonicaltitle",
+          "comment",
+          "commonmetadata",
+          "dimensions",
+          "extmetadata",
+          "mediatype",
+          "metadata",
+          "mime",
+          "parsedcomment",
+          "sha1",
+          "size",
+          "thumburls",
+          "timestamp",
+          "url",
+          "user",
+          "userid"
+        )
+      ),
       ParamMeta("prefix", "aiprefix", "string"),
       ParamMeta("minsize", "aiminsize", "integer"),
       ParamMeta("maxsize", "aimaxsize", "integer"),
       ParamMeta("sha1", "aisha1", "string"),
       ParamMeta("sha1base36", "aisha1base36", "string"),
       ParamMeta("user", "aiuser", "user"),
-      ParamMeta("filterbots", "aifilterbots", "enum"),
+      ParamMeta("filterbots", "aifilterbots", "enum", values = Vector("all", "bots", "nobots")),
       ParamMeta("mime", "aimime", "string", multi = true),
       ParamMeta("limit", "ailimit", "limit")
     )

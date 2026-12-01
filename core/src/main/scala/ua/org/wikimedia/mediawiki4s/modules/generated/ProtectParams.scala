@@ -104,10 +104,15 @@ object ProtectParams:
       ParamMeta("protections", "protections", "string", required = true, multi = true),
       ParamMeta("expiry", "expiry", "string", multi = true),
       ParamMeta("reason", "reason", "string"),
-      ParamMeta("tags", "tags", "enum", multi = true),
+      ParamMeta("tags", "tags", "enum", multi = true, open = true),
       ParamMeta("cascade", "cascade", "boolean"),
       ParamMeta("watch", "watch", "boolean", deprecated = true),
-      ParamMeta("watchlist", "watchlist", "enum"),
+      ParamMeta(
+        "watchlist",
+        "watchlist",
+        "enum",
+        values = Vector("nochange", "preferences", "unwatch", "watch")
+      ),
       ParamMeta("token", "token", "string", required = true, sensitive = true)
     )
   )

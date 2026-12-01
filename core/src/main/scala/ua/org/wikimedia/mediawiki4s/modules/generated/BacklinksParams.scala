@@ -38,7 +38,7 @@ final class BacklinksParams private (private val underlying: Vector[(String, Par
     withParam("blnamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `blnamespace` = `*`: every value. */
-  def namespaceAll: BacklinksParams = withParam("blnamespace", ParamValue.Single("*"))
+  def namespaceAll(): BacklinksParams = withParam("blnamespace", ParamValue.Single("*"))
 
   /** `bldir`: enum; default `ascending`. */
   def dir(value: BacklinksParams.Dir): BacklinksParams =
@@ -52,7 +52,7 @@ final class BacklinksParams private (private val underlying: Vector[(String, Par
   def limit(n: Int): BacklinksParams = withParam("bllimit", ParamValue.Single(n.toString))
 
   /** `bllimit` = `max`: the highest limit the user may use. */
-  def limitMax: BacklinksParams = withParam("bllimit", ParamValue.Single("max"))
+  def limitMax(): BacklinksParams = withParam("bllimit", ParamValue.Single("max"))
 
   /** `blredirect`: boolean. */
   def redirect(): BacklinksParams = withParam("blredirect", ParamValue.Flag)
@@ -96,8 +96,13 @@ object BacklinksParams:
       ParamMeta("pageid", "blpageid", "integer"),
       ParamMeta("continue", "blcontinue", "string"),
       ParamMeta("namespace", "blnamespace", "namespace", multi = true),
-      ParamMeta("dir", "bldir", "enum"),
-      ParamMeta("filterredir", "blfilterredir", "enum"),
+      ParamMeta("dir", "bldir", "enum", values = Vector("ascending", "descending")),
+      ParamMeta(
+        "filterredir",
+        "blfilterredir",
+        "enum",
+        values = Vector("all", "nonredirects", "redirects")
+      ),
       ParamMeta("limit", "bllimit", "limit"),
       ParamMeta("redirect", "blredirect", "boolean")
     )

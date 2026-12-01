@@ -28,7 +28,7 @@ final class MyStashedFilesParams private (private val underlying: Vector[(String
   def limit(n: Int): MyStashedFilesParams = withParam("msflimit", ParamValue.Single(n.toString))
 
   /** `msflimit` = `max`: the highest limit the user may use. */
-  def limitMax: MyStashedFilesParams = withParam("msflimit", ParamValue.Single("max"))
+  def limitMax(): MyStashedFilesParams = withParam("msflimit", ParamValue.Single("max"))
 
   /** `msfcontinue`: string. */
   def continue(value: String): MyStashedFilesParams =
@@ -60,7 +60,7 @@ object MyStashedFilesParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("prop", "msfprop", "enum", multi = true),
+      ParamMeta("prop", "msfprop", "enum", multi = true, values = Vector("size", "type")),
       ParamMeta("limit", "msflimit", "limit"),
       ParamMeta("continue", "msfcontinue", "string")
     )

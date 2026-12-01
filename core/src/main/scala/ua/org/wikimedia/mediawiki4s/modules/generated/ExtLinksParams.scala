@@ -24,7 +24,7 @@ final class ExtLinksParams private (private val underlying: Vector[(String, Para
   def limit(n: Int): ExtLinksParams = withParam("ellimit", ParamValue.Single(n.toString))
 
   /** `ellimit` = `max`: the highest limit the user may use. */
-  def limitMax: ExtLinksParams = withParam("ellimit", ParamValue.Single("max"))
+  def limitMax(): ExtLinksParams = withParam("ellimit", ParamValue.Single("max"))
 
   /** `elcontinue`: string. */
   def continue(value: String): ExtLinksParams = withParam("elcontinue", ParamValue.Single(value))
@@ -73,7 +73,43 @@ object ExtLinksParams:
     parameters = Vector(
       ParamMeta("limit", "ellimit", "limit"),
       ParamMeta("continue", "elcontinue", "string"),
-      ParamMeta("protocol", "elprotocol", "enum"),
+      ParamMeta(
+        "protocol",
+        "elprotocol",
+        "enum",
+        values = Vector(
+          "",
+          "bitcoin",
+          "ftp",
+          "ftps",
+          "geo",
+          "git",
+          "gopher",
+          "http",
+          "https",
+          "irc",
+          "ircs",
+          "magnet",
+          "mailto",
+          "matrix",
+          "mms",
+          "news",
+          "nntp",
+          "redis",
+          "sftp",
+          "sip",
+          "sips",
+          "sms",
+          "ssh",
+          "svn",
+          "tel",
+          "telnet",
+          "urn",
+          "worldwind",
+          "xmpp"
+        ),
+        open = true
+      ),
       ParamMeta("query", "elquery", "string"),
       ParamMeta("expandurl", "elexpandurl", "boolean", deprecated = true)
     )

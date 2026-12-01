@@ -86,8 +86,15 @@ object ChangeContentModelParams:
       ParamMeta("title", "title", "string"),
       ParamMeta("pageid", "pageid", "integer"),
       ParamMeta("summary", "summary", "string"),
-      ParamMeta("tags", "tags", "enum", multi = true),
-      ParamMeta("model", "model", "enum", required = true),
+      ParamMeta("tags", "tags", "enum", multi = true, open = true),
+      ParamMeta(
+        "model",
+        "model",
+        "enum",
+        required = true,
+        values = Vector("css", "javascript", "json", "text", "wikitext"),
+        open = true
+      ),
       ParamMeta("bot", "bot", "boolean"),
       ParamMeta("token", "token", "string", required = true, sensitive = true)
     )

@@ -25,7 +25,7 @@ final class UserInfoParams private (private val underlying: Vector[(String, Para
     withParam("uiprop", ParamValue.Multi(values.map(_.wire)))
 
   /** `uiprop` = `*`: every value. */
-  def propAll: UserInfoParams = withParam("uiprop", ParamValue.Single("*"))
+  def propAll(): UserInfoParams = withParam("uiprop", ParamValue.Single("*"))
 
   /** `uiattachedwiki`: string. */
   def attachedwiki(value: String): UserInfoParams =
@@ -57,7 +57,33 @@ object UserInfoParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("prop", "uiprop", "enum", multi = true),
+      ParamMeta(
+        "prop",
+        "uiprop",
+        "enum",
+        multi = true,
+        values = Vector(
+          "acceptlang",
+          "blockinfo",
+          "cancreateaccount",
+          "centralids",
+          "changeablegroups",
+          "editcount",
+          "email",
+          "groupmemberships",
+          "groups",
+          "hasmsg",
+          "implicitgroups",
+          "latestcontrib",
+          "options",
+          "ratelimits",
+          "realname",
+          "registrationdate",
+          "rights",
+          "theoreticalratelimits",
+          "unreadcount"
+        )
+      ),
       ParamMeta("attachedwiki", "uiattachedwiki", "string")
     )
   )

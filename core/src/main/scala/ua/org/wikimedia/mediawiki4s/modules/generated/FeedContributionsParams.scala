@@ -114,12 +114,31 @@ object FeedContributionsParams:
     dynamicParameters = false,
     tokenType = None,
     parameters = Vector(
-      ParamMeta("feedformat", "feedformat", "enum"),
+      ParamMeta("feedformat", "feedformat", "enum", values = Vector("atom", "rss")),
       ParamMeta("user", "user", "user", required = true),
       ParamMeta("namespace", "namespace", "namespace"),
       ParamMeta("year", "year", "integer"),
       ParamMeta("month", "month", "integer"),
-      ParamMeta("tagfilter", "tagfilter", "enum", multi = true),
+      ParamMeta(
+        "tagfilter",
+        "tagfilter",
+        "enum",
+        multi = true,
+        values = Vector(
+          "mw-blank",
+          "mw-changed-redirect-target",
+          "mw-contentmodelchange",
+          "mw-manual-revert",
+          "mw-new-redirect",
+          "mw-removed-redirect",
+          "mw-replace",
+          "mw-reverted",
+          "mw-rollback",
+          "mw-server-side-upload",
+          "mw-undo"
+        ),
+        open = true
+      ),
       ParamMeta("deletedonly", "deletedonly", "boolean"),
       ParamMeta("toponly", "toponly", "boolean"),
       ParamMeta("newonly", "newonly", "boolean"),

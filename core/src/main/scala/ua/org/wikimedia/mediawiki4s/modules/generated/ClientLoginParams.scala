@@ -93,7 +93,12 @@ object ClientLoginParams:
     tokenType = Some("login"),
     parameters = Vector(
       ParamMeta("requests", "loginrequests", "string", multi = true),
-      ParamMeta("messageformat", "loginmessageformat", "enum"),
+      ParamMeta(
+        "messageformat",
+        "loginmessageformat",
+        "enum",
+        values = Vector("html", "none", "raw", "wikitext")
+      ),
       ParamMeta("mergerequestfields", "loginmergerequestfields", "boolean"),
       ParamMeta("preservestate", "loginpreservestate", "boolean"),
       ParamMeta("returnurl", "loginreturnurl", "string"),
