@@ -52,6 +52,8 @@ object Naming:
   val ReservedMembers: Set[String] = Set(
     "param",
     "toParams",
+    "get",
+    "contains",
     "toFiles",
     "toRequest",
     "toGeneratorParams",

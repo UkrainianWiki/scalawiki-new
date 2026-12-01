@@ -70,6 +70,34 @@ class RendererSpec extends AnyFlatSpec with Matchers:
     text should not include "def toFiles"
   }
 
+  it should "give every class the lookups by wire name next to toParams" in {
+    for path <- Seq("query+samples", "sampleedit", "query+oldlist", "main") do
+      val source = out(path).source
+      withClue(s"$path: ") {
+        source should include(
+          "  /** The value set for this wire name, if any. */\n" +
+            "  def get(wireName: String): Option[ParamValue] = underlying.find(_._1 == wireName).map(_._2)"
+        )
+        source should include(
+          "  /** Whether a value is set for this wire name. */\n" +
+            "  def contains(wireName: String): Boolean = underlying.exists(_._1 == wireName)"
+        )
+        source.indexOf("def toParams") should be < source.indexOf("def get(")
+        source.indexOf("def get(") should be < source.indexOf("def contains(")
+      }
+    val bare = render(action("bare")).source
+    bare should include("def get(wireName: String): Option[ParamValue]")
+    bare should include("def contains(wireName: String): Boolean")
+  }
+
+  it should "rename a parameter called get or contains, which the lookups own" in {
+    val text = flat(render(listModule("x", param(1, "get"), param(2, "contains"))).source)
+    text should include("def getParam(value: String): XParams = withParam(\"xxget\", ")
+    text should include("def containsParam(value: String): XParams = withParam(\"xxcontains\", ")
+    text should include("def get(wireName: String): Option[ParamValue]")
+    text should include("def contains(wireName: String): Boolean")
+  }
+
   it should "escape keywords, separators and members of the class" in {
     val text = flat(out("query+samples").source)
     Seq(
@@ -85,7 +113,8 @@ class RendererSpec extends AnyFlatSpec with Matchers:
 
   it should "make a boolean setter two overloads and annotate every variadic setter" in {
     val text = flat(out("query+samples").source)
-    text should not include "Boolean ="
+    // a default argument, not the result type of `contains`
+    "Boolean = (true|false)".r.findFirstIn(text) shouldBe None
     Seq(
       "@varargs def namespace(values: Int*)",
       "@varargs def `type`(values: SamplesParams.Type*)",

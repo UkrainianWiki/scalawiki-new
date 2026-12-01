@@ -69,6 +69,8 @@ object Renderer:
   private val FixedMembers = Vector(
     "param",
     "toParams",
+    "get",
+    "contains",
     "toFiles",
     "toGeneratorParams",
     "toRequest",
@@ -179,6 +181,22 @@ object Renderer:
       Some(
         "  /** The parameters by wire name, in the order they were first set. */\n" +
           "  def toParams: Vector[(String, ParamValue)] = underlying"
+      ),
+      Some(
+        "  /** The value set for this wire name, if any. */\n" +
+          define(
+            "  ",
+            "def get(wireName: String): Option[ParamValue]",
+            "underlying.find(_._1 == wireName).map(_._2)"
+          )
+      ),
+      Some(
+        "  /** Whether a value is set for this wire name. */\n" +
+          define(
+            "  ",
+            "def contains(wireName: String): Boolean",
+            "underlying.exists(_._1 == wireName)"
+          )
       ),
       Option.when(files)(
         "  /** The files, sent as parts of a multipart request. */\n" +
