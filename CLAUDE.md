@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - **No personal data or local paths in the repository:** files, commit messages and identities carry no names of people, account names, personal email addresses, home folders or local paths of a checkout or worktree. Write repository-relative paths and `{placeholder}` names. This covers docs, plans and specs too.
 - **Neutral test data:** fixtures and examples use made-up accounts (`ExampleUser`, `ExampleBot`, `example.org`) with synthetic ids and dates; a response recorded from a live wiki gets its account names and ids replaced.
-- **No contact in code:** the HTTP User-Agent names only the project page (`HttpClient.DefaultUserAgent`); an operator's contact comes from `MEDIAWIKI4S_USER_AGENT`. Credentials, if ever needed, come from the environment, never from code, config or tests.
+- **No contact in code:** the HTTP User-Agent names only the project page (`UserAgent.Default`); an operator's contact comes from `MEDIAWIKI4S_USER_AGENT`. Credentials, if ever needed, come from the environment, never from code, config or tests.
 - **Enforced:** the hooks (`git config core.hooksPath .githooks`) and CI's `private-strings` job run `scripts/check-private-strings.py` against a list kept outside the repository. A hit is fixed, never bypassed (no `--no-verify`), and its matched text is never printed or quoted. The list doesn't cover every name, so review for others too ([CONTRIBUTING.md](CONTRIBUTING.md#private-strings)).
 
 ## Build & Development Commands
@@ -14,7 +14,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```bash
 sbt compile          # Compile all modules
 sbt test             # Run all tests (offline; live-API tests are skipped)
-sbt "core/testOnly ua.org.wikimedia.mediawiki4s.action.ParamInfoSpec"  # Run a single test class
+sbt "core/testOnly ua.org.wikimedia.mediawiki4s.modules.ParamInfoSpec"  # Run a single test class
 sbt clean            # Clean build artifacts
 MEDIAWIKI4S_INTEGRATION=1 sbt test   # Also run the live-API tests (tagged Integration)
 ```
@@ -31,33 +31,40 @@ sbt scalafmtCheckAll scalafmtSbtCheck  # Check formatting (must pass; CI's build
 
 ### Modules
 
-- `core`: `Wiki`, `HttpClient`, the action modules and models. Effect-polymorphic in `F[_]` via the sttp `Backend[F]`.
-- `cats`: `import ua.org.wikimedia.mediawiki4s.cats.syntax.*` adds fs2 stream methods to `Wiki[F]`; needs only `cats.Functor[F]`.
-- `zio`: the same for `ZStream` (`ua.org.wikimedia.mediawiki4s.zio.syntax.*`).
-- `pekko`: the same for pekko-stream `Source` (`ua.org.wikimedia.mediawiki4s.pekko.syntax.*`).
+- `core`: `Wiki`, `WikiConfig`, the request pipeline, the module bindings and the models. Effect-polymorphic in `F[_]` via the sttp `Backend[F]` and an `ApiRuntime[F]`. Depends only on sttp client4 and upickle.
+- `testkit`: published test support, depending only on `core`: `ScriptedBackend`, `VirtualTime`, `TestWiki`, `ParamInfoOracle` and `Fixtures`. `core`'s own tests compile its source directory (`testkit/src/main/scala`) directly, because sbt rejects `core(test) -> testkit -> core` as a cycle; `cats`, `zio` and `pekko` get the kit through `core % "test->test"`.
+- `cats`: `import ua.org.wikimedia.mediawiki4s.cats.syntax.{*, given}` brings in the `ApiRuntime` for any `cats.effect.Async` and `pager.stream`, an fs2 `Stream`; the stream method needs only `cats.Functor[F]`.
+- `zio`: the same for `Task` (`ua.org.wikimedia.mediawiki4s.zio.syntax.{*, given}`) with `pager.zstream`.
+- `pekko`: `ua.org.wikimedia.mediawiki4s.pekko.syntax.*` adds `pager.source`, a pekko-stream `Source`, to a `Pager[Future, A]`.
 
-The syntax modules add `categoryMembersStream`, `revisionsStreamByTitle` and `revisionsStreamByPageId`. Revision streams emit one `Page` fragment per API response.
+Scala 3 wildcard imports skip givens, so the cats and zio imports need `{*, given}`. A new module binding adds no stream code: the adapters are written once per effect library, over `Pager`.
 
 ### Layering
 
-1. **HTTP layer** (`HttpClient.scala`): `HttpClient[F]` trait holding a sttp `Backend[F]` and a generic `get[T]`, which deserializes with upickle. It fails in `F` with `ApiError(code, info)` when MediaWiki returns an error body. The User-Agent is `HttpClient.DefaultUserAgent`, overridden by the `MEDIAWIKI4S_USER_AGENT` environment variable.
+1. **Pipeline** (`api/Pipeline.scala`): every request goes through one `Pipeline[F]`. It adds the fixed parameters (`format=json`, `formatversion=2`, `errorformat=plaintext`) and `maxlag`, chooses GET, form POST or multipart POST, decodes error and warning messages (a MediaWiki error body fails in `F` with `ApiError`, the first error with the rest in `others`), retries according to `RetryPolicy`, takes a permit from the wiki's limiter and spaces writes by `WikiConfig.writeInterval`. Retry, lag and pacing state belongs to one `Wiki` instance. A write is retried only when the server refused it outright (`maxlag`, `readonly`, `ratelimited`, HTTP 429, a connect failure). The User-Agent is `UserAgent.Default`, overridden by the `MEDIAWIKI4S_USER_AGENT` environment variable (`UserAgent.fromEnv`); a Wikimedia host asked without an operator contact gives a warning, not an error.
 
-2. **Site abstraction** (`Wiki.scala`): `Site` trait holds the wiki hostname and derives the API base URL (`https://{host}/w/api.php`). `Wiki[F](host, backend)` is a case class mixing in `HttpClient[F]`, `Site` and the action modules; it is the primary entry point. `Wiki(host)` gives a `Wiki[Identity]` on `DefaultSyncBackend`.
+2. **Runtime** (`api/ApiRuntime.scala`): `ApiRuntime[F]` supplies `sleep`, `monotonic`, a cell, a limiter and a stack-safe `loop`. `core` provides it for `Identity` and `Future`; `cats` and `zio` provide it through their `syntax` objects. Retry and continuation are written once over it.
 
-3. **Action modules** (`action/`): Traits that add API-call methods to `Wiki` via mixin composition: `ParamInfoModule`, `CategoryMembersModule`, `RevisionsModule`, `ImageInfoModule`. `RevisionsModule` and `ImageInfoModule` share the `private[mediawiki4s] PagesByTitle[F]` trait, which follows continuation and merges pages by title. New API actions should follow this pattern.
+3. **Pager** (`api/Pager.scala`): `Pager[F, A]` follows `continue` objects: `step`, `all`, `take`, `foldLeft`, `map`. It is stack-safe for every `F`. Continuation holds the whole `continue` object of a response, and the next request is the first request with those keys set (`ApiRequest.continued`); a `continue` that does not advance fails with `DecodeError`.
 
-4. **Models** (`model/`): upickle readers used as the deserialization target for API responses. `imageinfo/` holds the named-tuple `Props` design (see `docs/superpowers/specs/2026-04-18-imageinfo-props-design.md`): `imageInfo(titles, props, limit)` returns `F[List[ImageInfoPage[I]]]`; props combine with `++` and duplicates are rejected.
+4. **Wiki** (`Wiki.scala`, `WikiConfig.scala`, `WikiError.scala`): `Wiki[F]` is a closed final class; its methods are `config`, `request` (raw `ApiResponse`), `call` (runs an `ApiCall[R]`) and two `pager` overloads (an `ApiRequest`, or a `PagedCall[A]`). Construct it with `Wiki(host)` (a `Wiki[Identity]` on `DefaultSyncBackend`), `Wiki(host, backend)` or `Wiki(config, backend)`; constructing sends nothing. Errors are the `WikiError` hierarchy (`ApiError`, `DecodeError`, `RetriesExhausted`, ...).
+
+5. **Bindings** (`modules/`): one file per API module, each with a `{Module}Params` class (private constructor, a companion `apply` taking the required parameters, one fluent method per optional parameter, `toParams`) and an object named after the module that builds an `ApiCall` or `PagedCall`: `ParamInfo`, `CategoryMembers`, `Revisions`, `ImageInfo`. Usage: `wiki.call(ParamInfo(...))`, `wiki.pager(CategoryMembers("Category:Example")).all`. `Revisions` and `ImageInfo` emit one page fragment per page per response and offer a pure `merge` that joins fragments by title.
+
+6. **Models** (`model/`): upickle readers used as the deserialization target for API responses. `model/imageinfo/` holds the named-tuple `Props` design (see `docs/superpowers/specs/2026-04-18-imageinfo-props-design.md`): props combine with `++` and duplicates are rejected; `ImageInfo(titles, props, limit)` returns a `PagedCall[ImageInfoPage[I]]`.
 
 ### Adding a New API Action
 
-- Create a trait in `action/` that extends `Site with HttpClient[F]`.
-- Define the API URL with sttp's `uri""` interpolator or `baseUrl.withParams(...)`, always with `format=json` and `formatversion=2`.
-- Add a model in `model/` with upickle readers.
-- Mix the new trait into `Wiki`. If it gains a stream variant, add it to all three syntax modules in the same change.
+- Add `modules/{Module}.scala` with a `{Module}Params` class and an object `{Module}` that builds the `ApiCall` or `PagedCall` (follow `CategoryMembers.scala`). Parameter names carry the module prefix. Do not name a continuation key; the pager follows the whole `continue` object.
+- Add a model in `model/` with upickle readers when the response needs one.
+- Add fixtures under `core/src/test/resources/{module}/`, and a spec in `core/src/test/scala/ua/org/wikimedia/mediawiki4s/modules/` scripted with `ScriptedBackend` and `Step.api` (see `CategoryMembersSpec`).
+- Record the module's `paraminfo` under `core/src/test/resources/paraminfo/` and add a line to `BindingsOracleSpec`, which checks every binding's parameters and enum values against the recorded paraminfo.
+- No change to `Wiki`, and no stream code.
 
 ### Testing
 
-- `scalatest` (FlatSpec style). Offline tests load fixtures from `core/src/test/resources/<module>/` with `TestFixtures.loadFixture`.
+- `scalatest` (FlatSpec style). Offline tests load fixtures from `core/src/test/resources/{module}/` with `Fixtures.load` (the kit) or `TestFixtures.loadFixture`.
+- Offline specs script the exact parameter map of each request with `ScriptedBackend` (`Step.api` adds the fixed parameters, `Step.exact` does not) and run on `ScriptedBackend.sync` or `ScriptedBackend.future`. `VirtualTime` stands in for sleeps and the clock, so retry waits are asserted without waiting. `TestWiki.config` is the neutral configuration (`example.org`, a User-Agent with a contact, no `maxlag`, warnings ignored).
 - Live tests are tagged `Integration` and run only with `MEDIAWIKI4S_INTEGRATION=1`.
 
 ### Roadmap
@@ -81,9 +88,10 @@ plan in the same commit.
 
 ### Known gaps
 
-- No retry or maxlag handling for HTTP 429/5xx (closed by project 1).
-- Continuation recursion is not stack-safe for the `Identity` backend on very long continuations
-  (closed by project 1).
+- No session, tokens or cookies (Project 3). A request with `token = Some(_)` and no `token` parameter fails in `F`.
+- `WikiConfig.dryRun` is carried but not acted on.
+- `Revision` and the imageinfo `Props` use `""` and `0` for absent data until Project 2.
+- No batching beyond 50 targets: `Revisions` and `ImageInfo` reject more.
 - `ImageInfoPage` has no flag for invalid titles (closed by project 2).
 
 ## Looking Up Library Sources

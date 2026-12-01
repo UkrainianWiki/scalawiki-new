@@ -8,7 +8,6 @@ import org.scalatest.{BeforeAndAfterAll, Suite}
 import scala.concurrent.{Await, ExecutionContext}
 import scala.concurrent.duration._
 import scala.concurrent.Future
-import sttp.client4.testing.BackendStub
 import sttp.monad.FutureMonad
 
 trait PekkoTestHelpers extends BeforeAndAfterAll { self: Suite =>
@@ -16,8 +15,11 @@ trait PekkoTestHelpers extends BeforeAndAfterAll { self: Suite =>
   implicit val mat: Materializer = SystemMaterializer(system).materializer
   implicit val ec: ExecutionContext = system.dispatcher
 
-  protected def pekkoStub: BackendStub[Future] =
-    BackendStub[Future](new FutureMonad)
+  /** The sttp monad of `Future`, for a scripted backend. */
+  val monad: FutureMonad = new FutureMonad
+
+  /** Waits for the future and rethrows its failure. */
+  def run[A](fa: => Future[A]): A = Await.result(fa, 5.seconds)
 
   protected def runSource[A](source: Source[A, NotUsed]): List[A] =
     Await.result(source.runWith(Sink.seq), 5.seconds).toList
