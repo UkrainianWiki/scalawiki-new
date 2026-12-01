@@ -11,8 +11,9 @@ import BindingSupport.{FixedRows, hasLimit, sized}
   */
 export generated.TemplatesParams
 
-/** Response tier: fixed ([[PageLink]]): the templates a page transcludes. `limit` defaults to
-  * `max`.
+/** Response tier: fixed ([[PageLink]]).
+  *
+  * The templates a page transcludes. `limit` defaults to `max`.
   */
 object Templates:
 

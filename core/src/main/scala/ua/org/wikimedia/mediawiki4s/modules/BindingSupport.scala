@@ -11,7 +11,7 @@ import scala.util.control.NonFatal
   * prop modules of array rows and the list module of a selection. Parameter names come from the
   * module's generated metadata (`{Module}Params.meta`), never from a literal.
   */
-private[modules] object BindingSupport:
+private[mediawiki4s] object BindingSupport:
 
   type Params = Vector[(String, ParamValue)]
 

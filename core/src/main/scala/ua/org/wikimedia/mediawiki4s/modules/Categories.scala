@@ -18,7 +18,9 @@ import BindingSupport.{SelectedRows, propParameter, sized}
   */
 export generated.CategoriesParams
 
-/** Rows are the categories of a page, with the selected fields, in a page's row as
+/** Response tier: selected.
+  *
+  * Rows are the categories of a page, with the selected fields, in a page's row as
   * `(categories: Vector[row])`, empty for a page without any. `limit` defaults to `max`.
   * {{{
   * wiki.query.titles(Seq("Example")).prop(Categories(Categories.title ++ Categories.hidden)).pages

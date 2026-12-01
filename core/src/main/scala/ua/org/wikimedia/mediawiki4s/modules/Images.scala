@@ -11,7 +11,10 @@ import BindingSupport.{FixedRows, hasLimit, sized}
   */
 export generated.ImagesParams
 
-/** Response tier: fixed ([[PageLink]]): the files a page uses. `limit` defaults to `max`. */
+/** Response tier: fixed ([[PageLink]]).
+  *
+  * The files a page uses. `limit` defaults to `max`.
+  */
 object Images:
 
   def apply(

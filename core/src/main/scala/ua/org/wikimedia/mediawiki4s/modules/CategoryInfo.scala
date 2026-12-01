@@ -9,9 +9,10 @@ import ua.org.wikimedia.mediawiki4s.query.PropModule
   */
 export generated.CategoryInfoParams
 
-/** Response tier: fixed ([[model.CategoryInfo]]). `None` for a page that is not a category with
-  * members; a malformed `categoryinfo` fails naming the key.
-  * https://www.mediawiki.org/wiki/API:Categoryinfo
+/** Response tier: fixed ([[model.CategoryInfo]]).
+  *
+  * `None` for a page that is not a category with members; a malformed `categoryinfo` fails naming
+  * the key. https://www.mediawiki.org/wiki/API:Categoryinfo
   */
 object CategoryInfo:
 

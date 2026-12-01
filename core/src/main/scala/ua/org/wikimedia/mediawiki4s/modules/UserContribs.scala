@@ -15,7 +15,9 @@ import java.time.Instant
   */
 export generated.UserContribsParams
 
-/** The edits of one or more users, newest first unless the params say otherwise; a row is a named
+/** Response tier: selected.
+  *
+  * The edits of one or more users, newest first unless the params say otherwise; a row is a named
   * tuple of the selected fields. MediaWiki continues the list with `uccontinue`; it is not a
   * generator.
   *

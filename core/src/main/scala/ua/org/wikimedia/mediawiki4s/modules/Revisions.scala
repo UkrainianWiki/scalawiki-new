@@ -20,7 +20,9 @@ import BindingSupport.{SelectedRows, propParameter, sized}
   */
 export generated.RevisionsParams
 
-/** Response tier: selected. A row holds exactly the fields that were selected, combined with `++`:
+/** Response tier: selected.
+  *
+  * A row holds exactly the fields that were selected, combined with `++`:
   * {{{
   * val meta = Revisions.ids ++ Revisions.timestamp ++ Revisions.user
   * wiki.query.titles(Seq("Main Page")).prop(Revisions(meta)).pages   // the latest revision

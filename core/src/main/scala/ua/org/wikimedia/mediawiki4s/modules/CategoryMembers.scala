@@ -9,8 +9,10 @@ import upickle.default.reader
   */
 export generated.CategoryMembersParams
 
-/** Response tier: fixed (`model.CategoryMember`). One value is a `list=categorymembers` call for
-  * `wiki.pager` and the page set of `wiki.query.generator`.
+/** Response tier: fixed (`model.CategoryMember`).
+  *
+  * One value is a `list=categorymembers` call for `wiki.pager` and the page set of
+  * `wiki.query.generator`.
   */
 object CategoryMembers:
   private val members = reader[CategoryMember]

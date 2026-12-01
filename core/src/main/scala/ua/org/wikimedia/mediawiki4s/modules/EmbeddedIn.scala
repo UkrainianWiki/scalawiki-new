@@ -9,8 +9,9 @@ import upickle.default.reader
   */
 export generated.EmbeddedInParams
 
-/** Response tier: fixed (`model.EmbeddedInPage`) as a list; as a generator, pages with the chosen
-  * props.
+/** Response tier: fixed (`model.EmbeddedInPage`).
+  *
+  * The rows of the list; as a generator, the pages with the chosen props.
   */
 object EmbeddedIn:
   private val pages = reader[EmbeddedInPage]

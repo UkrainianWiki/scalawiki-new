@@ -19,8 +19,10 @@ import java.time.Instant
   */
 export generated.InfoParams
 
-/** Response tier: selected. The fields are read from the page object itself, so a page's row is
-  * `(info: row)`; a page the server sends in two fragments joins them field by field.
+/** Response tier: selected.
+  *
+  * The fields are read from the page object itself, so a page's row is `(info: row)`; a page the
+  * server sends in two fragments joins them field by field.
   * {{{
   * wiki.query.titles(Seq("Example")).prop(Info(Info.default ++ Info.url)).pages
   * }}}

@@ -107,8 +107,10 @@ class UserModulesSpec extends AnyFlatSpec with Matchers:
     val wiki = Wiki(TestWiki.config, backend)
     val none = wiki.pager(Users.byNames(Nil))
     val many = wiki.pager(Users.byNames((1 to 51).map(i => s"ExampleUser$i")))
-    an[IllegalArgumentException] should be thrownBy none.all
-    an[IllegalArgumentException] should be thrownBy many.all
+    (the[IllegalArgumentException] thrownBy none.all).getMessage shouldBe
+      "ususers is empty: give Users.byNames at least one name"
+    (the[IllegalArgumentException] thrownBy many.all).getMessage shouldBe
+      "ususers has 51 names, at most 50 in one request: split them over several requests"
     Users.byNames((1 to 50).map(i => s"ExampleUser$i")).params.size shouldBe 1
     backend.sent shouldBe empty
   }

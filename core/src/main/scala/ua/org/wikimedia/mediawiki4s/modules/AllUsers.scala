@@ -18,7 +18,9 @@ import BindingSupport.{objectOf, propParameter, selectedList, sized, wireName}
   */
 export generated.AllUsersParams
 
-/** Lists the registered users in name order; a row is a named tuple of the selected fields. The
+/** Response tier: selected.
+  *
+  * Lists the registered users in name order; a row is a named tuple of the selected fields. The
   * fields are those of [[Users]] that `auprop` knows (`identity`, `editcount`, `registration`,
   * `groups`, `implicitgroups`, `rights` and `block`; `emailable` and `gender` are `list=users`
   * only). MediaWiki continues the list with `aufrom`; it is not a generator.

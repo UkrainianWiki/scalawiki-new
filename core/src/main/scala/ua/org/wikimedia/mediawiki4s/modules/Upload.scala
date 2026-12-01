@@ -27,12 +27,14 @@ final case class UploadOptions(
     s"chunkSize must be at least ${Upload.MinChunkSize} bytes, not $chunkSize"
   )
 
-/** Response tier: fixed (`model.UploadResult`). Every request is a write with a csrf token: a whole
-  * file ([[file]]), one chunk of a file going to the stash ([[chunk]]), or the publication of a
-  * stashed file ([[publish]]). Warnings are values, never failures. Inside `F`, before anything is
-  * sent, each refuses params without a `filename`, params that carry a file part of their own
-  * (`UploadParams.file`, `chunk`) and params that set `async` or `checkstatus`; [[file]] and
-  * [[publish]] also refuse `stash`, which [[chunk]] needs.
+/** Response tier: fixed (`model.UploadResult`).
+  *
+  * Every request is a write with a csrf token: a whole file ([[file]]), one chunk of a file going
+  * to the stash ([[chunk]]), or the publication of a stashed file ([[publish]]). Warnings are
+  * values, never failures. Inside `F`, before anything is sent, each refuses params without a
+  * `filename`, params that carry a file part of their own (`UploadParams.file`, `chunk`) and params
+  * that set `async` or `checkstatus`; [[file]] and [[publish]] also refuse `stash`, which [[chunk]]
+  * needs.
   */
 object Upload:
 
@@ -181,10 +183,10 @@ object Upload:
   private def write(params: UploadParams, files: () => Vector[FilePart]): ApiRequest =
     val carried = params.toFiles.map(_.name)
     if carried.nonEmpty then
-      val parts = if carried.size == 1 then "part" else "parts"
+      val verb = if carried.size == 1 then "is" else "are"
       throw IllegalArgumentException(
-        s"UploadParams carry the file $parts ${carried.mkString(", ")}: Upload sends its own; " +
-          "build the params without file(...) and chunk(...)"
+        s"${carried.mkString(" and ")} $verb set: Upload sends the file part itself; build the " +
+          "params without file(...) and chunk(...)"
       )
     Queued.find(params.contains).foreach { name =>
       throw IllegalArgumentException(

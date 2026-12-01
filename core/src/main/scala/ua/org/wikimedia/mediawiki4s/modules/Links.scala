@@ -11,7 +11,10 @@ import BindingSupport.{FixedRows, hasLimit, sized}
   */
 export generated.LinksParams
 
-/** Response tier: fixed ([[PageLink]]): the pages a page links to. `limit` defaults to `max`. */
+/** Response tier: fixed ([[PageLink]]).
+  *
+  * The pages a page links to. `limit` defaults to `max`.
+  */
 object Links:
 
   def apply(params: LinksParams = LinksParams()): PropModule["links", Vector[PageLink]] =

@@ -22,7 +22,9 @@ import BindingSupport.{SelectedRows, propParameter, sized}
   */
 export generated.ImageInfoParams
 
-/** Response tier: selected. A row holds exactly the fields that were selected, combined with `++`:
+/** Response tier: selected.
+  *
+  * A row holds exactly the fields that were selected, combined with `++`:
   * {{{
   * val file = ImageInfo.url ++ ImageInfo.user ++ ImageInfo.timestamp
   * wiki.query.titles(Seq("File:Example.jpg")).prop(ImageInfo(file)).pages
@@ -239,7 +241,17 @@ object ImageInfo:
         case Multi(Seq(text))           => text.toLongOption
         case Multi(_) | ParamValue.Flag => None
       pixels match
-        case Some(n) => require(n >= 1, s"$name must be at least 1: $n")
-        case None    =>
-          throw IllegalArgumentException(s"$name must be one whole number of pixels, not $value")
+        case Some(n) if n >= 1 => ()
+        case Some(n)           =>
+          throw IllegalArgumentException(s"$name must be at least 1 pixel, not $n")
+        case None =>
+          throw IllegalArgumentException(
+            s"$name must be one whole number of pixels, not ${shown(value)}"
+          )
     propParameter(ImageInfoParams.meta, fields, params)
+
+  /** A value as the wire would carry it. */
+  private def shown(value: ParamValue): String = value match
+    case Single(text)    => text
+    case Multi(texts)    => texts.mkString("|")
+    case ParamValue.Flag => "a flag"
