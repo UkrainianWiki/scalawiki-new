@@ -175,7 +175,8 @@ class PageOpsUploadSpec extends AnyFlatSpec with Matchers:
     given ExecutionContext = ExecutionContext.global
     val backend =
       ScriptedBackend.future(((csrf +: chunked()) :+ chunkStep(0)(cont(0))).map(_.anonymous)*)
-    val wiki = Wiki(TestWiki.config, backend)(using VirtualTime[Future])
+    val config = TestWiki.config.copy(anonymousWrites = true)
+    val wiki = Wiki(config, backend)(using VirtualTime[Future])
     Await.result(
       wiki.pages.upload("Example.png", bytes(2500), "t", "c", small),
       10.seconds

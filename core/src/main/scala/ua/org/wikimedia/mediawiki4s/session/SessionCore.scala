@@ -226,6 +226,9 @@ private[mediawiki4s] final class SessionCore[F[_]](
     * a write, the token ties the request to its session after the last check. A read has no such
     * tie: a read sent while the session switches account may be answered in the new account's
     * session.
+    *
+    * A write (not a session action) whose snapshot holds no credentials fails with
+    * [[NoLoginMessage]] before its token is resolved, unless `config.anonymousWrites` allows it.
     */
   private def attempt(
       request: ApiRequest,
@@ -237,16 +240,20 @@ private[mediawiki4s] final class SessionCore[F[_]](
       case Some(tokenType) if !request.params.exists(_._1 == "token") =>
         monad.map(walletToken(tokenType, snapshot))(Some(_))
       case _ => monad.unit(None)
-    monad.flatMap(caught(resolved, None)) {
-      case Left(miss)   => monad.unit(Left(miss))
-      case Right(token) =>
-        monad.flatMap(state.get) { now =>
-          if now.generation != snapshot.generation then monad.unit(Left(Moved))
-          else
-            val withToken = token.fold(request)(t => request.param("token", Single(t)))
-            caught(pipeline.run(asserted(withToken, snapshot), paced), token)
-        }
-    }
+    if request.write && !config.anonymousWrites && snapshot.credentials.isEmpty &&
+      !Pipeline.SessionActions(request.action)
+    then monad.unit(Left(Failed(IllegalStateException(NoLoginMessage), None)))
+    else
+      monad.flatMap(caught(resolved, None)) {
+        case Left(miss)   => monad.unit(Left(miss))
+        case Right(token) =>
+          monad.flatMap(state.get) { now =>
+            if now.generation != snapshot.generation then monad.unit(Left(Moved))
+            else
+              val withToken = token.fold(request)(t => request.param("token", Single(t)))
+              caught(pipeline.run(asserted(withToken, snapshot), paced), token)
+          }
+      }
 
   /** The answer to a failed assertion of the session's own `assert`, decided inside the login
     * limiter, so that no login or logout runs meanwhile:
@@ -418,6 +425,11 @@ private[mediawiki4s] object SessionCore:
   def assertsForSession(request: ApiRequest): Boolean =
     !Pipeline.SessionActions(request.action) &&
       !request.params.exists((name, _) => name == "assert" || name == "assertuser")
+
+  /** The message of the `IllegalStateException` of a write refused because nobody logged in. */
+  val NoLoginMessage: String =
+    "a write needs a login: no credentials are set " +
+      "(WikiConfig.anonymousWrites allows anonymous writes)"
 
   /** The codes of a failed `assert`: the session is gone or is not the one asserted. */
   val AssertFailures: Set[String] =

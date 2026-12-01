@@ -318,7 +318,8 @@ final case class WikiConfig(
     dryRun: Boolean = false,                      // project 3: writes are logged, not sent
     onWarning: ApiMessage => Unit = WikiConfig.logWarning,
     onDryRun: ApiRequest => Unit = WikiConfig.logDryRun,    // project 3
-    assertAs: AssertAs = AssertAs.User                      // project 3; sent while credentials are set, also after a failed login
+    assertAs: AssertAs = AssertAs.User,                     // project 3; sent while credentials are set, also after a failed login
+    anonymousWrites: Boolean = false                        // project 3; false: a write with no credentials fails in F, unsent
 )
 enum AssertAs(val value: String):
   case User extends AssertAs("user")

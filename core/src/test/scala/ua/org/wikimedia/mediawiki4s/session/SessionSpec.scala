@@ -402,6 +402,25 @@ class SessionSpec extends AnyFlatSpec with Matchers:
     w.backend.assertExhausted()
   }
 
+  it should "refuse a raw write inside F, before a token fetch, but not a dry-run write or a session action" in {
+    val purge = ApiRequest("purge", Vector("titles" -> Single("A")), write = true, token = None)
+    val edit = purge.copy(action = "edit", token = Some("csrf"))
+    val w = wiki(Step.api("action" -> "logout", "token" -> "+\\")(Reply.json("{}")))
+    for request <- Seq(purge, edit) do
+      intercept[IllegalStateException](w.wiki.request(request)).getMessage shouldBe
+        "a write needs a login: no credentials are set (WikiConfig.anonymousWrites allows anonymous writes)"
+    // A session action is not a write, whatever its flag says.
+    w.wiki
+      .request(
+        ApiRequest("logout", Vector("token" -> Single("+\\")), write = true)
+      )
+      .batchComplete shouldBe false
+    w.backend.assertExhausted()
+    val dryRun = Fixture(TestWiki.config.copy(dryRun = true), Nil)
+    api.Pipeline.isDryRun(dryRun.wiki.request(edit)) shouldBe true
+    dryRun.backend.assertExhausted()
+  }
+
   it should "send nothing when constructed" in {
     val w = wiki()
     w.backend.sent shouldBe empty

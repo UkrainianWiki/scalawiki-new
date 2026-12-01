@@ -27,6 +27,53 @@ class PageOpsWriteSpec extends AnyFlatSpec with Matchers:
   private def err(code: String) =
     Reply.json(s"""{"errors":[{"code":"$code","text":"$code","module":"main"}]}""")
 
+  private val NoLogin =
+    "a write needs a login: no credentials are set (WikiConfig.anonymousWrites allows anonymous writes)"
+
+  /** A wiki on `config` that never logged in, over `steps`. */
+  private def anonymous(config: WikiConfig, steps: Step*) =
+    val backend = ScriptedBackend.sync(steps*)
+    (Wiki(config, backend)(using VirtualTime[sttp.shared.Identity]), backend)
+
+  "a write on a wiki that never logged in" should "be refused after the read, sending no token request and no edit" in {
+    val (wiki, backend) =
+      anonymous(TestWiki.config, read(10, "old").anonymous, read(10, "old").anonymous)
+    intercept[IllegalStateException](wiki.pages.save("Sandbox", "new", "s")).getMessage shouldBe
+      NoLogin
+    intercept[IllegalStateException](
+      wiki.pages.edit("Sandbox", "s")(_ + "!")
+    ).getMessage shouldBe NoLogin
+    // Each read was sent; no token request and no edit.
+    backend.sent.map(_.params("action")) shouldBe Vector("query", "query")
+    backend.sent.flatMap(_.params.get("meta")) shouldBe empty
+    backend.assertExhausted()
+  }
+
+  it should "be sent without assert when anonymous writes are allowed" in {
+    val (wiki, backend) = anonymous(
+      TestWiki.config.copy(anonymousWrites = true),
+      read(10, "old").anonymous,
+      csrf.anonymous,
+      write(10, "new")(saved).anonymous
+    )
+    wiki.pages.save("Sandbox", "new", "s") shouldBe a[EditResult.Saved]
+    backend.sent.foreach(_.params.get("assert") shouldBe None)
+    backend.assertExhausted()
+  }
+
+  it should "be refused again after a logout" in {
+    val fx = logged(
+      csrf,
+      Step.api("action" -> "logout", "token" -> TestSession.CsrfToken)(Reply.json("{}")),
+      read(10, "old").anonymous
+    )
+    fx.wiki.session.logout
+    exhausted(fx) {
+      intercept[IllegalStateException](fx.wiki.pages.save("Sandbox", "new", "s")).getMessage
+    } shouldBe NoLogin
+    edits(fx) shouldBe 0
+  }
+
   "save" should "guard an existing page with baserevid, starttimestamp and nocreate" in {
     val fx = logged(read(10, "old"), csrf, write(10, "new")(saved))
     exhausted(fx)(fx.wiki.pages.save("Sandbox", "new", "s")) shouldBe EditResult.Saved(
@@ -169,7 +216,7 @@ class PageOpsWriteSpec extends AnyFlatSpec with Matchers:
       ).map(_.anonymous)*
     )
     val time = VirtualTime[Future]
-    val wiki = Wiki(TestWiki.config, backend)(using time)
+    val wiki = Wiki(TestWiki.config.copy(anonymousWrites = true), backend)(using time)
     val seen = ListBuffer.empty[String]
     val result = wiki.pages.edit("Sandbox", "s") { text =>
       synchronized(seen += text)

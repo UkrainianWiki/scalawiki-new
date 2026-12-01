@@ -499,7 +499,8 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
       ScriptedBackend.future((Seq(anonymousToken, anonymousEdit) ++ TestSession.login())*)
     val held = PipelineTesting.Held(scripted)
     val answer = held.hold(2)
-    val wiki = Wiki(TestWiki.config.copy(maxConcurrent = 2), held)(using VirtualTime[Future])
+    val config = TestWiki.config.copy(maxConcurrent = 2, anonymousWrites = true)
+    val wiki = Wiki(config, held)(using VirtualTime[Future])
     val write = wiki.request(e)
     while held.nextSend() != 2 do ()
     await(wiki.session.login(TestSession.credentials))
@@ -697,7 +698,8 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     val scripted = ScriptedBackend.future((anonymousToken("rollback") +: TestSession.login())*)
     val held = PipelineTesting.Held(scripted)
     val rollbackAnswer = held.hold(1)
-    val (wiki, runtime) = counted(held, TestWiki.config.copy(maxConcurrent = 3))
+    val (wiki, runtime) =
+      counted(held, TestWiki.config.copy(maxConcurrent = 3, anonymousWrites = true))
     val rollback = wiki.session.token("rollback")
     while held.nextSend() != 1 do ()
     // An anonymous write waits for the wallet's permit while a login completes.

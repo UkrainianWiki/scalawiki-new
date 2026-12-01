@@ -42,7 +42,14 @@ enum AssertAs(val value: String):
   * @param onDryRun
   *   receives each write a dry run does not send; by default it is logged by `logDryRun`.
   * @param assertAs
-  *   the `assert` value every request carries while the wiki's session has credentials.
+  *   the `assert` value every request carries while the wiki's session has credentials, also after
+  *   a failed login.
+  * @param anonymousWrites
+  *   whether a write may be sent while no credentials are set. When `false` (the default), a
+  *   request with `write = true` issued before any `login` or after `logout` fails inside `F` with
+  *   `IllegalStateException` before a token is fetched or anything is sent, so a bot whose
+  *   credentials are missing never edits anonymously (which would publish the host's address). A
+  *   dry-run write is not affected, nor are the session's own requests.
   */
 final case class WikiConfig(
     endpoint: Uri,
@@ -54,7 +61,8 @@ final case class WikiConfig(
     dryRun: Boolean = false,
     onWarning: ApiMessage => Unit = WikiConfig.logWarning,
     onDryRun: ApiRequest => Unit = WikiConfig.logDryRun,
-    assertAs: AssertAs = AssertAs.User
+    assertAs: AssertAs = AssertAs.User,
+    anonymousWrites: Boolean = false
 ):
   require(maxConcurrent >= 1 && maxConcurrent <= 3, s"maxConcurrent must be 1 to 3: $maxConcurrent")
 
