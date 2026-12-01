@@ -378,20 +378,57 @@ Pipeline rules (layer 1), each implemented once:
   additionally wait until `writeInterval` has passed since the previous write. The chunks of one
   chunked upload are not spaced; the request that publishes the file is.
 
-Module binding shape (layer 4), the same whether hand-written (projects 1 to 3) or generated
-(project 4):
+Module binding shape (layer 4). Since project 4 every request side is generated (package
+`…modules.generated`, from `snapshots/{set}/`), and the binding file re-exports it:
 
 - **Request side:** `final class {Module}Params` with a private constructor; the companion `apply`
-  takes the parameters `paraminfo` marks required, except a token parameter, which the session
-  supplies; one fluent method per optional parameter, named after the unprefixed API name as the
-  API spells it (lower case; a `-` or `_` is dropped and the next letter capitalised);
-  `toParams: Vector[(String, ParamValue)]` yields prefixed wire names. Adding a parameter upstream
-  adds a method and breaks nothing. The hand-written classes of projects 1 to 3 take a few
-  conveniences this rule does not give (a title in the constructor, strings for closed enums);
-  project 4 migrates those call sites by a table when it replaces the classes.
+  takes the parameters `paraminfo` marks required, except the parameter named `token` that has a
+  token type, which the session supplies; one fluent method per optional parameter, named after
+  the unprefixed API name as the API spells it (camel case only where the name has a separator:
+  `offset-dir` is `offsetDir`); `toParams: Vector[(String, ParamValue)]` yields prefixed wire names
+  in the order the parameters were first set. Adding a parameter upstream adds a method and breaks
+  nothing. A boolean is two overloads, `x()` and `x(on: Boolean)`; a variadic setter carries
+  `@varargs`; no generated method has a default argument; `integer` is `Long`; a limit also has
+  `limitMax()`, and a parameter with an all specifier `{name}All()` (`namespaceAll()`); a
+  templated setter takes its variables first. A closed enumeration is an `enum` of its values;
+  an open one (listed in `open-enums.tsv`, selecting submodules, or without values) adds
+  `Other(value)` and `of(value)`, and its setter takes `String | {Enum}`. Every class has `param(wireName, value)`,
+  `get(wireName)` and `contains(wireName)`; a generator adds `toGeneratorParams`, an action
+  `toRequest` (built by `ModuleMeta.request`), a module with an `upload` parameter `toFiles`;
+  `{Module}Params.meta` is its `ModuleMeta`, and the set's registry (`ModuleRegistry` for `core`)
+  is a `ModuleSet` of them.
 - **Response side:** an object named after the module that holds its field descriptors and
   decoders and builds an `ApiCall`, `PagedCall`, `PropModule` or `ListModule` from a `Params`
-  value. This part is always hand-written.
+  value. This part is always hand-written, in `modules/{Module}.scala`, which starts with
+  `export generated.{Module}Params`. A response type never uses `Option` to mean "this prop was
+  not requested": a module with selectable props takes a `Fields` selection, and inside it a field
+  is `Option` only when the server can omit it for a selected prop.
+
+```scala
+package ua.org.wikimedia.mediawiki4s.modules   // modules/ModuleMeta.scala, project 4
+
+trait WireValue:
+  def wire: String
+enum ModuleGroup:
+  case Main, Action, Prop, List, Meta
+  case Other(name: String)
+final case class ParamMeta(name: String, wireName: String, typeName: String,
+    required: Boolean = false, multi: Boolean = false, deprecated: Boolean = false,
+    sensitive: Boolean = false, templated: Boolean = false,
+    values: Vector[String] = Vector.empty,   // an enumeration's wire values, internal ones left out
+    open: Boolean = false)                   // an enumeration that accepts other values too
+final case class ModuleMeta(path: String, name: String, prefix: String, group: ModuleGroup,
+    source: String, generator: Boolean, mustBePosted: Boolean, readRights: Boolean,
+    writeRights: Boolean, deprecated: Boolean, dynamicParameters: Boolean,
+    tokenType: Option[String], parameters: Vector[ParamMeta]):
+  def sensitiveNames: Set[String]
+  /** post: must be posted or a sensitive parameter is set; write: writeRights, except the session
+    * actions; token: the type, only when not a session action and a parameter is named `token`. */
+  def request(params: Vector[(String, ParamValue)], files: Vector[FilePart] = Vector.empty): ApiRequest
+trait ModuleSet:
+  def modules: Vector[ModuleMeta]
+  def get(path: String): Option[ModuleMeta]  // concrete: the first module with that path
+```
 - **Three response tiers**, stated per module in its scaladoc: *raw* (`ApiResponse`), *fixed*
   (a case class whose not-guaranteed fields are `Option`), *selected* (a named tuple computed from
   the chosen `Fields`).
@@ -577,10 +614,11 @@ file, from a database one query.
 
 An account id inside a `Contributor` is always the local one. The global id comes from other
 places: the profile of an OAuth sign-in, `meta=globaluserinfo` and `list=globalallusers`
-(CentralAuth, in the Wikimedia pack), and the CentralAuth tables of a database. Whether
-`list=users` can return it and whether the replicas expose those tables is to be verified when the
-conversions are built. Conversions: `FileSummary.fromVersions` (project 2), `Users.toRecord`
-(project 4), `GlobalUserInfo.toRecord` (project 5).
+(CentralAuth, in the Wikimedia pack), and the CentralAuth tables of a database. `Users.toRecord`
+leaves `globalId` as `None`; whether `list=users` with `usprop=centralids` and the replicas can
+supply it is to be verified when those conversions are built. Conversions:
+`FileSummary.fromVersions` (project 2), `Users.toRecord` from `Users.recordFields` (project 4),
+`GlobalUserInfo.toRecord` (project 5).
 
 Records hold a `Title(ns, text)` without the namespace prefix, because every source can give that
 without a namespace table; `Title.fromPrefixed(ns, prefixed)` cuts the prefix of an API or XML
@@ -666,9 +704,10 @@ Plan: `docs/superpowers/plans/2026-11-30-p4-generation.md`.
 Scope: a snapshot task that crawls `paraminfo` (`+**`) from a stock MediaWiki container into
 checked-in JSON; the `codegen` sbt project; generated `ModuleRegistry`, `{Module}Params` and enums
 for every MediaWiki core module, replacing the hand-written request sides of projects 1 to 3 with
-an empty or reviewed diff; the regenerate-and-diff CI job and a scheduled refresh job; fixed-tier
-responses for `users`, `usercontribs`, `allusers`, `links`, `langlinks`, `images`, `templates`,
-`categories`.
+an empty or reviewed diff; the regenerate-and-diff CI job (`generated`) and a refresh workflow
+(`Snapshot refresh`, started by hand; its weekly schedule is the repository owner's to add);
+fixed-tier responses for `links`, `images` and `templates` (`model.PageLink`) and selected-tier
+responses for `users`, `usercontribs`, `allusers`, `langlinks` and `categories`.
 Done when: adding the request side of a core module is a snapshot refresh and a reviewed diff.
 
 ### Project 5: breadth and publication
