@@ -136,6 +136,15 @@ object Fields:
   def optional[A]: Define[A, Option[A]] =
     new Define(readOptional, (earlier, later) => earlier.orElse(later))
 
+  /** An id for which MediaWiki sends 0 to mean "none" (a page creation's `parentid`, an anonymous
+    * edit's `userid`): `None` for an absent or `null` key and for 0.
+    */
+  def optionalId: Define[Long, Option[Long]] =
+    new Define(
+      (label, key, reader) => obj => readOptional(label, key, reader)(obj).filter(_ != 0L),
+      (earlier, later) => earlier.orElse(later)
+    )
+
   /** A presence flag: `true` when the key is present and neither `false` nor `null`. */
   def flag(
       label: String & Singleton,

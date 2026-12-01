@@ -35,6 +35,21 @@ class FieldsSpec extends AnyFlatSpec with Matchers:
     f.decode(o("minor" -> false)).minor shouldBe false
   }
 
+  "optionalId" should "read an absent, a null and a 0 id as None, and a positive id as Some" in {
+    val parent = Fields.optionalId("parentid", Gate.anyOf("ids"))
+    val id: Fields["parentid" *: EmptyTuple, Option[Long] *: EmptyTuple] = parent
+    (id.labels, id.values) shouldBe (Vector("parentid"), Set("ids"))
+    parent.decode(o()).parentid shouldBe None
+    parent.decode(o("parentid" -> ujson.Null)).parentid shouldBe None
+    parent.decode(o("parentid" -> 0)).parentid shouldBe None
+    parent.decode(o("parentid" -> 42)).parentid shouldBe Some(42L)
+    Fields.optionalId("userid").decode(o("userid" -> 7)).userid shouldBe Some(7L)
+    val renamed = Fields.optionalId("owner", Gate.anyOf("ids"), "ownerid")
+    renamed.decode(o("ownerid" -> 3)).owner shouldBe Some(3L)
+    val wrong = intercept[IllegalArgumentException](renamed.decode(o("ownerid" -> "abc")))
+    wrong.getMessage should (include("field owner") and include("key ownerid"))
+  }
+
   "a renamed field" should "read its key and keep its label" in {
     val b = Fields.optional[Long]("bytes", Gate.anyOf("size"), "size")
     b.decode(o("size" -> 7)).bytes shouldBe Some(7L)

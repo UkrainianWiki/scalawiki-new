@@ -1,0 +1,31 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "pages": [
+      {
+        "pageid": 1000,
+        "ns": 0,
+        "title": "A",
+        "revisions": [
+          {
+            "revid": 2001,
+            "parentid": 2000,
+            "user": "192.0.2.1",
+            "anon": true,
+            "userid": 0,
+            "timestamp": "2026-01-02T00:00:00Z",
+            "comment": "An edit without an account"
+          },
+          {
+            "revid": 2000,
+            "parentid": 0,
+            "user": "ExampleUser",
+            "userid": 12345,
+            "timestamp": "2026-01-01T00:00:00Z",
+            "comment": "Created the page"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -5,7 +5,7 @@ import ua.org.wikimedia.mediawiki4s.api.*
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Multi, Single}
 import ua.org.wikimedia.mediawiki4s.model.RevisionSlot
 import ua.org.wikimedia.mediawiki4s.query.{Fields, Gate, PropModule, RowOf}
-import ua.org.wikimedia.mediawiki4s.query.Fields.{computed, flag, optional, required}
+import ua.org.wikimedia.mediawiki4s.query.Fields.{computed, flag, optional, optionalId, required}
 
 /** The parameters of `prop=revisions`. https://www.mediawiki.org/wiki/API:Revisions
   *
@@ -53,10 +53,11 @@ object Revisions:
   val ContentPageLimit: Int = 50
 
   // The fields. A label is the response key; `size` is labelled `bytes` (a reserved name), and
-  // `flags` reads the key `minor`.
+  // `flags` reads the key `minor`. `parentid` and `userid` read 0 (a page creation, an anonymous
+  // edit) as None.
 
   val ids: Fields["revid" *: "parentid" *: EmptyTuple, Long *: Option[Long] *: EmptyTuple] =
-    required[Long]("revid", Gate.anyOf("ids")) ++ optional[Long]("parentid", Gate.anyOf("ids"))
+    required[Long]("revid", Gate.anyOf("ids")) ++ optionalId("parentid", Gate.anyOf("ids"))
 
   val timestamp: Fields["timestamp" *: EmptyTuple, Instant *: EmptyTuple] =
     required[Instant]("timestamp")
@@ -64,7 +65,7 @@ object Revisions:
   val user: Fields["user" *: EmptyTuple, Option[String] *: EmptyTuple] = optional[String]("user")
 
   val userid: Fields["userid" *: EmptyTuple, Option[Long] *: EmptyTuple] =
-    optional[Long]("userid")
+    optionalId("userid")
 
   /** The user is suppressed: `user` and `userid` are then `None`. */
   val userhidden: Fields["userhidden" *: EmptyTuple, Boolean *: EmptyTuple] =

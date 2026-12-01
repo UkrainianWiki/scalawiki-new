@@ -171,6 +171,45 @@ class RevisionsSpec extends AnyFlatSpec with Matchers:
     backend.assertExhausted()
   }
 
+  it should "read a parentid or userid of 0 as None" in {
+    val (backend, wiki) = setup(base("titles" -> "A")(fixture("first_and_anonymous")))
+    wiki.query.titles(Seq("A")).prop(Revisions(meta ++ Revisions.anon)).pages.all match
+      case Vector(Found(_, _, _, p, _)) =>
+        val Vector(anonymous, first) = p.revisions
+        (first.revid, first.parentid, first.userid, first.user, first.anon) shouldBe
+          (2000L, None, Some(12345L), Some("ExampleUser"), false)
+        (
+          anonymous.revid,
+          anonymous.parentid,
+          anonymous.userid,
+          anonymous.user,
+          anonymous.anon
+        ) shouldBe
+          (2001L, Some(2000L), None, Some("192.0.2.1"), true)
+      case other => fail(s"not one found page: $other")
+    backend.assertExhausted()
+  }
+
+  it should "give no content for a hidden main slot and flag the slot" in {
+    val (backend, wiki) = setup(
+      Step.api(
+        "action" -> "query",
+        "prop" -> "revisions",
+        "rvprop" -> "content|ids",
+        "rvslots" -> "main",
+        "titles" -> "A"
+      )(fixture("text_hidden"))
+    )
+    val module = Revisions(Revisions.ids ++ Revisions.content ++ Revisions.slots)
+    wiki.query.titles(Seq("A")).prop(module).pages.all match
+      case Vector(Found(_, _, _, p, _)) =>
+        p.revisions.head.content shouldBe None
+        p.revisions.head.slots shouldBe
+          Map("main" -> RevisionSlot(Some("wikitext"), None, None, texthidden = true))
+      case other => fail(s"not one found page: $other")
+    backend.assertExhausted()
+  }
+
   it should "refuse a limit on a prop inside F" in {
     val (backend, wiki) = setup()
     val pager = wiki.query.titles(Seq("A")).prop(Revisions(meta, RevisionsParams().limit(5))).pages

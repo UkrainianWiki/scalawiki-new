@@ -1,0 +1,19 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "pages": [
+      {
+        "pageid": 1000,
+        "ns": 0,
+        "title": "A",
+        "revisions": [
+          {
+            "revid": 2002,
+            "parentid": 2001,
+            "slots": { "main": { "texthidden": true, "contentmodel": "wikitext" } }
+          }
+        ]
+      }
+    ]
+  }
+}
