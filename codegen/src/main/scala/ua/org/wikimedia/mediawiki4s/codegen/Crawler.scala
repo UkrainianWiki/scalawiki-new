@@ -44,10 +44,12 @@ object Crawler:
       json
 
     val general = get("siteinfo", "action" -> "query", "meta" -> "siteinfo", "siprop" -> "general")
-    val generator = general.obj
-      .get("query")
-      .flatMap(_.obj.get("general"))
-      .flatMap(_.obj.get("generator"))
+    val generator = general.objOpt
+      .flatMap(_.get("query"))
+      .flatMap(_.objOpt)
+      .flatMap(_.get("general"))
+      .flatMap(_.objOpt)
+      .flatMap(_.get("generator"))
       .collect { case ujson.Str(s) => s }
     val mediawiki = generator match
       case Some(g) if g.startsWith(GeneratorPrefix) => g.stripPrefix(GeneratorPrefix)
@@ -67,21 +69,24 @@ object Crawler:
         "modules" -> list,
         "helpformat" -> "none"
       )
-      val returned = reply.obj
-        .get("paraminfo")
-        .flatMap(_.obj.get("modules"))
-        .map(_.arr.toVector)
-        .getOrElse(Vector.empty)
+      val returned = reply.objOpt
+        .flatMap(_.get("paraminfo"))
+        .flatMap(_.objOpt)
+        .flatMap(_.get("modules"))
+        .flatMap(_.arrOpt)
+        .fold(Vector.empty[ujson.Value])(_.toVector)
       val paths = returned.map { module =>
-        val path = module.obj.get("path").collect { case ujson.Str(p) => p }.getOrElse {
-          throw CrawlError(s"paraminfo of $list: a module without a path")
-        }
+        val path =
+          module.objOpt.flatMap(_.get("path")).collect { case ujson.Str(p) => p }.getOrElse {
+            throw CrawlError(s"paraminfo of $list: a module without a path")
+          }
         if !held.contains(path) then held(path) = module
         path
       }.toSet
       val missing = expected.filterNot(paths.contains)
       if missing.nonEmpty then
-        val warnings = reply.obj.get("warnings").fold("")(w => s" (warnings: ${ujson.write(w)})")
+        val warnings =
+          reply.objOpt.flatMap(_.get("warnings")).fold("")(w => s" (warnings: ${ujson.write(w)})")
         throw CrawlError(s"paraminfo did not return ${missing.mkString(", ")}$warnings")
 
     paraminfo(Seq("main", "main+**"), expected = Seq("main"))

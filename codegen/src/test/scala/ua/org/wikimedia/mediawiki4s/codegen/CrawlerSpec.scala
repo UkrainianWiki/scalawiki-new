@@ -175,6 +175,17 @@ class CrawlerSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll:
 
     val notJson = FakeWiki(_ => ResponseStub.adjust("<html>", StatusCode.Ok))
     intercept[CrawlError](Crawler.crawl(Endpoint, Agent, notJson.backend))
+
+    val array = FakeWiki(_ => json(ujson.Arr()))
+    intercept[CrawlError](Crawler.crawl(Endpoint, Agent, array.backend))
+
+    val oddModules = FakeWiki { request =>
+      request.uri.paramsMap.get("modules") match
+        case None    => json(siteinfo("MediaWiki 1.43.5"))
+        case Some(_) => json(ujson.Obj("paraminfo" -> ujson.Obj("modules" -> "x")))
+    }
+    intercept[CrawlError](Crawler.crawl(Endpoint, Agent, oddModules.backend)).getMessage should
+      include("main")
   }
 
   it should "fail when siteinfo names no MediaWiki version" in {
