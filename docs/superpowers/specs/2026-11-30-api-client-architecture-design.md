@@ -894,7 +894,15 @@ each builds as a GraalVM native image of about 22 MiB without a configuration fi
 environment fallback built in, compiles for Scala Native unchanged; it needs our own completion
 scripts and root help, about 150 lines), case-app if completion should call back into the program,
 picocli if Scala Native is dropped. A Scala Native binary was not linked (no toolchain on the
-machine). It runs on the JVM first. For a native binary, a GraalVM
+machine). Decided: decline. What the other two offer is added by us, because the registry is
+ours and decline only has to parse: help is rendered from the registry (a grouped root listing;
+per-command help with types, allowed values, required and deprecated markers, and which secrets
+are read from which environment variable; hidden and aliased commands), suggestions for a
+mistyped command or value, exit status 2 for a usage error, and completion as a hidden callback
+subcommand that receives the words typed so far and prints candidates, called by a short stub
+per shell (dynamic, so later also namespaces or page titles; viable because the native binary
+starts in a few milliseconds), with a command that installs the stubs. Estimated at 300 to 400
+lines over decline. It runs on the JVM first. For a native binary, a GraalVM
 native image is the first target because it carries the whole tool, JDBC drivers included, from
 one code base (to verify: the native library that DuckDB's JDBC driver loads). Scala Native would
 serve the raw tier only: sttp has a curl backend and upickle is published for it, and `core`'s
