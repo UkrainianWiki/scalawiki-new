@@ -265,3 +265,23 @@ class SnapshotSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll:
       "R"
     )
   }
+
+  "the recorded core set" should "read, with one file per listed module, named by its path" in {
+    val dir = Path.of(getClass.getResource("/core/set.json").toURI).getParent
+    val set = Snapshot.read(dir)
+    val files = listing(dir.resolve("modules")).filter(_.endsWith(".json"))
+    val paths = files.map(_.stripSuffix(".json")).sorted
+    set.manifest.modules shouldBe paths
+    set.modules.map(_.path) shouldBe paths
+    files.foreach { file =>
+      val module = ujson.read(Files.readString(dir.resolve("modules").resolve(file)))
+      s"${module("path").str}.json" shouldBe file
+    }
+    set.manifest.modules should contain allOf (
+      "main",
+      "query",
+      "edit",
+      "upload",
+      "query+categorymembers"
+    )
+  }
