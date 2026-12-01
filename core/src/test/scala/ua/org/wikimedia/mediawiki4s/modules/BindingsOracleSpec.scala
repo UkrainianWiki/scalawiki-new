@@ -2,7 +2,7 @@ package ua.org.wikimedia.mediawiki4s.modules
 
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
-import ua.org.wikimedia.mediawiki4s.WikiConfig
+import ua.org.wikimedia.mediawiki4s.{Wiki, WikiConfig}
 import ua.org.wikimedia.mediawiki4s.api.*
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Multi, Single}
 import ua.org.wikimedia.mediawiki4s.model
@@ -44,18 +44,40 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
     )
     categoryMembers.foreach(r => check(r, "query", "categorymembers") shouldBe empty)
 
+    val meta =
+      Revisions.ids ++ Revisions.timestamp ++ Revisions.user ++ Revisions.userid ++ Revisions.comment
+    val wiki = Wiki(TestWiki.config, ScriptedBackend.sync())
+    val everyProp = meta ++ Revisions.content ++ Revisions.size ++ Revisions.sha1 ++
+      Revisions.flags ++ Revisions.tags ++ Revisions.parsedcomment ++ Revisions.userhidden ++
+      Revisions.anon ++ Revisions.commenthidden ++ Revisions.slots
     val revisions = Seq(
-      Revisions
-        .byTitles(Seq("A"), Revisions.withContent.limit(5))
-        .request
+      wiki.query
+        .titles(Seq("A"))
+        .prop(
+          Revisions(
+            meta ++ Revisions.content ++ Revisions.size ++ Revisions.sha1 ++ Revisions.flags ++
+              Revisions.tags ++ Revisions.parsedcomment
+          )
+        )
+        .requests(50)
+        .head
         .continued(c("rvcontinue")),
-      Revisions.byPageIds(Seq(1L, 2L)).request,
-      Revisions.historyByPageId(1L).request,
-      Revisions.historyByTitle("A").request
+      wiki.query.pageIds(Seq(1L, 2L)).prop(Revisions(meta)).requests(50).head,
+      Revisions.historyById(1L, meta).request,
+      Revisions.history("A", everyProp, RevisionsParams().limit(5).dir("newer")).request,
+      Revisions.history("A", meta, RevisionsParams().dir("older")).request
     )
     revisions.foreach(r => check(r, "query", "revisions") shouldBe empty)
     revisions.map(_.params.toMap.get("rvlimit")) shouldBe
-      Seq(Some(Single("5")), None, Some(Single("max")), Some(Single("max")))
+      Seq(None, None, Some(Single("max")), Some(Single("5")), Some(Single("max")))
+    revisions.map(_.params.toMap.get("rvslots")) shouldBe
+      Seq(Some(Multi(Seq("main"))), None, None, Some(Multi(Seq("main"))), None)
+    revisions(3).params.toMap.get("rvprop") shouldBe Some(
+      Multi(
+        Seq("comment", "content", "flags", "ids", "parsedcomment", "sha1", "size", "tags") ++
+          Seq("timestamp", "user", "userid")
+      )
+    )
 
     check(
       ImageInfo(Seq("File:Example.jpg"), all18, limit = 3).request.continued(c("iicontinue")),

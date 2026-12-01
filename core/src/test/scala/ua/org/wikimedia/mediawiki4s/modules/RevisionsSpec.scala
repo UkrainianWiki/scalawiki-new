@@ -1,224 +1,280 @@
 package ua.org.wikimedia.mediawiki4s.modules
 
+import java.time.Instant
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
+import scala.compiletime.testing.typeCheckErrors
+import sttp.shared.Identity
 import ua.org.wikimedia.mediawiki4s.{ApiError, Wiki}
-import ua.org.wikimedia.mediawiki4s.api.{PagedCall, ParamValue}
-import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Multi, Single}
-import ua.org.wikimedia.mediawiki4s.model.Page
+import ua.org.wikimedia.mediawiki4s.api.PagedCall
+import ua.org.wikimedia.mediawiki4s.model.RevisionSlot
+import ua.org.wikimedia.mediawiki4s.query.{PropModule, QueryTestKit}
+import ua.org.wikimedia.mediawiki4s.query.PageResult.*
 import ua.org.wikimedia.mediawiki4s.testkit.*
 
 class RevisionsSpec extends AnyFlatSpec with Matchers:
 
   private val token = "20231027145510|1182154321"
 
+  private val meta =
+    Revisions.ids ++ Revisions.timestamp ++ Revisions.user ++ Revisions.userid ++ Revisions.comment
+
   private def base(pairs: (String, String)*)(reply: Reply) =
     Step.api(
       Seq(
         "action" -> "query",
         "prop" -> "revisions",
-        "rvprop" -> "ids|timestamp|user|userid|comment"
+        "rvprop" -> "comment|ids|timestamp|user|userid"
       ) ++ pairs*
     )(reply)
 
-  private def contWith(value: String) = Seq("rvcontinue" -> value, "continue" -> "||")
-  private val cont: Seq[(String, String)] = contWith(token)
+  private def withContent(pairs: (String, String)*)(reply: Reply) =
+    Step.api(
+      Seq(
+        "action" -> "query",
+        "prop" -> "revisions",
+        "rvprop" -> "comment|content|ids|timestamp|user|userid",
+        "rvslots" -> "main"
+      ) ++ pairs*
+    )(reply)
+
+  private def cont(value: String): Seq[(String, String)] =
+    Seq("rvcontinue" -> value, "continue" -> "||")
+  private val cont: Seq[(String, String)] = cont(token)
 
   private def fixture(name: String) = Reply.fixture("/revisions", name)
   private def page1With(value: String) =
     Reply.json(Fixtures.load("/revisions", "page1").replace(token, value))
 
-  private def wiki(backend: ScriptedBackend[sttp.shared.Identity]) =
-    Wiki(TestWiki.config, backend)
-  private def all(call: PagedCall[Page], backend: ScriptedBackend[sttp.shared.Identity]) =
-    wiki(backend).pager(call).all
+  private def setup(steps: Step*): (ScriptedBackend[Identity], Wiki[Identity]) =
+    val backend = ScriptedBackend.sync(steps*)
+    (backend, Wiki(TestWiki.config, backend))
 
-  "byTitles" should "emit one fragment per response and merge to one page" in {
-    val backend = ScriptedBackend.sync(
+  private def revs(w: Wiki[Identity]) = w.query.titles(Seq("Main Page")).prop(Revisions(meta))
+
+  "Revisions" should "merge a page's revisions across the continuation" in {
+    val script = Seq(
       base("titles" -> "Main Page")(fixture("page1")),
       base(Seq("titles" -> "Main Page") ++ cont*)(fixture("page2"))
     )
-    val fragments = all(Revisions.byTitles(Seq("Main Page")), backend)
-    fragments.map(_.title) shouldBe Vector("Main Page", "Main Page")
-    (fragments.head.pageid, fragments.head.ns) shouldBe (Some(15580374L), Some(0))
-    val merged = Revisions.merge(fragments)
-    merged should have size 1
-    merged.head.revisions.map(_.revid) shouldBe List(1182154321L, 1182154000L)
+    val (backend, wiki) = setup(script*)
+    revs(wiki).pages.all match
+      case Vector(Found(15580374L, 0, "Main Page", p, _)) =>
+        p.revisions.map(_.revid) shouldBe Vector(1182154321L, 1182154000L)
+        p.revisions.head.timestamp shouldBe Instant.parse("2023-10-27T14:55:10Z")
+        (p.revisions.head.user, p.revisions.head.parentid) shouldBe
+          (Some("ExampleUser"), Some(1182154000L))
+        (p.revisions.head.userid, p.revisions.head.comment) shouldBe
+          (Some(12345L), Some("Fixed a typo"))
+      case other => fail(s"not one found page: $other")
     backend.assertExhausted()
+
+    val (again, wiki2) = setup(script*)
+    revs(wiki2).fragments.all should have size 2
+    again.assertExhausted()
   }
 
-  it should "decode every field of a revision" in {
-    val backend = ScriptedBackend.sync(base("titles" -> "Main Page")(fixture("page1")))
-    val rev =
-      wiki(backend).pager(Revisions.byTitles(Seq("Main Page"))).step(None).items.head.revisions.head
-    (rev.revid, rev.parentid, rev.user, rev.userid) shouldBe
-      (1182154321L, Some(1182154000L), "ExampleUser", 12345L)
-    (rev.timestamp, rev.comment, rev.content) shouldBe
-      ("2023-10-27T14:55:10Z", "Fixed a typo", Some("This is the content of the page..."))
-  }
-
-  "byPageIds" should "send pageids and merge by page id" in {
-    val backend = ScriptedBackend.sync(
+  it should "select pages by id" in {
+    val (backend, wiki) = setup(
       base("pageids" -> "15580374")(fixture("page1")),
       base(Seq("pageids" -> "15580374") ++ cont*)(fixture("page2"))
     )
-    Revisions
-      .merge(all(Revisions.byPageIds(Seq(15580374L)), backend))
-      .head
-      .revisions should have size 2
+    wiki.query.pageIds(Seq(15580374L)).prop(Revisions(meta)).pages.all.head match
+      case Found(_, _, _, p, _) => p.revisions should have size 2
+      case other                => fail(s"not a found page: $other")
+    backend.assertExhausted()
   }
 
-  "withContent" should "ask for content with rvslots=main" in {
-    val backend = ScriptedBackend.sync(
+  it should "ask for content with rvslots=main and read the main slot" in {
+    val (backend, wiki) = setup(withContent("titles" -> "A")(fixture("page2")))
+    wiki.query.titles(Seq("A")).prop(Revisions(meta ++ Revisions.content)).pages.all.head match
+      case Found(_, _, _, p, _) =>
+        p.revisions.head.content shouldBe Some("This is the previous content...")
+      case other => fail(s"not a found page: $other")
+    backend.assertExhausted()
+  }
+
+  it should "send no rvslots without content, and give the row no content field" in {
+    val (backend, wiki) = setup(base("titles" -> "A")(fixture("page2_no_content")))
+    wiki.query.titles(Seq("A")).prop(Revisions(meta)).pages.all should have size 1
+    backend.assertExhausted()
+    val errors = typeCheckErrors(
+      "revs(wiki).pages.all.collect { case Found(_, _, _, p, _) => p.revisions.head.content }"
+    )
+    errors should not be empty
+    errors.head.message should include("value content is not a member of")
+    typeCheckErrors(
+      "revs(wiki).pages.all.collect { case Found(_, _, _, p, _) => p.revisions.head.comment }"
+    ) shouldBe empty
+  }
+
+  it should "read every slot when slots are selected and keep the caller's rvslots" in {
+    val (backend, wiki) = setup(
       Step.api(
         "action" -> "query",
         "prop" -> "revisions",
-        "rvprop" -> "ids|timestamp|user|userid|comment|content",
-        "rvslots" -> "main",
+        "rvprop" -> "content|ids",
+        "rvslots" -> "*",
         "titles" -> "A"
       )(fixture("page2"))
     )
-    val pages = all(Revisions.byTitles(Seq("A"), Revisions.withContent), backend)
-    pages.flatMap(_.revisions) should not be empty
-    pages.flatMap(_.revisions).foreach(_.content shouldBe defined)
-  }
-
-  "metadata" should "send no rvslots and read no content" in {
-    val backend =
-      ScriptedBackend.sync(base("titles" -> "A")(fixture("page2_no_content")))
-    val pages = all(Revisions.byTitles(Seq("A")), backend)
-    pages.flatMap(_.revisions) should not be empty
-    pages.flatMap(_.revisions).foreach(_.content shouldBe empty)
-    backend.sent.head.params.keySet should not contain "rvslots"
-  }
-
-  "byTitles" should "send rvlimit for a single title and omit it for several" in {
-    val backend = ScriptedBackend.sync(
-      base("titles" -> "A", "rvlimit" -> "7")(fixture("page2_no_content")),
-      base("titles" -> "A|B")(fixture("page2_no_content"))
-    )
-    all(Revisions.byTitles(Seq("A"), Revisions.metadata.limit(7)), backend)
-    all(Revisions.byTitles(Seq("A", "B"), Revisions.metadata.limit(7)), backend)
-    backend.assertExhausted()
-    backend.sent.last.params.keySet should not contain "rvlimit"
-  }
-
-  "historyByTitle" should "ask for rvlimit=max unless the params set a limit" in {
-    val backend = ScriptedBackend.sync(
-      base("titles" -> "Main Page", "rvlimit" -> "max")(fixture("page2_no_content")),
-      base("titles" -> "Main Page", "rvlimit" -> "3")(fixture("page2_no_content"))
-    )
-    wiki(backend).pager(Revisions.historyByTitle("Main Page")).all should have size 1
-    wiki(backend)
-      .pager(Revisions.historyByTitle("Main Page", Revisions.metadata.limit(3)))
-      .all should have size 1
+    val module = Revisions(Revisions.ids ++ Revisions.slots, RevisionsParams().slots("*"))
+    wiki.query.titles(Seq("A")).prop(module).pages.all.head match
+      case Found(_, _, _, p, _) =>
+        p.revisions.head.slots("main").content shouldBe Some("This is the previous content...")
+        p.revisions.head.slots("main") shouldBe
+          RevisionSlot(None, None, Some("This is the previous content..."))
+      case other => fail(s"not a found page: $other")
     backend.assertExhausted()
   }
 
-  "historyByPageId" should "ask for rvlimit=max unless the params set a limit" in {
-    val backend = ScriptedBackend.sync(
-      base("pageids" -> "15580374", "rvlimit" -> "max")(fixture("page2_no_content"))
-    )
-    wiki(backend).pager(Revisions.historyByPageId(15580374L)).all should have size 1
+  it should "give None and a true flag for a suppressed user and comment" in {
+    val (backend, wiki) =
+      setup(base("titles" -> "Main_Page|NoSuchPageXyz123|Bad<Title")(fixture("missing")))
+    val result = wiki.query
+      .titles(Seq("Main_Page", "NoSuchPageXyz123", "Bad<Title"))
+      .prop(Revisions(meta ++ Revisions.userhidden ++ Revisions.commenthidden))
+      .pages
+      .all
+    result should have size 3
+    result(0) match
+      case Found(11791L, 0, "Main Page", p, _) =>
+        val r = p.revisions.head
+        (r.revid, r.user, r.comment, r.userhidden, r.commenthidden) shouldBe
+          (1L, None, None, true, true)
+      case other => fail(s"not the found page: $other")
+    result(1) shouldBe Missing(Some("NoSuchPageXyz123"), None)
+    result(2) match
+      case Invalid(title0, reason) =>
+        title0 shouldBe "Bad<Title"
+        reason should include("invalid characters")
+      case other => fail(s"not the invalid page: $other")
     backend.assertExhausted()
   }
 
-  "historyByTitle" should "stop after one request when limit 1 is reached" in {
-    val backend =
-      ScriptedBackend.sync(base("titles" -> "Main Page", "rvlimit" -> "1")(fixture("page1")))
-    wiki(backend)
-      .pager(Revisions.historyByTitle("Main Page", Revisions.metadata.limit(1)))
+  it should "read pages that have no revisions as empty, one Missing per title" in {
+    val generated = Seq(
+      "generator" -> "links",
+      "gpllimit" -> "max"
+    )
+    val (backend, wiki) = setup(
+      base(generated*)(Reply.fixture("/query", "all_missing1")),
+      base(
+        generated ++ Seq("gplcontinue" -> "1|0|Example_C", "continue" -> "gplcontinue||")*
+      )(Reply.fixture("/query", "all_missing2"))
+    )
+    wiki.query.generator(QueryTestKit.links).prop(Revisions(meta)).pages.all shouldBe Vector(
+      Missing(Some("Example A"), None),
+      Missing(Some("Example B"), None),
+      Missing(Some("Example C"), None)
+    )
+    backend.assertExhausted()
+  }
+
+  it should "refuse a limit on a prop inside F" in {
+    val (backend, wiki) = setup()
+    val pager = wiki.query.titles(Seq("A")).prop(Revisions(meta, RevisionsParams().limit(5))).pages
+    intercept[IllegalArgumentException](pager.all).getMessage should include("Revisions.history")
+    backend.sent shouldBe empty
+  }
+
+  it should "lower the page batch to 50 when content is selected" in {
+    val (_, wiki) = setup()
+    Revisions(meta).pageLimit shouldBe None
+    Revisions(meta ++ Revisions.content).pageLimit shouldBe Some(50)
+    val titles = (1 to 120).map(_.toString)
+    val withContent = wiki.query.titles(titles).prop(Revisions(meta ++ Revisions.content))
+    withContent.requests(500) should have size 3
+    wiki.query.titles(titles).prop(Revisions(meta)).requests(500) should have size 1
+  }
+
+  it should "surface invalidparammix as ApiError" in {
+    val (_, wiki) =
+      setup(base("titles" -> "A|B")(Reply.fixture("/errors", "invalidparammix")))
+    val error = intercept[ApiError](
+      wiki.query.titles(Seq("A", "B")).prop(Revisions(meta)).pages.all
+    )
+    error.code shouldBe "invalidparammix"
+    error.info should include("rvlimit")
+  }
+
+  it should "give each selection exactly its row type" in {
+    val all = meta ++ Revisions.parsedcomment ++ Revisions.sha1 ++ Revisions.userhidden ++
+      Revisions.anon ++ Revisions.commenthidden ++ Revisions.size ++ Revisions.flags ++
+      Revisions.tags ++ Revisions.content ++ Revisions.slots
+    summon[
+      all.Row =:= (
+          revid: Long,
+          parentid: Option[Long],
+          timestamp: Instant,
+          user: Option[String],
+          userid: Option[Long],
+          comment: Option[String],
+          parsedcomment: Option[String],
+          sha1: Option[String],
+          userhidden: Boolean,
+          anon: Boolean,
+          commenthidden: Boolean,
+          bytes: Option[Long],
+          minor: Boolean,
+          tags: Option[Vector[String]],
+          content: Option[String],
+          slots: Map[String, RevisionSlot]
+      )
+    ]
+    val module: PropModule["revisions", Vector[(revid: Long, parentid: Option[Long])]] =
+      Revisions(Revisions.ids)
+    val history: PagedCall[(revid: Long, parentid: Option[Long])] =
+      Revisions.history("A", Revisions.ids)
+    (module.name, history.request.action) shouldBe ("revisions", "query")
+  }
+
+  "history" should "stop after one request when one revision is taken" in {
+    val (backend, wiki) =
+      setup(base("titles" -> "Main Page", "rvlimit" -> "1")(fixture("page1")))
+    wiki
+      .pager(Revisions.history("Main Page", meta, RevisionsParams().limit(1)))
       .take(1)
       .map(_.revid) shouldBe Vector(1182154321L)
     backend.sent should have size 1
   }
 
-  "historyByPageId" should "follow the continuation only until 3 revisions are held" in {
+  it should "follow the continuation only until 3 revisions are held" in {
     val first = Seq("pageids" -> "15580374", "rvlimit" -> "3")
-    val backend = ScriptedBackend.sync(
+    val (backend, wiki) = setup(
       base(first*)(fixture("page1")),
       base(first ++ cont*)(page1With("T2")),
-      base(first ++ contWith("T2")*)(page1With("T3"))
+      base(first ++ cont("T2")*)(page1With("T3"))
     )
-    wiki(backend)
-      .pager(Revisions.historyByPageId(15580374L, Revisions.metadata.limit(3)))
+    wiki
+      .pager(Revisions.historyById(15580374L, meta, RevisionsParams().limit(3)))
       .take(3) should have size 3
     backend.assertExhausted()
   }
 
-  "byTitles" should "follow the continuation to the end for several titles" in {
-    val titles = Seq("titles" -> "Main Page|Other Page")
-    val backend = ScriptedBackend.sync(
-      base(titles*)(fixture("page1")),
-      base(titles ++ cont*)(fixture("page2"))
-    )
-    val merged =
-      Revisions.merge(all(Revisions.byTitles(Seq("Main Page", "Other Page")), backend))
-    merged.head.revisions should have size 2
+  it should "ask for the server ceiling when no size is given" in {
+    val (backend, wiki) =
+      setup(base("titles" -> "Main Page", "rvlimit" -> "max")(fixture("page2")))
+    wiki.pager(Revisions.history("Main Page", meta)).all should have size 1
     backend.assertExhausted()
   }
 
-  it should "keep response order and report missing and invalid pages" in {
-    val backend = ScriptedBackend.sync(
-      base("titles" -> "Main_Page|NoSuchPageXyz123|Bad<Title")(fixture("missing"))
+  it should "give no items for a missing page or a response without pages" in {
+    val (backend, wiki) = setup(
+      base("pageids" -> "999999999", "rvlimit" -> "max")(fixture("missing_pageid")),
+      base("titles" -> "A", "rvlimit" -> "max")(fixture("no_query"))
     )
-    val pages = all(Revisions.byTitles(Seq("Main_Page", "NoSuchPageXyz123", "Bad<Title")), backend)
-    pages.map(_.title) shouldBe Vector("Main Page", "NoSuchPageXyz123", "Bad<Title")
-    pages.map(_.missing) shouldBe Vector(false, true, false)
-    pages.map(_.invalid) shouldBe Vector(false, false, true)
-    pages(1) shouldBe Page(title = "NoSuchPageXyz123", ns = Some(0), missing = true)
-    pages(2).pageid shouldBe None
-    val hidden = pages.head.revisions.head
-    (hidden.user, hidden.comment) shouldBe ("", "")
+    wiki.pager(Revisions.historyById(999999999L, meta)).all shouldBe empty
+    wiki.pager(Revisions.history("A", meta)).all shouldBe empty
+    backend.assertExhausted()
   }
 
-  "byPageIds" should "return missing page ids without titles and keep them apart" in {
-    val one = ScriptedBackend.sync(base("pageids" -> "999999999")(fixture("missing_pageid")))
-    all(Revisions.byPageIds(Seq(999999999L)), one) shouldBe
-      Vector(Page(pageid = Some(999999999L), missing = true))
-    val two =
-      ScriptedBackend.sync(base("pageids" -> "999999998|999999999")(fixture("missing_pageids")))
-    Revisions
-      .merge(all(Revisions.byPageIds(Seq(999999998L, 999999999L)), two))
-      .map(_.pageid) shouldBe Vector(Some(999999998L), Some(999999999L))
-  }
-
-  "byTitles" should "decode a response without query as no pages" in {
-    val backend = ScriptedBackend.sync(base("titles" -> "A")(fixture("no_query")))
-    all(Revisions.byTitles(Seq("A")), backend) shouldBe empty
-  }
-
-  it should "fail inside the pager for no target and for more than 50, sending nothing" in {
-    val backend = ScriptedBackend.sync()
-    val w = wiki(backend)
-    val none = w.pager(Revisions.byTitles(Nil))
-    an[IllegalArgumentException] should be thrownBy none.all
-    an[IllegalArgumentException] should be thrownBy
-      w.pager(Revisions.byTitles((1 to 51).map(_.toString))).all
-    an[IllegalArgumentException] should be thrownBy w.pager(Revisions.byPageIds(1L to 51L)).all
-    backend.sent shouldBe empty
-  }
-
-  it should "fail with ApiError(invalidparammix)" in {
-    val backend =
-      ScriptedBackend.sync(base("titles" -> "A|B")(Reply.fixture("/errors", "invalidparammix")))
-    val error = intercept[ApiError](all(Revisions.byTitles(Seq("A", "B")), backend))
-    error.code shouldBe "invalidparammix"
-    error.info should include("rvlimit")
-  }
-
-  "Revisions.merge" should "key by page id, else by title, in first-seen order" in {
-    val merged = Revisions.merge(
-      Vector(Page(title = "B"), Page(pageid = Some(1L), title = "A"), Page(title = "B"))
+  it should "send the params' own rvdir and rvlimit=max" in {
+    val (backend, wiki) = setup(
+      base("titles" -> "Main Page", "rvlimit" -> "max", "rvdir" -> "newer")(fixture("page2"))
     )
-    merged.map(_.title) shouldBe Vector("B", "A")
-  }
-
-  "RevisionsParams" should "yield prefixed wire names" in {
-    Revisions.withContent.limit(5).toParams shouldBe Vector(
-      "rvprop" -> Multi(Revisions.MetadataProps :+ "content"),
-      "rvslots" -> Multi(Seq("main")),
-      "rvlimit" -> Single("5")
-    )
-    Revisions.metadata.toParams shouldBe Vector("rvprop" -> Multi(Revisions.MetadataProps))
+    wiki
+      .pager(Revisions.history("Main Page", meta, RevisionsParams().limitMax.dir("newer")))
+      .all should have size 1
+    backend.assertExhausted()
   }

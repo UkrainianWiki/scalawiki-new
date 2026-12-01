@@ -293,11 +293,14 @@ class PipelineSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "send a single title with a pipe as one U+001F value, by GET and by form POST" in {
-    val request = ua.org.wikimedia.mediawiki4s.modules.Revisions.byTitles(Seq("A|B")).request
+    val request = ua.org.wikimedia.mediawiki4s.modules.Revisions
+      .history("A|B", ua.org.wikimedia.mediawiki4s.modules.Revisions.ids)
+      .request
     val step = Step.api(
       "action" -> "query",
       "prop" -> "revisions",
-      "rvprop" -> "ids|timestamp|user|userid|comment",
+      "rvprop" -> "ids",
+      "rvlimit" -> "max",
       "titles" -> "\u001fA|B"
     )(ok)
     val (pipeline, backend, _) = fixture(step, step)()
