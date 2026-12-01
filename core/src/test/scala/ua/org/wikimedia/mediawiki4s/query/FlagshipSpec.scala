@@ -10,8 +10,10 @@ import ua.org.wikimedia.mediawiki4s.modules.*
 import ua.org.wikimedia.mediawiki4s.testkit.*
 import PageResult.*
 
-/** A generator with info, revisions and imageinfo as one typed call, over responses recorded from a
-  * live wiki and sanitised (`flagship/`).
+/** A generator with info, revisions and imageinfo as one typed call, over responses shaped like
+  * those of a live wiki (`flagship/`). The continuation structure was recorded from a generator
+  * query whose revision content exceeded one response; the page data is replaced by synthetic
+  * values.
   */
 class FlagshipSpec extends AnyFlatSpec with Matchers:
 

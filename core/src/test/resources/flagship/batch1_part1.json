@@ -1,7 +1,7 @@
 {
   "continue": {
     "rvcontinue": "1003|2003",
-    "continue": "gcmcontinue||"
+    "continue": "||info|imageinfo"
   },
   "query": {
     "pages": [
