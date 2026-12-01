@@ -305,6 +305,31 @@ class PipelineSpec extends AnyFlatSpec with Matchers:
       }
   }
 
+  "retryNotice" should "name the action, the reason, the wait and the attempt, and no value" in {
+    val secret = "Secret_Title_42"
+    val request = sttp.client4.basicRequest.get(
+      sttp.model.Uri.unsafeParse(s"https://example.org/w/api.php?titles=$secret&token=$secret")
+    )
+    val connect =
+      new SttpClientException.ConnectException(request, new java.net.ConnectException(secret))
+    val http = Pipeline.retryNotice("query", HttpError(429, None, secret), 5.seconds, 1, 10)
+    val api =
+      Pipeline.retryNotice(
+        "edit",
+        ApiError("ratelimited", s"slow down $secret"),
+        120.seconds,
+        7,
+        10
+      )
+    val transport = Pipeline.retryNotice("query", connect, 10.seconds, 2, 10)
+    http should (include("query") and include("429") and include("5 s") and include("1 of 10"))
+    api should (include("edit") and include("ratelimited") and include("120 s") and include(
+      "7 of 10"
+    ))
+    transport should (include("ConnectException") and include("10 s") and include("2 of 10"))
+    Seq(http, api, transport).foreach(_ should not include secret)
+  }
+
   "run" should "fail a write at once on a 503" in {
     val (pipeline, backend, time) = fixture(Step.api("action" -> "purge")(Reply.status(503)))()
     intercept[HttpError](pipeline.run(ApiRequest("purge", write = true))).status shouldBe 503

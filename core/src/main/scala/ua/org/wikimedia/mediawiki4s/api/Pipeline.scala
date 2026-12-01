@@ -168,6 +168,37 @@ private[mediawiki4s] object Pipeline:
         case _                                 => wait
     }
 
+  /** The line logged before a retry wait: the action, the reason (an HTTP status, an API error code
+    * or an exception class), the wait and the attempt that failed. It carries no parameter value
+    * and no message text, which may hold one.
+    */
+  def retryNotice(
+      action: String,
+      failure: Throwable,
+      delay: FiniteDuration,
+      attempt: Int,
+      maxAttempts: Int
+  ): String =
+    s"$action: attempt $attempt of $maxAttempts failed with ${reason(failure)}; " +
+      s"retrying in ${seconds(delay)} s"
+
+  private def reason(failure: Throwable): String = failure match
+    case HttpError(status, _, _) => s"HTTP $status"
+    case e: ApiError             => s"API error ${e.code}"
+    case e: SttpClientException  =>
+      Option(e.cause).fold(e.getClass.getName)(c =>
+        s"${e.getClass.getName} (${c.getClass.getName})"
+      )
+    case e => e.getClass.getName
+
+  private def seconds(delay: FiniteDuration): String =
+    if delay.toMillis % 1000 == 0 then delay.toSeconds.toString
+    else BigDecimal(delay.toMillis, 3).bigDecimal.stripTrailingZeros.toPlainString
+
+  /** Logs `retryNotice` at level `INFO` through the logger of `WikiConfig.logWarning`. */
+  private def logRetry(notice: String): Unit =
+    System.getLogger(WikiConfig.LoggerName).log(System.Logger.Level.INFO, notice)
+
   /** Whether the request never left: sttp also files a protocol error, which may come after the
     * request was sent, under `ConnectException`, so the cause decides.
     */
@@ -231,8 +262,9 @@ private[mediawiki4s] final class Pipeline[F[_]](
         monad.flatMap(warnAboutContact) { _ =>
           limiter.withPermit {
             val response =
-              if request.write then writeLimiter.withPermit(paced(attempts(http, write = true)))
-              else attempts(http, write = false)
+              if request.write then
+                writeLimiter.withPermit(paced(attempts(http, request.action, write = true)))
+              else attempts(http, request.action, write = false)
             monad.map(response) { r =>
               r.warnings.foreach(config.onWarning)
               r
@@ -278,7 +310,11 @@ private[mediawiki4s] final class Pipeline[F[_]](
       }
     }
 
-  private def attempts(http: Request[String], write: Boolean): F[ApiResponse] =
+  private def attempts(
+      http: Request[String],
+      action: String,
+      write: Boolean
+  ): F[ApiResponse] =
     val policy = config.retry
     runtime.loop(1) { attempt =>
       monad.flatMap(once(http)) {
@@ -288,7 +324,11 @@ private[mediawiki4s] final class Pipeline[F[_]](
             case None                                     => monad.error(failure)
             case Some(_) if attempt >= policy.maxAttempts =>
               monad.error(RetriesExhausted(policy.maxAttempts, failure))
-            case Some(wait) => monad.map(runtime.sleep(wait))(_ => Left(attempt + 1))
+            case Some(wait) =>
+              val notice = retryNotice(action, failure, wait, attempt, policy.maxAttempts)
+              monad.flatMap(monad.eval(logRetry(notice))) { _ =>
+                monad.map(runtime.sleep(wait))(_ => Left(attempt + 1))
+              }
       }
     }
 

@@ -49,10 +49,13 @@ object WikiConfig:
   /** The configuration of a wiki whose API is at `https://{host}/w/api.php`. */
   def forHost(host: String): WikiConfig = WikiConfig(uri"https://$host/w/api.php")
 
+  /** The name of the library's `System.Logger`. */
+  private[mediawiki4s] val LoggerName = "ua.org.wikimedia.mediawiki4s"
+
   /** Logs a warning of the API through `System.Logger`. */
   val logWarning: ApiMessage => Unit = message =>
     System
-      .getLogger("ua.org.wikimedia.mediawiki4s")
+      .getLogger(LoggerName)
       .log(System.Logger.Level.WARNING, s"${message.code}: ${message.text}")
 
   val WikimediaDomains: Set[String] = Set(
