@@ -215,26 +215,41 @@ class RevisionsSpec extends AnyFlatSpec with Matchers:
     val pager = wiki.query.titles(Seq("A")).prop(Revisions(meta, RevisionsParams().limit(5))).pages
     intercept[IllegalArgumentException](pager.all).getMessage should include("Revisions.history")
     backend.sent shouldBe empty
+    backend.assertExhausted()
+  }
+
+  it should "refuse a direction on a prop inside F" in {
+    val (backend, wiki) = setup()
+    val pager =
+      wiki.query.titles(Seq("A")).prop(Revisions(meta, RevisionsParams().dir("newer"))).pages
+    val error = intercept[IllegalArgumentException](pager.all)
+    error.getMessage should include("rvdir")
+    error.getMessage should include("Revisions.history")
+    backend.sent shouldBe empty
+    backend.assertExhausted()
   }
 
   it should "lower the page batch to 50 when content is selected" in {
-    val (_, wiki) = setup()
+    val (backend, wiki) = setup()
     Revisions(meta).pageLimit shouldBe None
     Revisions(meta ++ Revisions.content).pageLimit shouldBe Some(50)
     val titles = (1 to 120).map(_.toString)
     val withContent = wiki.query.titles(titles).prop(Revisions(meta ++ Revisions.content))
     withContent.requests(500) should have size 3
     wiki.query.titles(titles).prop(Revisions(meta)).requests(500) should have size 1
+    backend.sent shouldBe empty
+    backend.assertExhausted()
   }
 
   it should "surface invalidparammix as ApiError" in {
-    val (_, wiki) =
+    val (backend, wiki) =
       setup(base("titles" -> "A|B")(Reply.fixture("/errors", "invalidparammix")))
     val error = intercept[ApiError](
       wiki.query.titles(Seq("A", "B")).prop(Revisions(meta)).pages.all
     )
     error.code shouldBe "invalidparammix"
     error.info should include("rvlimit")
+    backend.assertExhausted()
   }
 
   it should "give each selection exactly its row type" in {

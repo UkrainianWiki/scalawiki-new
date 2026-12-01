@@ -41,6 +41,7 @@ class CategoryMembersSpec extends AnyFlatSpec with Matchers:
   it should "decode a query without categorymembers as no members" in {
     val backend = ScriptedBackend.sync(first(page("no_members")))
     Wiki(TestWiki.config, backend).pager(CategoryMembers("Category:Test")).all shouldBe empty
+    backend.assertExhausted()
   }
 
   it should "fail with ApiError on an API error response" in {
@@ -50,6 +51,7 @@ class CategoryMembersSpec extends AnyFlatSpec with Matchers:
     )
     error.code shouldBe "invalidcategory"
     error.info should include("not valid")
+    backend.assertExhausted()
   }
 
   it should "give its parameters a g prefix as a generator" in {
