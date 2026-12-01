@@ -10,45 +10,12 @@ import ua.org.wikimedia.mediawiki4s.title.Title
 
 import java.time.Instant
 
-/** The parameters of `prop=imageinfo`. https://www.mediawiki.org/wiki/API:Imageinfo
+/** The parameters of `prop=imageinfo`, generated from the snapshot.
+  * https://www.mediawiki.org/wiki/API:Imageinfo
   *
   * `iiprop` comes from the selected fields: a `prop` set here is replaced by them.
   */
-final class ImageInfoParams private (private val entries: Vector[(String, ParamValue)]):
-
-  private def set(name: String, value: ParamValue): ImageInfoParams =
-    val at = entries.indexWhere(_._1 == name)
-    new ImageInfoParams(
-      if at >= 0 then entries.updated(at, name -> value) else entries :+ (name -> value)
-    )
-
-  def prop(values: String*): ImageInfoParams = set("iiprop", Multi(values))
-
-  /** Versions per file and request, latest first. When one file's versions overflow the response
-    * size, the file comes back with fewer versions and the server adds a truncation warning;
-    * [[ImageInfo.history]] pages through all of them.
-    */
-  def limit(n: Int): ImageInfoParams = set("iilimit", Single(n.toString))
-
-  /** The server's ceiling per request. */
-  def limitMax: ImageInfoParams = set("iilimit", Single("max"))
-
-  /** The width in pixels of the thumbnail the server addresses (`iiurlwidth`), at least 1. */
-  def urlwidth(pixels: Int): ImageInfoParams =
-    require(pixels >= 1, s"iiurlwidth must be at least 1: $pixels")
-    set("iiurlwidth", Single(pixels.toString))
-
-  /** The height in pixels of the thumbnail the server addresses (`iiurlheight`), at least 1. */
-  def urlheight(pixels: Int): ImageInfoParams =
-    require(pixels >= 1, s"iiurlheight must be at least 1: $pixels")
-    set("iiurlheight", Single(pixels.toString))
-
-  def toParams: Vector[(String, ParamValue)] = entries
-
-  private[modules] def has(name: String): Boolean = entries.exists(_._1 == name)
-
-object ImageInfoParams:
-  def apply(): ImageInfoParams = new ImageInfoParams(Vector.empty)
+export generated.ImageInfoParams
 
 /** Response tier: selected. A row holds exactly the fields that were selected, combined with `++`:
   * {{{
@@ -229,7 +196,7 @@ object ImageInfo:
       fields: Fields[N, V],
       params: ImageInfoParams = ImageInfoParams()
   ): PagedCall[RowOf[N, V]] =
-    val sized = if params.has("iilimit") then params else params.limitMax
+    val sized = if has(params, "iilimit") then params else params.limitMax()
     val target = "titles" -> Multi(Seq(title))
     PagedCall(
       ApiRequest("query", Vector("prop" -> Single("imageinfo"), target) ++ wire(fields, sized))
@@ -259,8 +226,19 @@ object ImageInfo:
       */
     override def declinedContinuation: Set[String] = Set("iistart")
 
-  /** `iiprop` from the fields; the other parameters are the params' own. */
+  /** `iiprop` from the fields; the other parameters are the params' own. A thumbnail width or
+    * height below 1 (`ImageInfoParams.urlwidth`, `urlheight`) fails with `IllegalArgumentException`
+    * inside `F`, before anything is sent.
+    */
   private def wire(fields: Fields[?, ?], params: ImageInfoParams): Vector[(String, ParamValue)] =
+    for
+      case (name @ ("iiurlwidth" | "iiurlheight"), Single(value)) <- params.toParams
+      pixels <- value.toLongOption
+    do require(pixels >= 1, s"$name must be at least 1: $pixels")
     val values = fields.values
     Option.when(values.nonEmpty)("iiprop" -> Multi(values.toSeq.sorted)).toVector ++
       params.toParams.filterNot(_._1 == "iiprop")
+
+  /** The params set `name`. */
+  private def has(params: ImageInfoParams, name: String): Boolean =
+    params.toParams.exists(_._1 == name)

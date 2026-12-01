@@ -1,0 +1,19 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "allusers": [
+      {
+        "userid": 1001,
+        "name": "ExampleUser"
+      },
+      {
+        "userid": 1002,
+        "name": "ExampleBot"
+      }
+    ]
+  },
+  "continue": {
+    "aufrom": "x",
+    "continue": "-||"
+  }
+}

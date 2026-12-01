@@ -883,7 +883,10 @@ recorded parameters: the API sandbox in a terminal), and commands over a saved d
 an export into a store, run a report, publish a chart page). Output as JSON lines, a table, CSV
 or Parquet, with paging followed to the end or to a limit; credentials only from the environment;
 a write is a dry run unless confirmed; an option prints the equivalent code, which is the tool
-author's flavour without an interface. It runs on the JVM first. For a native binary, a GraalVM
+author's flavour without an interface. A survey of the libraries it could be built with is in
+[docs/research/2026-12-01-cli-libraries-survey.md](../../research/2026-12-01-cli-libraries-survey.md): no library gives commands
+built from data, Scala Native and shell completion together; decline with a completion generator
+of our own over the registry, or picocli if Scala Native is given up, are the candidates. It runs on the JVM first. For a native binary, a GraalVM
 native image is the first target because it carries the whole tool, JDBC drivers included, from
 one code base (to verify: the native library that DuckDB's JDBC driver loads). Scala Native would
 serve the raw tier only: sttp has a curl backend and upickle is published for it, and `core`'s

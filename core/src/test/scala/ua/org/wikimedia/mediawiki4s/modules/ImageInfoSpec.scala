@@ -99,9 +99,12 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
   it should "send the params' own limit, limitMax, and iiprop from the fields only" in {
     ImageInfo(ImageInfo.sha1, ImageInfoParams().limit(3)).params shouldBe
       Vector("iiprop" -> Multi(Seq("sha1")), "iilimit" -> Single("3"))
-    ImageInfo(ImageInfo.sha1, ImageInfoParams().limitMax).params shouldBe
+    ImageInfo(ImageInfo.sha1, ImageInfoParams().limitMax()).params shouldBe
       Vector("iiprop" -> Multi(Seq("sha1")), "iilimit" -> Single("max"))
-    ImageInfo(ImageInfo.url, ImageInfoParams().prop("sha1", "mime")).params shouldBe
+    ImageInfo(
+      ImageInfo.url,
+      ImageInfoParams().prop(ImageInfoParams.Prop.Sha1, ImageInfoParams.Prop.Mime)
+    ).params shouldBe
       Vector("iiprop" -> Multi(Seq("url")))
     ImageInfo(ImageInfo.url ++ ImageInfo.size).params shouldBe
       Vector("iiprop" -> Multi(Seq("size", "url")))
@@ -110,7 +113,10 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
   }
 
   "ImageInfoParams" should "yield prefixed wire names" in {
-    ImageInfoParams().prop("url", "sha1").limit(3).toParams shouldBe Vector(
+    ImageInfoParams()
+      .prop(ImageInfoParams.Prop.Url, ImageInfoParams.Prop.Sha1)
+      .limit(3)
+      .toParams shouldBe Vector(
       "iiprop" -> Multi(Seq("url", "sha1")),
       "iilimit" -> Single("3")
     )
@@ -384,9 +390,22 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
     backend.assertExhausted()
   }
 
-  it should "reject a width or height below 1" in {
-    the[IllegalArgumentException] thrownBy ImageInfoParams().urlwidth(0) should
+  it should "refuse a width or height below 1 inside F, sending nothing" in {
+    val backend = ScriptedBackend.sync()
+    val query = wiki(backend).query
+      .titles(Seq("File:A.jpg"))
+      .prop(ImageInfo(ImageInfo.thumb, ImageInfoParams().urlwidth(0)))
+      .pages
+    the[IllegalArgumentException] thrownBy query.all should
       have message "requirement failed: iiurlwidth must be at least 1: 0"
-    the[IllegalArgumentException] thrownBy ImageInfoParams().urlheight(-1) should
+    val history =
+      ImageInfo.history(
+        "File:A.jpg",
+        ImageInfo.thumb,
+        ImageInfoParams().urlwidth(320).urlheight(-1)
+      )
+    the[IllegalArgumentException] thrownBy wiki(backend).pager(history).all should
       have message "requirement failed: iiurlheight must be at least 1: -1"
+    backend.sent shouldBe empty
+    backend.assertExhausted()
   }

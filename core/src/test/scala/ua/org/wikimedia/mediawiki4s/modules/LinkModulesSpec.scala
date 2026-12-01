@@ -1,0 +1,236 @@
+package ua.org.wikimedia.mediawiki4s.modules
+
+import java.time.Instant
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
+import scala.compiletime.testing.typeCheckErrors
+import ua.org.wikimedia.mediawiki4s.Wiki
+import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Multi, Single}
+import ua.org.wikimedia.mediawiki4s.model.PageLink
+import ua.org.wikimedia.mediawiki4s.query.PageResult
+import ua.org.wikimedia.mediawiki4s.testkit.*
+
+class LinkModulesSpec extends AnyFlatSpec with Matchers:
+
+  private def pages(fixture: String): Vector[ujson.Obj] =
+    ujson
+      .read(Fixtures.load("/links", fixture))("query")("pages")
+      .arr
+      .map(_.obj)
+      .toVector
+      .map(ujson.Obj.from(_))
+
+  private def page(fixture: String): ujson.Obj = pages(fixture).find(_.value.contains("pageid")).get
+
+  private def missing(fixture: String): ujson.Obj =
+    pages(fixture).find(_.value.contains("missing")).get
+
+  private val everyCategory =
+    Categories.title ++ Categories.sortkey ++ Categories.timestamp ++ Categories.hidden
+
+  private val everyLangLink =
+    LangLinks.link ++ LangLinks.url ++ LangLinks.langname ++ LangLinks.autonym
+
+  "Links" should "name its module and yield prefixed parameters" in {
+    Links().name shouldBe "links"
+    Links().params shouldBe Vector("pllimit" -> Single("max"))
+    Links(LinksParams().limit(2).namespace(0)).params shouldBe
+      Vector("pllimit" -> Single("2"), "plnamespace" -> Multi(Seq("0")))
+  }
+
+  it should "decode links, and none for a page without the key" in {
+    Links().decode(page("full")) shouldBe
+      Vector(PageLink(0, "Example one"), PageLink(12, "Help:Example two"))
+    Links().decode(missing("full")) shouldBe empty
+  }
+
+  it should "append the later fragment on merge" in {
+    Links().merge(Vector(PageLink(0, "A")), Vector(PageLink(0, "B"))) shouldBe
+      Vector(PageLink(0, "A"), PageLink(0, "B"))
+  }
+
+  it should "be usable as a generator" in {
+    Links.generator(LinksParams().limit(5)).generatorParams shouldBe
+      Vector("generator" -> Single("links"), "gpllimit" -> Single("5"))
+  }
+
+  "Templates and Images" should "decode their own key" in {
+    Templates().name shouldBe "templates"
+    Templates().decode(page("full")).map(_.title) shouldBe
+      Vector("Template:Example one", "Template:Example two")
+    Templates().decode(missing("full")) shouldBe empty
+    Images().name shouldBe "images"
+    Images().decode(page("full")) shouldBe
+      Vector(PageLink(6, "File:Example one.png"), PageLink(6, "File:Example two.png"))
+    Templates.generator().generatorParams.head shouldBe "generator" -> Single("templates")
+    Images.generator().generatorParams.head shouldBe "generator" -> Single("images")
+    Templates().params shouldBe Vector("tllimit" -> Single("max"))
+    Images().params shouldBe Vector("imlimit" -> Single("max"))
+    Images().merge(Vector(PageLink(6, "A")), Vector(PageLink(6, "B"))).size shouldBe 2
+  }
+
+  "Categories" should "read exactly the selected fields" in {
+    Categories(everyCategory)
+      .decode(page("full"))
+      .map(r => (r.ns, r.title, r.sortkey, r.sortkeyprefix, r.timestamp, r.hidden)) shouldBe
+      Vector(
+        (
+          14,
+          "Category:Example one",
+          "4558414d504c45",
+          "",
+          Instant.parse("2026-01-02T03:04:05Z"),
+          false
+        ),
+        (
+          14,
+          "Category:Example two",
+          "4558414d504c45",
+          "",
+          Instant.parse("2026-01-02T03:04:05Z"),
+          true
+        )
+      )
+    Categories().decode(page("plain")).map(r => (r.ns, r.title)) shouldBe
+      Vector((14, "Category:Example one"), (14, "Category:Example two"))
+    Categories().decode(missing("full")) shouldBe empty
+  }
+
+  it should "ask for the props its selection needs and no other" in {
+    Categories().name shouldBe "categories"
+    Categories().params shouldBe Vector("cllimit" -> Single("max"))
+    Categories(Categories.title ++ Categories.hidden ++ Categories.sortkey).params should contain(
+      "clprop" -> Multi(Seq("hidden", "sortkey"))
+    )
+    val ignored = CategoriesParams().prop(CategoriesParams.Prop.Timestamp)
+    Categories(Categories.title ++ Categories.hidden, ignored).params.toMap.apply("clprop") shouldBe
+      Multi(Seq("hidden"))
+    Categories(Categories.title, ignored).params.map(_._1) should not contain "clprop"
+    Categories(Categories.title, CategoriesParams().limit(3)).params shouldBe
+      Vector("cllimit" -> Single("3"))
+  }
+
+  it should "not compile a read of a field that was not selected" in {
+    typeCheckErrors("Categories().decode(page(\"plain\")).head.sortkey").head.message should
+      include("value sortkey is not a member of")
+    typeCheckErrors(
+      "Categories(Categories.title ++ Categories.hidden).decode(page(\"full\")).head.timestamp"
+    ).head.message should include("value timestamp is not a member of")
+    typeCheckErrors("Categories.title ++ Categories.title") should not be empty
+  }
+
+  it should "fail loudly when a selected field is missing from a row" in {
+    val thrown =
+      the[NoSuchElementException] thrownBy Categories(everyCategory).decode(page("plain"))
+    thrown.getMessage should include("sortkey")
+  }
+
+  it should "append the later fragment on merge and work as a generator" in {
+    val rows = Categories().decode(page("plain"))
+    Categories().merge(rows.take(1), rows.drop(1)) shouldBe rows
+    Categories.generator(CategoriesParams().limit(5)).generatorParams shouldBe
+      Vector("generator" -> Single("categories"), "gcllimit" -> Single("5"))
+    Categories.generator().generatorParams shouldBe
+      Vector("generator" -> Single("categories"), "gcllimit" -> Single("max"))
+  }
+
+  "LangLinks" should "read exactly the selected fields" in {
+    LangLinks(everyLangLink)
+      .decode(page("full"))
+      .map(r => (r.lang, r.title, r.url, r.langname, r.autonym))
+      .head shouldBe
+      (
+        "de",
+        "Hilfe:Beispiel",
+        Some("https://de.example.org/wiki/Hilfe:Beispiel"),
+        "German",
+        "Deutsch"
+      )
+    LangLinks().decode(page("plain")).map(r => (r.lang, r.title)) shouldBe
+      Vector(("de", "Hilfe:Beispiel"), ("fr", "Aide:Exemple"))
+    LangLinks().decode(missing("full")) shouldBe empty
+  }
+
+  it should "ask for the props its selection needs and no other" in {
+    LangLinks().name shouldBe "langlinks"
+    LangLinks().params shouldBe Vector("lllimit" -> Single("max"))
+    LangLinks(LangLinks.link ++ LangLinks.url ++ LangLinks.autonym).params should contain(
+      "llprop" -> Multi(Seq("autonym", "url"))
+    )
+    LangLinks(LangLinks.link, LangLinksParams().prop(LangLinksParams.Prop.Url)).params
+      .map(_._1) should not contain "llprop"
+  }
+
+  it should "not compile a read of a field that was not selected" in {
+    typeCheckErrors("LangLinks().decode(page(\"plain\")).head.url").head.message should
+      include("value url is not a member of")
+    typeCheckErrors(
+      "LangLinks(LangLinks.link ++ LangLinks.url).decode(page(\"full\")).head.autonym"
+    ).head.message should include("value autonym is not a member of")
+    typeCheckErrors("LangLinks.link ++ LangLinks.link") should not be empty
+  }
+
+  it should "fail loudly when a selected field is missing from a row" in {
+    val thrown = the[NoSuchElementException] thrownBy LangLinks(everyLangLink).decode(page("plain"))
+    thrown.getMessage should include("langname")
+  }
+
+  it should "read no url when the server leaves it out of a selected row" in {
+    val holder = ujson.read("""{"langlinks":[{"lang":"xx","title":"Example"}]}""").obj
+    LangLinks(LangLinks.link ++ LangLinks.url).decode(holder).map(r => (r.lang, r.url)) shouldBe
+      Vector(("xx", None))
+  }
+
+  it should "keep the limit of the caller" in {
+    LangLinks(LangLinks.link, LangLinksParams().limit(2)).params shouldBe
+      Vector("lllimit" -> Single("2"))
+  }
+
+  it should "append the later fragment on merge" in {
+    val rows = LangLinks().decode(page("plain"))
+    LangLinks().merge(rows.take(1), rows.drop(1)) shouldBe rows
+  }
+
+  "Links, Templates and Images" should "read no rows for a null key and fail naming the key for a non-array" in {
+    val nulled = ujson.read("""{"links":null,"templates":null,"images":null}""").obj
+    val scalar = ujson.read("""{"links":5,"templates":"x","images":{}}""").obj
+    Links().decode(nulled) shouldBe empty
+    Templates().decode(nulled) shouldBe empty
+    Images().decode(nulled) shouldBe empty
+    (the[IllegalArgumentException] thrownBy Links().decode(scalar)).getMessage should
+      include("links")
+    (the[IllegalArgumentException] thrownBy Templates().decode(scalar)).getMessage should
+      include("templates")
+    (the[IllegalArgumentException] thrownBy Images().decode(scalar)).getMessage should
+      include("images")
+  }
+
+  "wiki.query" should "run Links as a prop of a page" in {
+    val backend = ScriptedBackend.sync(
+      Step.api(
+        "action" -> "query",
+        "prop" -> "links",
+        "titles" -> "Help:Example|Missing page",
+        "pllimit" -> "max"
+      )(
+        Reply.json(
+          """{"batchcomplete":true,"query":{"pages":[{"pageid":101,"ns":12,"title":"Help:Example","links":[{"ns":0,"title":"Example one"}]},{"ns":0,"title":"Missing page","missing":true}]}}"""
+        )
+      )
+    )
+    val wiki = Wiki(TestWiki.config, backend)
+    val r = wiki.query.titles(Seq("Help:Example", "Missing page")).prop(Links()).pages.all
+    r.collect { case PageResult.Found(id, _, title, p, _) => (id, title, p.links) } shouldBe
+      Vector((101L, "Help:Example", Vector(PageLink(0, "Example one"))))
+    r should contain(PageResult.Missing(Some("Missing page"), None))
+    backend.assertExhausted()
+  }
+
+  it should "take Links as a generator" in {
+    val wiki = Wiki(TestWiki.config, ScriptedBackend.sync())
+    wiki.query
+      .generator(Links.generator(LinksParams().limit(5)))
+      .requests(50)
+      .map(_.params) shouldBe
+      Vector(Vector("generator" -> Single("links"), "gpllimit" -> Single("5")))
+  }

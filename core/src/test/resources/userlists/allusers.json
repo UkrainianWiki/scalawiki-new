@@ -1,0 +1,53 @@
+{
+  "batchcomplete": true,
+  "continue": {
+    "aufrom": "x",
+    "continue": "-||"
+  },
+  "query": {
+    "allusers": [
+      {
+        "userid": 1001,
+        "name": "ExampleUser",
+        "editcount": 42,
+        "recentactions": 3,
+        "registration": "2020-01-02T03:04:05Z",
+        "groups": [
+          "*",
+          "user",
+          "autoconfirmed"
+        ],
+        "implicitgroups": [
+          "*",
+          "user",
+          "autoconfirmed"
+        ],
+        "rights": [
+          "read",
+          "edit"
+        ]
+      },
+      {
+        "userid": 1002,
+        "name": "ExampleBot",
+        "editcount": 7,
+        "recentactions": 2,
+        "registration": "2021-01-02T03:04:05Z",
+        "groups": [
+          "*",
+          "user",
+          "autoconfirmed"
+        ],
+        "implicitgroups": [
+          "*",
+          "user",
+          "autoconfirmed"
+        ],
+        "rights": [
+          "read",
+          "edit"
+        ]
+      }
+    ]
+  }
+}

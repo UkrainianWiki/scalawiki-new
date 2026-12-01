@@ -29,10 +29,11 @@ class EmbeddedInSpec extends AnyFlatSpec with Matchers:
   }
 
   "EmbeddedInParams" should "yield prefixed wire names" in {
-    EmbeddedInParams("Template:Example")
+    EmbeddedInParams()
+      .title("Template:Example")
       .namespace(0, 6)
       .limit(10)
-      .filterRedir("nonredirects")
+      .filterredir(EmbeddedInParams.Filterredir.Nonredirects)
       .toParams
       .toMap shouldBe Map(
       "eititle" -> Single("Template:Example"),
@@ -40,7 +41,7 @@ class EmbeddedInSpec extends AnyFlatSpec with Matchers:
       "eilimit" -> Single("10"),
       "eifilterredir" -> Single("nonredirects")
     )
-    EmbeddedInParams.byPageId(7L).toParams shouldBe Vector("eipageid" -> Single("7"))
+    EmbeddedInParams().pageid(7L).toParams shouldBe Vector("eipageid" -> Single("7"))
   }
 
   "EmbeddedIn" should "serve as a generator" in {

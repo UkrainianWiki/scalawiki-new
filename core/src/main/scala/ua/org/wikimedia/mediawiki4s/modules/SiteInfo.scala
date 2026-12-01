@@ -4,20 +4,10 @@ import ua.org.wikimedia.mediawiki4s.api.*
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Multi, Single}
 import ua.org.wikimedia.mediawiki4s.title
 
-/** The parameters of `meta=siteinfo`. https://www.mediawiki.org/wiki/API:Siteinfo
+/** The parameters of `meta=siteinfo`, generated from the snapshot.
+  * https://www.mediawiki.org/wiki/API:Siteinfo
   */
-final class SiteInfoParams private (private val entries: Vector[(String, ParamValue)]):
-
-  /** `siprop`: the sections to return. */
-  def prop(values: String*): SiteInfoParams =
-    val at = entries.indexWhere(_._1 == "siprop")
-    val entry = "siprop" -> Multi(values)
-    new SiteInfoParams(if at >= 0 then entries.updated(at, entry) else entries :+ entry)
-
-  def toParams: Vector[(String, ParamValue)] = entries
-
-object SiteInfoParams:
-  def apply(): SiteInfoParams = new SiteInfoParams(Vector.empty)
+export generated.SiteInfoParams
 
 /** Response tier: fixed (`title.SiteInfo`). */
 object SiteInfo:
@@ -30,4 +20,6 @@ object SiteInfo:
       title.SiteInfo.fromJson(response.body("query").obj)
     }
 
-  def apply(): ApiCall[title.SiteInfo] = apply(SiteInfoParams().prop(DefaultProps*))
+  def apply(): ApiCall[title.SiteInfo] = apply(
+    SiteInfoParams().param("siprop", Multi(DefaultProps))
+  )

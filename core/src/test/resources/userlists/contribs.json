@@ -1,0 +1,43 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "usercontribs": [
+      {
+        "userid": 1001,
+        "user": "ExampleUser",
+        "pageid": 101,
+        "revid": 5002,
+        "parentid": 5000,
+        "ns": 0,
+        "title": "Example page",
+        "timestamp": "2026-01-02T03:04:05Z",
+        "new": false,
+        "minor": true,
+        "top": true,
+        "comment": "Example edit",
+        "size": 120,
+        "sizediff": 100,
+        "tags": []
+      },
+      {
+        "userid": 1001,
+        "user": "ExampleUser",
+        "pageid": 102,
+        "revid": 5001,
+        "parentid": 0,
+        "ns": 1,
+        "title": "Talk:Example page",
+        "timestamp": "2026-01-01T03:04:05Z",
+        "new": true,
+        "minor": false,
+        "top": false,
+        "comment": "Example edit two",
+        "size": 20,
+        "sizediff": 20,
+        "tags": [
+          "mw-undo"
+        ]
+      }
+    ]
+  }
+}

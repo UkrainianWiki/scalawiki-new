@@ -4,12 +4,10 @@ import ua.org.wikimedia.mediawiki4s.api.ParamValue
 import ua.org.wikimedia.mediawiki4s.model
 import ua.org.wikimedia.mediawiki4s.query.PropModule
 
-/** The parameters of `prop=categoryinfo`: none but its continuation, which the engine follows. */
-final class CategoryInfoParams private ():
-  def toParams: Vector[(String, ParamValue)] = Vector.empty
-
-object CategoryInfoParams:
-  def apply(): CategoryInfoParams = new CategoryInfoParams
+/** The parameters of `prop=categoryinfo`, generated from the snapshot: none but its continuation,
+  * which the engine follows.
+  */
+export generated.CategoryInfoParams
 
 /** Response tier: fixed ([[model.CategoryInfo]]). `None` for a page that is not a category with
   * members. https://www.mediawiki.org/wiki/API:Categoryinfo

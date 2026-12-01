@@ -35,7 +35,7 @@ abstract class SessionEffectBehaviours[F[_]] extends AnyFlatSpec with Matchers:
     )
     val wiki = Wiki(TestWiki.config, backend)(using VirtualTime[F](using runtime))
     run(wiki.session.login(TestSession.credentials)) shouldBe TestSession.user
-    run(wiki.call(Edit(EditParams("Sandbox").text("new")))) should matchPattern {
+    run(wiki.call(Edit(EditParams().title("Sandbox").text("new")))) should matchPattern {
       case EditResult.Saved(7, "Sandbox", Some(10), 11, _, false) =>
     }
     backend.sent.map(r => r.params("action") + r.params.get("type").fold("")("/" + _)) shouldBe

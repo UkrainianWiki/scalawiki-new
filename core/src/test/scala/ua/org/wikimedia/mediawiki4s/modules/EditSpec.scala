@@ -12,7 +12,7 @@ import ua.org.wikimedia.mediawiki4s.testkit.*
 class EditSpec extends AnyFlatSpec with Matchers:
 
   private val t = Instant.parse("2026-01-01T00:00:00Z")
-  private val call = Edit(EditParams("Sandbox").text("new"))
+  private val call = Edit(EditParams().title("Sandbox").text("new"))
 
   private def err(code: String) =
     Reply.json(s"""{"errors":[{"code":"$code","text":"$code","module":"main"}]}""")
@@ -37,7 +37,8 @@ class EditSpec extends AnyFlatSpec with Matchers:
   }
 
   "EditParams" should "yield wire names in call order" in {
-    EditParams("Sandbox")
+    EditParams()
+      .title("Sandbox")
       .text("new")
       .summary("s")
       .baserevid(10)
@@ -60,8 +61,8 @@ class EditSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "cover the remaining parameters, replace in place and omit a flag that is off" in {
-    EditParams
-      .byPageId(7)
+    EditParams()
+      .pageid(7)
       .section("new")
       .sectiontitle("H")
       .appendtext("a")
@@ -82,9 +83,9 @@ class EditSpec extends AnyFlatSpec with Matchers:
     )
   }
 
-  "Edit" should "be a write that needs a csrf token" in {
-    (call.request.action, call.request.write, call.request.token) shouldBe
-      ("edit", true, Some("csrf"))
+  "Edit" should "be a posted write that needs a csrf token" in {
+    (call.request.action, call.request.post, call.request.write, call.request.token) shouldBe
+      ("edit", true, true, Some("csrf"))
   }
 
   it should "decode a saved edit, a created page and an unchanged page" in {
@@ -138,7 +139,7 @@ class EditSpec extends AnyFlatSpec with Matchers:
       Step.write("action" -> "edit", "pageid" -> "7", "text" -> "new")(err("missingtitle"))
     )
     val e =
-      try intercept[EditError.Other](fx.wiki.call(Edit(EditParams.byPageId(7).text("new"))))
+      try intercept[EditError.Other](fx.wiki.call(Edit(EditParams().pageid(7).text("new"))))
       finally fx.backend.assertExhausted()
     e.error should matchPattern { case ApiError("missingtitle", _, _, _, _) => }
   }

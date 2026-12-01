@@ -1,0 +1,87 @@
+{
+  "continue": {
+    "plcontinue": "101|x",
+    "tlcontinue": "101|x",
+    "imcontinue": "101|x",
+    "llcontinue": "101|x",
+    "continue": "||categories"
+  },
+  "query": {
+    "pages": [
+      {
+        "ns": 0,
+        "title": "Missing page",
+        "missing": true
+      },
+      {
+        "pageid": 101,
+        "ns": 12,
+        "title": "Help:Example",
+        "links": [
+          {
+            "ns": 0,
+            "title": "Example one"
+          },
+          {
+            "ns": 12,
+            "title": "Help:Example two"
+          }
+        ],
+        "templates": [
+          {
+            "ns": 10,
+            "title": "Template:Example one"
+          },
+          {
+            "ns": 10,
+            "title": "Template:Example two"
+          }
+        ],
+        "images": [
+          {
+            "ns": 6,
+            "title": "File:Example one.png"
+          },
+          {
+            "ns": 6,
+            "title": "File:Example two.png"
+          }
+        ],
+        "categories": [
+          {
+            "ns": 14,
+            "title": "Category:Example one",
+            "sortkey": "4558414d504c45",
+            "sortkeyprefix": "",
+            "timestamp": "2026-01-02T03:04:05Z",
+            "hidden": false
+          },
+          {
+            "ns": 14,
+            "title": "Category:Example two",
+            "sortkey": "4558414d504c45",
+            "sortkeyprefix": "",
+            "timestamp": "2026-01-02T03:04:05Z",
+            "hidden": true
+          }
+        ],
+        "langlinks": [
+          {
+            "lang": "de",
+            "url": "https://de.example.org/wiki/Hilfe:Beispiel",
+            "langname": "German",
+            "autonym": "Deutsch",
+            "title": "Hilfe:Beispiel"
+          },
+          {
+            "lang": "fr",
+            "url": "https://fr.example.org/wiki/Aide:Exemple",
+            "langname": "French",
+            "autonym": "Français",
+            "title": "Aide:Exemple"
+          }
+        ]
+      }
+    ]
+  }
+}

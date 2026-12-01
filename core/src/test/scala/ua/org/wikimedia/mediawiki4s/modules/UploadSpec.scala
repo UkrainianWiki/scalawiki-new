@@ -11,7 +11,7 @@ import ua.org.wikimedia.mediawiki4s.testkit.Fixtures
 
 class UploadSpec extends AnyFlatSpec with Matchers:
 
-  private val p = UploadParams("Example.png")
+  private val p = UploadParams().filename("Example.png")
   private val bytes = Array.tabulate[Byte](600)(_.toByte)
 
   private def response(body: String) = ApiResponse(ujson.read(body), Nil, None, false)
@@ -35,7 +35,8 @@ class UploadSpec extends AnyFlatSpec with Matchers:
   }
 
   "UploadParams" should "yield wire names in call order" in {
-    UploadParams("Example.png")
+    UploadParams()
+      .filename("Example.png")
       .comment("c")
       .text("t")
       .tags("a")
@@ -58,7 +59,8 @@ class UploadSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "replace a parameter in place and remove a flag that is turned off" in {
-    UploadParams("Example.png")
+    UploadParams()
+      .filename("Example.png")
       .ignorewarnings()
       .offset(0)
       .stash()
@@ -68,7 +70,7 @@ class UploadSpec extends AnyFlatSpec with Matchers:
       .toParams shouldBe Vector("filename" -> Single("Example.png"), "offset" -> Single("1024"))
   }
 
-  "Upload" should "build three kinds of request, all writes with a csrf token" in {
+  "Upload" should "build three kinds of request, all posted writes with a csrf token" in {
     val file = Upload.file(p, bytes, "image/png").request
     val chunk = Upload.chunk(p, bytes).request
     val publish = Upload.publish(p).request
@@ -77,8 +79,20 @@ class UploadSpec extends AnyFlatSpec with Matchers:
     chunk.files.map(f => (f.name, f.fileName, f.contentType)) shouldBe
       Vector(("chunk", "Example.png", "application/octet-stream"))
     publish.files shouldBe empty
-    Seq(file, chunk, publish).map(r => (r.action, r.write, r.token)) shouldBe
-      Seq.fill(3)(("upload", true, Some("csrf")))
+    Seq(file, chunk, publish).map(r => (r.action, r.post, r.write, r.token)) shouldBe
+      Seq.fill(3)(("upload", true, true, Some("csrf")))
+  }
+
+  it should "send only its own file part, whatever file parts the params carry" in {
+    val carrying = p.file("Other.png", "image/png", bytes).chunk("Other.png", "image/png", bytes)
+    Upload
+      .file(carrying, bytes, "image/gif")
+      .request
+      .files
+      .map(f => (f.name, f.contentType)) shouldBe
+      Vector(("file", "image/gif"))
+    Upload.chunk(carrying, bytes).request.files.map(_.name) shouldBe Vector("chunk")
+    Upload.publish(carrying).request.files shouldBe empty
   }
 
   it should "show a file part's name and size, never its bytes" in {

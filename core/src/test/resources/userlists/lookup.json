@@ -1,0 +1,69 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "users": [
+      {
+        "name": "<bad>",
+        "invalid": true
+      },
+      {
+        "userid": 1001,
+        "name": "ExampleUser",
+        "editcount": 42,
+        "registration": "2020-01-02T03:04:05Z",
+        "groups": [
+          "*",
+          "user",
+          "autoconfirmed"
+        ],
+        "implicitgroups": [
+          "*",
+          "user",
+          "autoconfirmed"
+        ],
+        "rights": [
+          "read",
+          "edit"
+        ],
+        "emailable": true,
+        "gender": "unknown"
+      },
+      {
+        "userid": 1003,
+        "name": "ExampleBlocked",
+        "editcount": 3,
+        "registration": "2020-01-02T03:04:05Z",
+        "groups": [
+          "*",
+          "user",
+          "autoconfirmed"
+        ],
+        "implicitgroups": [
+          "*",
+          "user",
+          "autoconfirmed"
+        ],
+        "rights": [
+          "read",
+          "edit"
+        ],
+        "emailable": false,
+        "gender": "unknown",
+        "blockid": 5,
+        "blockedby": "ExampleAdmin",
+        "blockedbyid": 1004,
+        "blockreason": "Example reason",
+        "blockedtimestamp": "2026-01-02T03:04:05Z",
+        "blockexpiry": "infinite"
+      },
+      {
+        "name": "NoSuchUser",
+        "missing": true
+      },
+      {
+        "userid": 999999999,
+        "missing": true
+      }
+    ]
+  }
+}

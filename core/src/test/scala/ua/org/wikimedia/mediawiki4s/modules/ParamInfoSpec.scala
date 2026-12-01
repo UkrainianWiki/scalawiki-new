@@ -32,7 +32,7 @@ class ParamInfoSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "send several module paths as one multi-value" in {
-    ParamInfoParams("main", "query+revisions").toParams shouldBe
+    ParamInfoParams().modules("main", "query+revisions").toParams shouldBe
       Vector("modules" -> Multi(Seq("main", "query+revisions")))
   }
 
@@ -49,6 +49,6 @@ class ParamInfoSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "send a chosen helpformat" in {
-    ParamInfoParams("main").helpformat("raw").toParams shouldBe
+    ParamInfoParams().modules("main").helpformat(ParamInfoParams.Helpformat.Raw).toParams shouldBe
       Vector("modules" -> Multi(Seq("main")), "helpformat" -> ParamValue.Single("raw"))
   }
