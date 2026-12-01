@@ -3,6 +3,7 @@ package ua.org.wikimedia.mediawiki4s.modules
 import ua.org.wikimedia.mediawiki4s.api.ParamValue
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.Multi
 import ua.org.wikimedia.mediawiki4s.model.{UserBlock, UserLookup}
+import ua.org.wikimedia.mediawiki4s.record.AccountRecord
 import ua.org.wikimedia.mediawiki4s.query.{Fields, Gate, ListModule, RowOf}
 import ua.org.wikimedia.mediawiki4s.query.Fields.{computed, flag, optional, required}
 
@@ -68,6 +69,24 @@ object Users:
     computed("block", Gate.anyOf("blockinfo"))(readBlock)
 
   val default: identity.type = identity
+
+  /** The fields an [[AccountRecord]] is made of; convert a row with [[toRecord]]. */
+  val recordFields: Fields[
+    "userid" *: "name" *: "registration" *: "editcount" *: EmptyTuple,
+    Long *: String *: Option[Instant] *: Long *: EmptyTuple
+  ] = identity ++ registration ++ editcount
+
+  /** The local account: `localId` is this wiki's user id; the global id is not known from this
+    * module.
+    */
+  def toRecord(row: recordFields.Row): AccountRecord =
+    AccountRecord(
+      row.name,
+      localId = Some(row.userid),
+      globalId = None,
+      registered = row.registration,
+      editCount = Some(row.editcount)
+    )
 
   def apply[N <: Tuple, V <: Tuple](
       params: UsersParams,

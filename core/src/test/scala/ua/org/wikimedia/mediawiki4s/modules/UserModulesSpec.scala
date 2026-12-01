@@ -8,6 +8,7 @@ import ua.org.wikimedia.mediawiki4s.Wiki
 import ua.org.wikimedia.mediawiki4s.api.ApiResponse
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Flag, Multi, Single}
 import ua.org.wikimedia.mediawiki4s.model.{ActiveUser, UserBlock, UserLookup}
+import ua.org.wikimedia.mediawiki4s.record.AccountRecord
 import ua.org.wikimedia.mediawiki4s.testkit.*
 
 class UserModulesSpec extends AnyFlatSpec with Matchers:
@@ -128,6 +129,39 @@ class UserModulesSpec extends AnyFlatSpec with Matchers:
       include("selected twice")
     typeCheckErrors("Users.editcount ++ Users.editcount").head.message should
       include("selected twice")
+  }
+
+  "Users.toRecord" should "carry the local id and leave the global id open" in {
+    val decoded = Users
+      .byNames(Seq("ExampleUser"), Users.recordFields)
+      .decodeBatch(response(Fixtures.load("/userlists", "lookup")))
+    val rows = decoded.collect { case UserLookup.Found(row) => row }
+    Users.toRecord(rows.head) shouldBe AccountRecord(
+      "ExampleUser",
+      Some(1001L),
+      None,
+      Some(Instant.parse("2020-01-02T03:04:05Z")),
+      Some(42L)
+    )
+  }
+
+  it should "give no registration date for an account without one" in {
+    val rows = Users
+      .byNames(Seq("ExampleBot"), Users.recordFields)
+      .decodeBatch(
+        response(
+          """{"query":{"users":[{"userid":1002,"name":"ExampleBot","editcount":7,"registration":null}]}}"""
+        )
+      )
+      .collect { case UserLookup.Found(row) => row }
+    Users.toRecord(rows.head) shouldBe
+      AccountRecord("ExampleBot", Some(1002L), None, None, Some(7L))
+  }
+
+  it should "not accept a row of another selection" in {
+    typeCheckErrors(
+      """Users.toRecord(Users.identity.decode(ujson.Obj("userid" -> 1, "name" -> "A")))"""
+    ).head.message should include("Required")
   }
 
   "AllUsers" should "decode users with the default and with a full selection" in {
