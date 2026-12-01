@@ -3,7 +3,7 @@ package ua.org.wikimedia.mediawiki4s.action
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import sttp.client4.testing.SyncBackendStub
-import ua.org.wikimedia.mediawiki4s.{TestFixtures, Wiki}
+import ua.org.wikimedia.mediawiki4s.{TestFixtures, LegacyWiki}
 
 class ParamInfoActionSpec extends AnyFlatSpec with Matchers {
 
@@ -16,7 +16,7 @@ class ParamInfoActionSpec extends AnyFlatSpec with Matchers {
       .thenRespondAdjust(json)
 
   "paramInfo(Modules.Main)" should "fetch and parse the main module" in {
-    val wiki = Wiki("test.wikipedia.org", stubFor("main", loadFixture("main")))
+    val wiki = LegacyWiki("test.wikipedia.org", stubFor("main", loadFixture("main")))
     val result = wiki.paramInfo(Modules.Main)
     result.helpformat shouldBe "none"
     result.modules should have size 1
@@ -27,7 +27,7 @@ class ParamInfoActionSpec extends AnyFlatSpec with Matchers {
   }
 
   "paramInfo(Modules.ParamInfo)" should "fetch and parse the paraminfo module" in {
-    val wiki = Wiki("test.wikipedia.org", stubFor("paraminfo", loadFixture("paraminfo")))
+    val wiki = LegacyWiki("test.wikipedia.org", stubFor("paraminfo", loadFixture("paraminfo")))
     val result = wiki.paramInfo(Modules.ParamInfo)
     result.helpformat shouldBe "none"
     result.modules should have size 1
@@ -38,7 +38,7 @@ class ParamInfoActionSpec extends AnyFlatSpec with Matchers {
   }
 
   "paramInfo(Modules.Query)" should "fetch and parse the query module" in {
-    val wiki = Wiki("test.wikipedia.org", stubFor("query", loadFixture("query")))
+    val wiki = LegacyWiki("test.wikipedia.org", stubFor("query", loadFixture("query")))
     val result = wiki.paramInfo(Modules.Query)
     result.helpformat shouldBe "none"
     result.modules should have size 1
@@ -58,7 +58,7 @@ class ParamInfoActionSpec extends AnyFlatSpec with Matchers {
         req.uri.params.get("modules").contains("query+categorymembers")
       }
       .thenRespondAdjust(loadFixture("categorymembers"))
-    val wiki = Wiki("test.wikipedia.org", stub)
+    val wiki = LegacyWiki("test.wikipedia.org", stub)
     val result = wiki.paramInfo(Modules.CategoryMembers)
     result.helpformat shouldBe "none"
     result.modules should have size 1

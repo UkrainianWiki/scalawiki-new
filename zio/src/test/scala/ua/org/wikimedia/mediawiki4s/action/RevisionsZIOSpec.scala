@@ -3,7 +3,7 @@ package ua.org.wikimedia.mediawiki4s.action
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import sttp.client4.testing.SyncBackendStub
-import ua.org.wikimedia.mediawiki4s.{TestFixtures, ZioEffectTestHelpers, Wiki}
+import ua.org.wikimedia.mediawiki4s.{TestFixtures, ZioEffectTestHelpers, LegacyWiki}
 import ua.org.wikimedia.mediawiki4s.zio.syntax._
 import zio.Task
 
@@ -24,7 +24,7 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
       .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
       .thenRespondAdjust(page2Json)
 
-    val wiki = Wiki[Task]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[Task]("test.wikipedia.org", stub)
     val pages = runZStream(wiki.revisionsStreamByTitle(Seq("Main Page")))
 
     pages should have size 2
@@ -39,7 +39,7 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
       .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
       .thenRespondAdjust(page2Json)
 
-    val wiki = Wiki[Task]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[Task]("test.wikipedia.org", stub)
     val pages = runZStream(wiki.revisionsStreamByPageId(Seq(15580374L)))
 
     pages should have size 2
@@ -60,7 +60,7 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
       )
       .thenRespondAdjust(page2NoContentJson)
 
-    val wiki = Wiki[Task]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[Task]("test.wikipedia.org", stub)
     val pages = runZStream(wiki.revisionsStreamByTitle(Seq("Main Page")))
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isEmpty) shouldBe true
@@ -79,7 +79,7 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
       )
       .thenRespondAdjust(page2Json)
 
-    val wiki = Wiki[Task]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[Task]("test.wikipedia.org", stub)
     val pages = runZStream(wiki.revisionsStreamByTitle(Seq("Main Page"), fetchContent = true))
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isDefined) shouldBe true
@@ -98,7 +98,7 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
       )
       .thenRespondAdjust(page2NoContentJson)
 
-    val wiki = Wiki[Task]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[Task]("test.wikipedia.org", stub)
     val pages = runZStream(wiki.revisionsStreamByPageId(Seq(15580374L)))
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isEmpty) shouldBe true
@@ -117,7 +117,7 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
       )
       .thenRespondAdjust(page2Json)
 
-    val wiki = Wiki[Task]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[Task]("test.wikipedia.org", stub)
     val pages = runZStream(wiki.revisionsStreamByPageId(Seq(15580374L), fetchContent = true))
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isDefined) shouldBe true
@@ -135,9 +135,9 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
       .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
       .thenRespondAdjust(page2Json)
 
-    val wiki = Wiki[Task]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[Task]("test.wikipedia.org", stub)
     val pages = runZStream(wiki.revisionsStreamByTitle(Seq("Main Page")))
-    val merged = Wiki("test.wikipedia.org", coreStub).revisionsByTitle(Seq("Main Page"))
+    val merged = LegacyWiki("test.wikipedia.org", coreStub).revisionsByTitle(Seq("Main Page"))
 
     pages should have size 2
     pages.map(_.title).distinct shouldBe List("Main Page")
@@ -145,7 +145,8 @@ class RevisionsZIOSpec extends AnyFlatSpec with Matchers with ZioEffectTestHelpe
   }
 
   "revisionsStreamByTitle" should "fail with a typed error, not a defect, for an empty target" in {
-    val wiki = Wiki[Task]("test.wikipedia.org", zioStub.whenAnyRequest.thenRespondAdjust(page2Json))
+    val wiki =
+      LegacyWiki[Task]("test.wikipedia.org", zioStub.whenAnyRequest.thenRespondAdjust(page2Json))
     val result = runZIO(wiki.revisionsStreamByTitle(Nil).runCollect.either)
     result.left.toOption.get shouldBe an[IllegalArgumentException]
   }

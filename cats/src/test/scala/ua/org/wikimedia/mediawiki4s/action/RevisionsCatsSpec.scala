@@ -4,7 +4,7 @@ import cats.effect.IO
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import sttp.client4.testing.SyncBackendStub
-import ua.org.wikimedia.mediawiki4s.{CatsEffectTestHelpers, TestFixtures, Wiki}
+import ua.org.wikimedia.mediawiki4s.{CatsEffectTestHelpers, TestFixtures, LegacyWiki}
 import ua.org.wikimedia.mediawiki4s.cats.syntax._
 
 class RevisionsCatsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHelpers {
@@ -24,7 +24,7 @@ class RevisionsCatsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHel
       .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
       .thenRespondAdjust(page2Json)
 
-    val wiki = Wiki[IO]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[IO]("test.wikipedia.org", stub)
     val pages = wiki.revisionsStreamByTitle(Seq("Main Page")).compile.toList.unsafeRunSync()
 
     pages should have size 2
@@ -39,7 +39,7 @@ class RevisionsCatsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHel
       .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
       .thenRespondAdjust(page2Json)
 
-    val wiki = Wiki[IO]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[IO]("test.wikipedia.org", stub)
     val pages = wiki.revisionsStreamByPageId(Seq(15580374L)).compile.toList.unsafeRunSync()
 
     pages should have size 2
@@ -60,7 +60,7 @@ class RevisionsCatsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHel
       )
       .thenRespondAdjust(page2NoContentJson)
 
-    val wiki = Wiki[IO]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[IO]("test.wikipedia.org", stub)
     val pages = wiki.revisionsStreamByTitle(Seq("Main Page")).compile.toList.unsafeRunSync()
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isEmpty) shouldBe true
@@ -79,7 +79,7 @@ class RevisionsCatsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHel
       )
       .thenRespondAdjust(page2Json)
 
-    val wiki = Wiki[IO]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[IO]("test.wikipedia.org", stub)
     val pages = wiki
       .revisionsStreamByTitle(Seq("Main Page"), fetchContent = true)
       .compile
@@ -102,7 +102,7 @@ class RevisionsCatsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHel
       )
       .thenRespondAdjust(page2NoContentJson)
 
-    val wiki = Wiki[IO]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[IO]("test.wikipedia.org", stub)
     val pages = wiki.revisionsStreamByPageId(Seq(15580374L)).compile.toList.unsafeRunSync()
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isEmpty) shouldBe true
@@ -121,7 +121,7 @@ class RevisionsCatsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHel
       )
       .thenRespondAdjust(page2Json)
 
-    val wiki = Wiki[IO]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[IO]("test.wikipedia.org", stub)
     val pages =
       wiki
         .revisionsStreamByPageId(Seq(15580374L), fetchContent = true)
@@ -144,9 +144,9 @@ class RevisionsCatsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHel
       .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
       .thenRespondAdjust(page2Json)
 
-    val wiki = Wiki[IO]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[IO]("test.wikipedia.org", stub)
     val pages = wiki.revisionsStreamByTitle(Seq("Main Page")).compile.toList.unsafeRunSync()
-    val merged = Wiki("test.wikipedia.org", coreStub).revisionsByTitle(Seq("Main Page"))
+    val merged = LegacyWiki("test.wikipedia.org", coreStub).revisionsByTitle(Seq("Main Page"))
 
     pages should have size 2
     pages.map(_.title).distinct shouldBe List("Main Page")
@@ -154,13 +154,15 @@ class RevisionsCatsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHel
   }
 
   "revisionsByTitle" should "fail inside IO, not when building it, for an empty target" in {
-    val wiki = Wiki[IO]("test.wikipedia.org", ioStub.whenAnyRequest.thenRespondAdjust(page2Json))
+    val wiki =
+      LegacyWiki[IO]("test.wikipedia.org", ioStub.whenAnyRequest.thenRespondAdjust(page2Json))
     val result = wiki.revisionsByTitle(Nil).attempt.unsafeRunSync()
     result.left.toOption.get shouldBe an[IllegalArgumentException]
   }
 
   "revisionsStreamByTitle" should "fail as a stream error, not at construction, for an empty target" in {
-    val wiki = Wiki[IO]("test.wikipedia.org", ioStub.whenAnyRequest.thenRespondAdjust(page2Json))
+    val wiki =
+      LegacyWiki[IO]("test.wikipedia.org", ioStub.whenAnyRequest.thenRespondAdjust(page2Json))
     val result = wiki.revisionsStreamByTitle(Nil).compile.toList.attempt.unsafeRunSync()
     result.left.toOption.get shouldBe an[IllegalArgumentException]
   }

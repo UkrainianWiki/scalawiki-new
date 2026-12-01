@@ -1,0 +1,186 @@
+package ua.org.wikimedia.mediawiki4s.testkit
+
+import java.net.URLDecoder
+import java.nio.charset.Charset
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
+import scala.concurrent.{ExecutionContext, Future}
+import sttp.capabilities.Effect
+import sttp.client4.*
+import sttp.client4.testing.{BackendStub, ResponseStub, StubBody}
+import sttp.model.{Header, MediaType, Part, StatusCode}
+import sttp.monad.{FutureMonad, IdentityMonad, MonadError}
+import sttp.shared.Identity
+
+/** A file part of a multipart request. `size` is -1 for an input stream, which is not read. */
+final case class SentFile(name: String, fileName: String, contentType: String, size: Int)
+
+/** A request as the scripted backend received it. */
+final case class SentRequest(
+    method: String, // "GET" or "POST"
+    uri: String, // as sent, percent-encoded
+    params: Map[String, String], // query string, form body or multipart text parts, decoded
+    headers: Map[String, String], // names in lower case
+    files: Vector[SentFile]
+)
+
+object SentRequest:
+
+  private val FormType = MediaType.ApplicationXWwwFormUrlencoded.toString
+
+  private[testkit] def from(request: GenericRequest[?, ?]): SentRequest =
+    val (bodyParams, files) = request.body match
+      case StringBody(s, encoding, _) if isForm(request) => (formParams(s, encoding), Vector.empty)
+      case BasicMultipartBody(parts)                     =>
+        parts.toVector.partitionMap { part =>
+          part.body match
+            case StringBody(s, _, _) if part.fileName.isEmpty => Left(part.name -> s)
+            case _                                            => Right(file(part))
+        }
+      case _ => (Vector.empty, Vector.empty)
+    SentRequest(
+      request.method.method,
+      request.uri.toString,
+      (request.uri.params.toSeq ++ bodyParams).toMap,
+      request.headers.map(h => h.name.toLowerCase(Locale.ROOT) -> h.value).toMap,
+      files
+    )
+
+  private def isForm(request: GenericRequest[?, ?]): Boolean =
+    request.contentType.exists(_.toLowerCase(Locale.ROOT).startsWith(FormType))
+
+  private def formParams(body: String, encoding: String): Vector[(String, String)] =
+    val charset = Charset.forName(encoding)
+    def decode(s: String) = URLDecoder.decode(s, charset)
+    body.split('&').toVector.filter(_.nonEmpty).map { pair =>
+      pair.indexOf('=') match
+        case -1 => decode(pair) -> ""
+        case at => decode(pair.take(at)) -> decode(pair.drop(at + 1))
+    }
+
+  private def file(part: Part[BasicBodyPart]): SentFile =
+    SentFile(
+      part.name,
+      part.fileName.getOrElse(""),
+      part.contentType.getOrElse(part.body.defaultContentType.toString),
+      sizeOf(part.body)
+    )
+
+  private def sizeOf(body: BasicBodyPart): Int = body match
+    case StringBody(s, encoding, _) => s.getBytes(encoding).length
+    case ByteArrayBody(b, _)        => b.length
+    case ByteBufferBody(b, _)       => b.remaining
+    case InputStreamBody(_, _)      => -1
+    case FileBody(f, _)             => f.size.toInt
+
+/** What the scripted backend answers to a request that matches its step. */
+sealed trait Reply
+
+object Reply:
+  private[testkit] final case class Respond(code: Int, body: String, headers: Seq[(String, String)])
+      extends Reply
+  private[testkit] final case class Fail(error: Throwable) extends Reply
+
+  /** HTTP 200 with the given body. */
+  def json(body: String): Reply = status(200, body)
+
+  /** HTTP 200 with the fixture `{directory}/{name}.json`. */
+  def fixture(directory: String, name: String): Reply = json(Fixtures.load(directory, name))
+
+  def status(code: Int, body: String = "", headers: Seq[(String, String)] = Nil): Reply =
+    Respond(code, body, headers)
+
+  /** The send fails in `F`; sttp turns a `java.net` exception into an `SttpClientException`. */
+  def fail(error: Throwable): Reply = Fail(error)
+
+/** One expected request, by its complete decoded parameter map, and the reply to it. */
+final case class Step(expected: Map[String, String], reply: Reply)
+
+object Step:
+  private val Fixed =
+    Map("format" -> "json", "formatversion" -> "2", "errorformat" -> "plaintext")
+
+  /** The parameters plus `format=json`, `formatversion=2` and `errorformat=plaintext`. */
+  def api(params: (String, String)*)(reply: Reply): Step = Step(params.toMap ++ Fixed, reply)
+
+  /** Exactly the parameters given. */
+  def exact(params: (String, String)*)(reply: Reply): Step = Step(params.toMap, reply)
+
+final class ScriptMismatch(message: String) extends AssertionError(message)
+
+/** A backend that answers its requests from a script. Request n is compared with step n's parameter
+  * map; a difference, or a request past the end, fails the send in `F` with [[ScriptMismatch]].
+  * Every request is recorded in `sent`, a mismatched one too.
+  */
+final class ScriptedBackend[F[_]] private (val monad: MonadError[F], steps: Vector[Step])
+    extends Backend[F]:
+
+  private val log = new AtomicReference(Vector.empty[SentRequest])
+
+  private val stub: Backend[F] =
+    BackendStub[F](monad).whenAnyRequest.thenRespondF((request: GenericRequest[?, ?]) =>
+      answer(request)
+    )
+
+  def sent: Vector[SentRequest] = log.get
+
+  def remaining: Int = (steps.size - log.get.size).max(0)
+
+  /** Fails with [[ScriptMismatch]] when steps remain. */
+  def assertExhausted(): Unit =
+    val used = log.get.size
+    if used < steps.size then
+      throw new ScriptMismatch(
+        s"${steps.size - used} of ${steps.size} steps not used; step ${used + 1} expects " +
+          steps(used).expected.toVector.sorted.map((k, v) => s"$k=$v").mkString("&")
+      )
+
+  def send[T](request: GenericRequest[T, Any & Effect[F]]): F[Response[T]] = stub.send(request)
+
+  def close(): F[Unit] = monad.unit(())
+
+  private def answer(request: GenericRequest[?, ?]): F[Response[StubBody]] =
+    val record = SentRequest.from(request)
+    val index = log.updateAndGet(_ :+ record).size - 1
+    steps.lift(index) match
+      case None =>
+        monad.error(
+          new ScriptMismatch(
+            s"request ${index + 1} is past the end of the script (${steps.size} steps): " +
+              s"${record.method} ${record.uri} ${record.params}"
+          )
+        )
+      case Some(step) if step.expected != record.params =>
+        monad.error(mismatch(index + 1, step, record))
+      case Some(step) =>
+        step.reply match
+          case Reply.Respond(code, body, headers) =>
+            val response = ResponseStub.adjust(
+              body,
+              StatusCode(code),
+              headers.map((name, value) => Header(name, value)).toList
+            )
+            monad.unit(response.copy(request = request.onlyMetadata))
+          case Reply.Fail(error) => monad.error(error)
+
+  private def mismatch(number: Int, step: Step, record: SentRequest): ScriptMismatch =
+    val expected = step.expected
+    val actual = record.params
+    val keys = (expected.keySet ++ actual.keySet).filter(k => expected.get(k) != actual.get(k))
+    def show(value: Option[String]) = value.fold("absent")(v => s"\"$v\"")
+    val lines = keys.toVector.sorted.map { k =>
+      s"  $k: expected ${show(expected.get(k))}, sent ${show(actual.get(k))}"
+    }
+    new ScriptMismatch(
+      (s"step $number: the parameters differ at ${keys.toVector.sorted.mkString(", ")}" +:
+        lines :+ s"  request: ${record.method} ${record.uri}").mkString("\n")
+    )
+
+object ScriptedBackend:
+  def apply[F[_]](monad: MonadError[F])(steps: Step*): ScriptedBackend[F] =
+    new ScriptedBackend(monad, steps.toVector)
+
+  def sync(steps: Step*): ScriptedBackend[Identity] = apply(IdentityMonad)(steps*)
+
+  def future(steps: Step*)(using ExecutionContext): ScriptedBackend[Future] =
+    apply(new FutureMonad())(steps*)

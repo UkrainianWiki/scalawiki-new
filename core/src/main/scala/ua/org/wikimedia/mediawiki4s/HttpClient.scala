@@ -6,14 +6,10 @@ import sttp.model.Uri
 
 object HttpClient {
 
-  /** Names the project page only. A contact (a bot page or an address, as the Wikimedia User-Agent
-    * policy asks) comes from MEDIAWIKI4S_USER_AGENT, never from the code, e.g.
-    * `ExampleBot/1.0 (https://example.org/ExampleBot; bot@example.org)`.
-    */
-  val DefaultUserAgent = "mediawiki4s/0.1 (https://github.com/UkrainianWiki/scalawiki-new)"
+  /** The default User-Agent: names the project page and no contact; see [[UserAgent.Default]]. */
+  val DefaultUserAgent: String = UserAgent.Default.value
 
-  def userAgentFromEnv: String =
-    sys.env.get("MEDIAWIKI4S_USER_AGENT").filter(_.trim.nonEmpty).getOrElse(DefaultUserAgent)
+  def userAgentFromEnv: String = UserAgent.fromEnv.value
 }
 
 trait HttpClient[F[_]] {

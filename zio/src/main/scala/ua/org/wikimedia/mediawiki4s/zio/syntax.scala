@@ -1,7 +1,7 @@
 package ua.org.wikimedia.mediawiki4s.zio
 
 import sttp.model.Uri
-import ua.org.wikimedia.mediawiki4s.Wiki
+import ua.org.wikimedia.mediawiki4s.LegacyWiki
 import ua.org.wikimedia.mediawiki4s.model.{
   CategoryMember,
   CategoryMembersResponse,
@@ -16,11 +16,11 @@ import scala.language.implicitConversions
 object syntax extends ZioSyntax
 
 trait ZioSyntax {
-  implicit final def wikiZioSyntax(wiki: Wiki[Task]): WikiZioSyntax =
+  implicit final def wikiZioSyntax(wiki: LegacyWiki[Task]): WikiZioSyntax =
     new WikiZioSyntax(wiki)
 }
 
-final class WikiZioSyntax(private val wiki: Wiki[Task]) {
+final class WikiZioSyntax(private val wiki: LegacyWiki[Task]) {
 
   def categoryMembersStream(
       title: String,

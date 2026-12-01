@@ -6,7 +6,7 @@ import scala.concurrent.{ExecutionContext, Future}
 import scala.language.implicitConversions
 import scala.util.Try
 import sttp.model.Uri
-import ua.org.wikimedia.mediawiki4s.Wiki
+import ua.org.wikimedia.mediawiki4s.LegacyWiki
 import ua.org.wikimedia.mediawiki4s.model.{
   CategoryMember,
   CategoryMembersResponse,
@@ -17,11 +17,11 @@ import ua.org.wikimedia.mediawiki4s.model.{
 object syntax extends PekkoSyntax
 
 trait PekkoSyntax {
-  implicit final def wikiPekkoSyntax(wiki: Wiki[Future]): WikiPekkoSyntax =
+  implicit final def wikiPekkoSyntax(wiki: LegacyWiki[Future]): WikiPekkoSyntax =
     new WikiPekkoSyntax(wiki)
 }
 
-final class WikiPekkoSyntax(private val wiki: Wiki[Future]) {
+final class WikiPekkoSyntax(private val wiki: LegacyWiki[Future]) {
 
   def categoryMembersStream(title: String, limit: Int = 500)(implicit
       ec: ExecutionContext

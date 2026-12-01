@@ -3,7 +3,7 @@ package ua.org.wikimedia.mediawiki4s.action
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import sttp.client4.testing.SyncBackendStub
-import ua.org.wikimedia.mediawiki4s.{PekkoTestHelpers, TestFixtures, Wiki}
+import ua.org.wikimedia.mediawiki4s.{PekkoTestHelpers, TestFixtures, LegacyWiki}
 import ua.org.wikimedia.mediawiki4s.pekko.syntax._
 
 import org.apache.pekko.stream.scaladsl.Sink
@@ -28,7 +28,7 @@ class RevisionsPekkoSpec extends AnyFlatSpec with Matchers with PekkoTestHelpers
       .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
       .thenRespondAdjust(page2Json)
 
-    val wiki = Wiki[Future]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[Future]("test.wikipedia.org", stub)
     val pages = runSource(wiki.revisionsStreamByTitle(Seq("Main Page")))
 
     pages should have size 2
@@ -43,7 +43,7 @@ class RevisionsPekkoSpec extends AnyFlatSpec with Matchers with PekkoTestHelpers
       .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
       .thenRespondAdjust(page2Json)
 
-    val wiki = Wiki[Future]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[Future]("test.wikipedia.org", stub)
     val pages = runSource(wiki.revisionsStreamByPageId(Seq(15580374L)))
 
     pages should have size 2
@@ -64,7 +64,7 @@ class RevisionsPekkoSpec extends AnyFlatSpec with Matchers with PekkoTestHelpers
       )
       .thenRespondAdjust(page2NoContentJson)
 
-    val wiki = Wiki[Future]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[Future]("test.wikipedia.org", stub)
     val pages = runSource(wiki.revisionsStreamByTitle(Seq("Main Page")))
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isEmpty) shouldBe true
@@ -83,7 +83,7 @@ class RevisionsPekkoSpec extends AnyFlatSpec with Matchers with PekkoTestHelpers
       )
       .thenRespondAdjust(page2Json)
 
-    val wiki = Wiki[Future]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[Future]("test.wikipedia.org", stub)
     val pages = runSource(wiki.revisionsStreamByTitle(Seq("Main Page"), fetchContent = true))
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isDefined) shouldBe true
@@ -102,7 +102,7 @@ class RevisionsPekkoSpec extends AnyFlatSpec with Matchers with PekkoTestHelpers
       )
       .thenRespondAdjust(page2NoContentJson)
 
-    val wiki = Wiki[Future]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[Future]("test.wikipedia.org", stub)
     val pages = runSource(wiki.revisionsStreamByPageId(Seq(15580374L)))
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isEmpty) shouldBe true
@@ -121,7 +121,7 @@ class RevisionsPekkoSpec extends AnyFlatSpec with Matchers with PekkoTestHelpers
       )
       .thenRespondAdjust(page2Json)
 
-    val wiki = Wiki[Future]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[Future]("test.wikipedia.org", stub)
     val pages = runSource(wiki.revisionsStreamByPageId(Seq(15580374L), fetchContent = true))
     pages.flatMap(_.revisions) should have size 2
     pages.flatMap(_.revisions).forall(_.content.isDefined) shouldBe true
@@ -139,9 +139,9 @@ class RevisionsPekkoSpec extends AnyFlatSpec with Matchers with PekkoTestHelpers
       .whenRequestMatches(_.uri.params.get("rvcontinue").contains("20231027145510|1182154321"))
       .thenRespondAdjust(page2Json)
 
-    val wiki = Wiki[Future]("test.wikipedia.org", stub)
+    val wiki = LegacyWiki[Future]("test.wikipedia.org", stub)
     val pages = runSource(wiki.revisionsStreamByTitle(Seq("Main Page")))
-    val merged = Wiki("test.wikipedia.org", coreStub).revisionsByTitle(Seq("Main Page"))
+    val merged = LegacyWiki("test.wikipedia.org", coreStub).revisionsByTitle(Seq("Main Page"))
 
     pages should have size 2
     pages.map(_.title).distinct shouldBe List("Main Page")
@@ -150,14 +150,20 @@ class RevisionsPekkoSpec extends AnyFlatSpec with Matchers with PekkoTestHelpers
 
   "revisionsByTitle" should "return a failed Future, not throw, for an empty target" in {
     val wiki =
-      Wiki[Future]("test.wikipedia.org", pekkoStub.whenAnyRequest.thenRespondAdjust(page2Json))
+      LegacyWiki[Future](
+        "test.wikipedia.org",
+        pekkoStub.whenAnyRequest.thenRespondAdjust(page2Json)
+      )
     val error = Await.result(wiki.revisionsByTitle(Nil).failed, 5.seconds)
     error shouldBe an[IllegalArgumentException]
   }
 
   "revisionsStreamByTitle" should "fail the Source for an empty target" in {
     val wiki =
-      Wiki[Future]("test.wikipedia.org", pekkoStub.whenAnyRequest.thenRespondAdjust(page2Json))
+      LegacyWiki[Future](
+        "test.wikipedia.org",
+        pekkoStub.whenAnyRequest.thenRespondAdjust(page2Json)
+      )
     val error = Await.result(wiki.revisionsStreamByTitle(Nil).runWith(Sink.seq).failed, 5.seconds)
     error shouldBe an[IllegalArgumentException]
   }

@@ -1,0 +1,1 @@
+{"errors":[{"code":"maxlag","text":"Waiting for db.example.org: 6 seconds lagged.","data":{"host":"db.example.org","lag":6,"type":"db"},"module":"main"}],"servedby":"mw-api-example"}

@@ -1,0 +1,297 @@
+package ua.org.wikimedia.mediawiki4s.api
+
+import java.net.URLEncoder
+import java.time.Instant
+import java.nio.charset.StandardCharsets
+import scala.concurrent.duration.*
+import scala.util.Try
+import sttp.client4.{
+  asStringAlways,
+  basicRequest,
+  multipart,
+  Backend,
+  Request,
+  Response,
+  SttpClientException
+}
+import sttp.monad.MonadError
+import ua.org.wikimedia.mediawiki4s.{
+  ApiError,
+  ApiMessage,
+  DecodeError,
+  HttpError,
+  RetriesExhausted,
+  WikiConfig,
+  WikiError
+}
+import ua.org.wikimedia.mediawiki4s.api.ParamValue.*
+
+private[mediawiki4s] object Pipeline:
+
+  /** Actions that never carry `maxlag`. */
+  val NoMaxLagActions: Set[String] = Set("paraminfo", "login", "clientlogin", "logout")
+
+  /** The longest URL-encoded form that is still sent as a GET. */
+  val MaxGetBytes: Int = 2000
+
+  enum Transport:
+    case Get, PostForm, PostMultipart
+
+  private val Separator = '\u001f'
+
+  private val FixedNames: Set[String] =
+    Set("action", "format", "formatversion", "errorformat", "maxlag")
+
+  def encodeValue(value: ParamValue): String = value match
+    case Single(v) => v
+    case Flag      => ""
+    case Multi(vs) =>
+      if vs.exists(_.indexOf(Separator) >= 0) then
+        throw new IllegalArgumentException("a multi-value must not contain U+001F")
+      else if vs.exists(_.contains("|")) then vs.map(Separator.toString + _).mkString
+      else vs.mkString("|")
+
+  private def isMetaOnly(request: ApiRequest): Boolean =
+    val names = request.params.map(_._1).toSet
+    request.action == "query" && names("meta") && !Seq("prop", "list", "generator").exists(names)
+
+  def fixedParams(request: ApiRequest, config: WikiConfig): Vector[(String, ParamValue)] =
+    val base = Vector[(String, ParamValue)](
+      "format" -> Single("json"),
+      "formatversion" -> Single("2"),
+      "errorformat" -> Single("plaintext")
+    )
+    config.maxLag match
+      case Some(n) if !NoMaxLagActions(request.action) && !isMetaOnly(request) =>
+        base :+ ("maxlag" -> Single(n.toString))
+      case _ => base
+
+  def encode(request: ApiRequest, config: WikiConfig): Vector[(String, String)] =
+    request.token.foreach { t =>
+      if !request.params.exists(_._1 == "token") then
+        throw new IllegalArgumentException(s"token type '$t' is not resolved yet")
+    }
+    val caller = request.params.filterNot((name, _) => FixedNames(name))
+    ("action" -> request.action) +:
+      (caller ++ fixedParams(request, config)).map((name, value) => name -> encodeValue(value))
+
+  def transport(request: ApiRequest, encoded: Vector[(String, String)]): Transport =
+    if request.files.nonEmpty then Transport.PostMultipart
+    else if request.post || request.write || urlEncodedLength(encoded) > MaxGetBytes then
+      Transport.PostForm
+    else Transport.Get
+
+  private def urlEncodedLength(encoded: Vector[(String, String)]): Int =
+    def enc(s: String) = URLEncoder.encode(s, StandardCharsets.UTF_8)
+    encoded.map((k, v) => s"${enc(k)}=${enc(v)}").mkString("&").length
+
+  private def message(value: ujson.Value): ApiMessage =
+    ApiMessage(
+      value.obj.get("code").flatMap(_.strOpt).getOrElse(""),
+      value.obj.get("text").flatMap(_.strOpt).getOrElse(""),
+      value.obj.get("module").flatMap(_.strOpt),
+      value.obj.getOrElse("data", ujson.Null)
+    )
+
+  private def messages(value: Option[ujson.Value]): List[ApiMessage] = value match
+    case Some(ujson.Arr(items)) => items.iterator.filter(_.objOpt.isDefined).map(message).toList
+    case _                      => Nil
+
+  /** Turns an HTTP answer into a response or the error it carries. */
+  def decode(
+      status: Int,
+      retryAfter: Option[String],
+      body: String,
+      now: Instant
+  ): Either[WikiError, ApiResponse] =
+    if status < 200 || status > 299 then
+      Left(HttpError(status, retryAfter.flatMap(HttpError.parseRetryAfter(_, now)), body))
+    else
+      Try(ujson.read(body)).toEither match
+        case Left(cause)            => Left(DecodeError("the response is not JSON", cause))
+        case Right(json: ujson.Obj) => Right(json).flatMap(fromObject)
+        case Right(_)               =>
+          Left(DecodeError("the response is not a JSON object", new IllegalArgumentException(body)))
+
+  private def fromObject(json: ujson.Obj): Either[WikiError, ApiResponse] =
+    val errors = messages(json.value.get("errors"))
+    val legacy = json.value.get("error").flatMap(_.objOpt)
+    errors match
+      case first :: rest =>
+        Left(ApiError(first.code, first.text, first.module, first.data, rest))
+      case Nil if legacy.isDefined =>
+        val e = legacy.get
+        Left(
+          ApiError(
+            e.get("code").flatMap(_.strOpt).getOrElse(""),
+            e.get("info").flatMap(_.strOpt).getOrElse("")
+          )
+        )
+      case Nil =>
+        Right(
+          ApiResponse(
+            json,
+            messages(json.value.get("warnings")),
+            json.value.get("continue").flatMap(_.objOpt).map(o => Continuation.fromJson(o)),
+            json.value.get("batchcomplete").contains(ujson.True)
+          )
+        )
+
+  /** Codes by which the server refused a request; retried for reads and writes alike. */
+  val RefusedCodes: Set[String] = Set("maxlag", "readonly", "ratelimited")
+
+  /** The wait before the next attempt, or `None` when the failure is final. A write is retried only
+    * when the server refused it or the connection was never made (judged by the transport
+    * exception's cause), because any other failure may have reached the wiki.
+    */
+  def retryDelay(
+      policy: RetryPolicy,
+      write: Boolean,
+      failure: Throwable,
+      retryAfter: Option[FiniteDuration],
+      failedAttempts: Int
+  ): Option[FiniteDuration] =
+    val retryable = failure match
+      case HttpError(429, _, _)                         => true
+      case e: ApiError if RefusedCodes(e.code)          => true
+      case e: SttpClientException if failedToConnect(e) => true
+      case _ if write                                   => false
+      case HttpError(status, _, _)                      => status >= 500 && status <= 599
+      case e: SttpClientException                       => !unbuildable(e)
+      case _: DecodeError                               => true
+      case e: ApiError => e.code.startsWith("internal_api_error_DB")
+      case _           => false
+    Option.when(retryable) {
+      val wait = retryAfter.fold(policy.backoff(failedAttempts))(_ min policy.maxDelay)
+      failure match
+        case e: ApiError if e.code == "maxlag" => wait max policy.lagFloor
+        case _                                 => wait
+    }
+
+  /** Whether the request never left: sttp also files a protocol error, which may come after the
+    * request was sent, under `ConnectException`, so the cause decides.
+    */
+  private def failedToConnect(e: SttpClientException): Boolean = e.cause match
+    case _: java.net.ConnectException | _: java.net.UnknownHostException |
+        _: java.net.NoRouteToHostException | _: java.net.PortUnreachableException |
+        _: java.net.http.HttpConnectTimeoutException =>
+      true
+    case _ => false
+
+  /** A request sttp could not build fails the same way every time. */
+  private def unbuildable(e: SttpClientException): Boolean = e.cause match
+    case _: java.net.MalformedURLException | _: java.net.URISyntaxException => true
+    case _                                                                  => false
+
+  /** The warning given once when a Wikimedia wiki is asked without an operator contact. */
+  val ContactWarning: ApiMessage = ApiMessage(
+    "mediawiki4s-user-agent-contact",
+    "The User-Agent names no operator contact, which the Wikimedia User-Agent policy asks for; " +
+      "set MEDIAWIKI4S_USER_AGENT to a text with a bot page or an address.",
+    None,
+    ujson.Null
+  )
+
+/** Sends requests of one wiki: one attempt after another until a response, a final failure or
+  * `RetriesExhausted`, all inside a permit of the wiki's limiter; writes are also spaced by
+  * `writeInterval`. Construction only allocates.
+  */
+private[mediawiki4s] final class Pipeline[F[_]](
+    config: WikiConfig,
+    backend: Backend[F],
+    runtime: ApiRuntime[F]
+):
+  import Pipeline.*
+
+  /** A failed attempt and the `Retry-After` its response carried. */
+  private type Failure = (Throwable, Option[FiniteDuration])
+
+  private val monad: MonadError[F] = backend.monad
+  private val limiter: Limiter[F] = runtime.unsafeLimiter(config.maxConcurrent)
+  private val writeLimiter: Limiter[F] = runtime.unsafeLimiter(1)
+  private val lastWrite: Cell[F, Option[FiniteDuration]] = runtime.unsafeCell(None)
+  private val contactWarningDue: Cell[F, Boolean] = runtime.unsafeCell(
+    config.endpoint.host.exists(WikiConfig.isWikimediaHost) && !config.userAgent.hasContact
+  )
+
+  def run(request: ApiRequest): F[ApiResponse] =
+    monad.suspend {
+      val http = httpRequest(request, encode(request, config))
+      monad.flatMap(warnAboutContact) { _ =>
+        limiter.withPermit {
+          val response =
+            if request.write then writeLimiter.withPermit(paced(attempts(http, write = true)))
+            else attempts(http, write = false)
+          monad.map(response) { r =>
+            r.warnings.foreach(config.onWarning)
+            r
+          }
+        }
+      }
+    }
+
+  private def warnAboutContact: F[Unit] =
+    monad.flatMap(contactWarningDue.modify(due => (false, due))) { due =>
+      if due then monad.eval(config.onWarning(ContactWarning)) else monad.unit(())
+    }
+
+  private def httpRequest(
+      request: ApiRequest,
+      encoded: Vector[(String, String)]
+  ): Request[String] =
+    val base = basicRequest.header("User-Agent", config.userAgent.value).response(asStringAlways)
+    val post =
+      if request.write then base else base.header("Promise-Non-Write-API-Action", "true")
+    transport(request, encoded) match
+      case Transport.Get           => base.get(config.endpoint.addParams(encoded*))
+      case Transport.PostForm      => post.body(encoded, "utf-8").post(config.endpoint)
+      case Transport.PostMultipart =>
+        val text = encoded.map((name, value) => multipart(name, value))
+        val files = request.files.map { f =>
+          multipart(f.name, f.bytes).fileName(f.fileName).contentType(f.contentType)
+        }
+        post.multipartBody(text ++ files).post(config.endpoint)
+
+  /** Waits until `writeInterval` has passed since the previous write finished, then writes. */
+  private def paced(write: => F[ApiResponse]): F[ApiResponse] =
+    monad.flatMap(runtime.monotonic) { now =>
+      monad.flatMap(lastWrite.get) { last =>
+        val wait = last.fold(Duration.Zero)(_ + config.writeInterval - now)
+        val waited = if wait > Duration.Zero then runtime.sleep(wait) else monad.unit(())
+        monad.flatMap(waited) { _ =>
+          monad.ensure2(
+            write,
+            monad.flatMap(runtime.monotonic)(end => lastWrite.modify(_ => (Some(end), ())))
+          )
+        }
+      }
+    }
+
+  private def attempts(http: Request[String], write: Boolean): F[ApiResponse] =
+    val policy = config.retry
+    runtime.loop(1) { attempt =>
+      monad.flatMap(once(http)) {
+        case Right(response)             => monad.unit(Right(response))
+        case Left((failure, retryAfter)) =>
+          retryDelay(policy, write, failure, retryAfter, attempt) match
+            case None                                     => monad.error(failure)
+            case Some(_) if attempt >= policy.maxAttempts =>
+              monad.error(RetriesExhausted(policy.maxAttempts, failure))
+            case Some(wait) => monad.map(runtime.sleep(wait))(_ => Left(attempt + 1))
+      }
+    }
+
+  /** One send. A failure of the transport or of the answer is returned for classification; an
+    * `Error` (such as a test's script mismatch) is not caught.
+    */
+  private def once(http: Request[String]): F[Either[Failure, ApiResponse]] =
+    monad.handleError(monad.map(backend.send(http))(outcome)) { case e: Exception =>
+      monad.unit(Left((e, None)))
+    }
+
+  private def outcome(response: Response[String]): Either[Failure, ApiResponse] =
+    val now = Instant.now()
+    val retryAfter = response.header("Retry-After")
+    decode(response.code.code, retryAfter, response.body, now).left.map { error =>
+      (error, retryAfter.flatMap(HttpError.parseRetryAfter(_, now)))
+    }

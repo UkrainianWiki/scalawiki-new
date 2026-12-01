@@ -9,7 +9,7 @@ class HttpClientUserAgentSpec extends AnyFlatSpec with Matchers {
 
   private val paramInfoJson = TestFixtures.loadFixture("/paraminfo", "main")
 
-  private def sentUserAgent(wiki: SyncBackendStub => Wiki[sttp.shared.Identity]): String = {
+  private def sentUserAgent(wiki: SyncBackendStub => LegacyWiki[sttp.shared.Identity]): String = {
     var agent = ""
     val stub = SyncBackendStub
       .whenRequestMatches { req =>
@@ -28,13 +28,15 @@ class HttpClientUserAgentSpec extends AnyFlatSpec with Matchers {
   }
 
   "get" should "send the User-Agent from the environment or the default" in {
-    sentUserAgent(stub => Wiki("test.wikipedia.org", stub)) shouldBe HttpClient.userAgentFromEnv
+    sentUserAgent(stub =>
+      LegacyWiki("test.wikipedia.org", stub)
+    ) shouldBe HttpClient.userAgentFromEnv
   }
 
   it should "send an overridden User-Agent" in {
     val agent = "ExampleBot/1.0 (https://example.org/ExampleBot)"
     sentUserAgent { stub =>
-      new Wiki("test.wikipedia.org", stub) { override def userAgent: String = agent }
+      new LegacyWiki("test.wikipedia.org", stub) { override def userAgent: String = agent }
     } shouldBe agent
   }
 }

@@ -25,12 +25,20 @@ lazy val core = project
   .settings(
     integrationSettings,
     name := "mediawiki4s-core",
+    // sbt forbids core(test) -> testkit -> core, so core's tests compile the kit's sources
+    Test / unmanagedSourceDirectories +=
+      (ThisBuild / baseDirectory).value / "testkit" / "src" / "main" / "scala",
     libraryDependencies ++= Seq(
       "com.softwaremill.sttp.client4" %% "core" % SttpVersion,
       "com.softwaremill.sttp.client4" %% "upickle" % SttpVersion,
       "org.scalatest" %% "scalatest" % ScalaTestVersion % Test
     )
   )
+
+lazy val testkit = project
+  .in(file("testkit"))
+  .dependsOn(core)
+  .settings(name := "mediawiki4s-testkit")
 
 lazy val cats = project
   .in(file("cats"))
@@ -75,7 +83,7 @@ lazy val pekko = project
 
 lazy val root = project
   .in(file("."))
-  .aggregate(core, cats, zio, pekko)
+  .aggregate(core, testkit, cats, zio, pekko)
   .settings(publish / skip := true)
 
 // Extract dependency source jars to target/dep-sources/ as plain .scala/.java files.

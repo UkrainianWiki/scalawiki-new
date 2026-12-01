@@ -3,7 +3,7 @@ package ua.org.wikimedia.mediawiki4s.action
 import cats.effect.IO
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
-import ua.org.wikimedia.mediawiki4s.{ApiError, CatsEffectTestHelpers, TestFixtures, Wiki}
+import ua.org.wikimedia.mediawiki4s.{ApiError, CatsEffectTestHelpers, TestFixtures, LegacyWiki}
 import ua.org.wikimedia.mediawiki4s.cats.syntax._
 
 class CategoryMembersCatsSpec extends AnyFlatSpec with Matchers with CatsEffectTestHelpers {
@@ -20,7 +20,7 @@ class CategoryMembersCatsSpec extends AnyFlatSpec with Matchers with CatsEffectT
     .whenRequestMatches(_.uri.params.get("cmcontinue").contains("page|TOKEN123|456"))
     .thenRespondAdjust(page2Json)
 
-  private val wikiIO = Wiki[IO]("test.wikipedia.org", ioStubInstance)
+  private val wikiIO = LegacyWiki[IO]("test.wikipedia.org", ioStubInstance)
 
   "categoryMembersStream" should "emit all members from both pages" in {
     val result = wikiIO.categoryMembersStream("Category:Test").compile.toList.unsafeRunSync()
@@ -42,7 +42,7 @@ class CategoryMembersCatsSpec extends AnyFlatSpec with Matchers with CatsEffectT
     val singlePageStub = ioStub
       .whenRequestMatches(_.uri.params.get("cmcontinue").isEmpty)
       .thenRespondAdjust(page1Json)
-    val wiki2 = Wiki[IO]("test.wikipedia.org", singlePageStub)
+    val wiki2 = LegacyWiki[IO]("test.wikipedia.org", singlePageStub)
     val result = wiki2.categoryMembersStream("Category:Test").take(2).compile.toList.unsafeRunSync()
     result should have size 2
     result.map(_.title) shouldBe List("Article One", "Article Two")
@@ -52,7 +52,8 @@ class CategoryMembersCatsSpec extends AnyFlatSpec with Matchers with CatsEffectT
     val stub = ioStub.whenAnyRequest.thenRespondAdjust(
       TestFixtures.loadFixture("/errors", "invalidcategory")
     )
-    val result = Wiki[IO]("test.wikipedia.org", stub).categoryMembers("Foo").attempt.unsafeRunSync()
+    val result =
+      LegacyWiki[IO]("test.wikipedia.org", stub).categoryMembers("Foo").attempt.unsafeRunSync()
     result.left.toOption.get match {
       case error: ApiError => error.code shouldBe "invalidcategory"
       case other           => fail(s"expected ApiError, got $other")

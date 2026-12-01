@@ -2,7 +2,7 @@ package ua.org.wikimedia.mediawiki4s.cats
 
 import fs2.{Chunk, Stream}
 import sttp.model.Uri
-import ua.org.wikimedia.mediawiki4s.Wiki
+import ua.org.wikimedia.mediawiki4s.LegacyWiki
 import ua.org.wikimedia.mediawiki4s.model.{
   CategoryMember,
   CategoryMembersResponse,
@@ -15,11 +15,11 @@ import scala.language.implicitConversions
 object syntax extends CatsSyntax
 
 trait CatsSyntax {
-  implicit final def wikiCatsSyntax[F[_]](wiki: Wiki[F]): WikiCatsSyntax[F] =
+  implicit final def wikiCatsSyntax[F[_]](wiki: LegacyWiki[F]): WikiCatsSyntax[F] =
     new WikiCatsSyntax(wiki)
 }
 
-final class WikiCatsSyntax[F[_]](private val wiki: Wiki[F]) {
+final class WikiCatsSyntax[F[_]](private val wiki: LegacyWiki[F]) {
 
   /** Stream category members lazily, one API page per fs2 chunk.
     *

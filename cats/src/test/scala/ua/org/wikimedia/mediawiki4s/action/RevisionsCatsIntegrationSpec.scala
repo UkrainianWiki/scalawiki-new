@@ -6,7 +6,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.tags.Slow
 import sttp.client4.httpclient.cats.HttpClientCatsBackend
-import ua.org.wikimedia.mediawiki4s.{Integration, Wiki}
+import ua.org.wikimedia.mediawiki4s.{Integration, LegacyWiki}
 import ua.org.wikimedia.mediawiki4s.cats.syntax._
 
 @Slow
@@ -19,7 +19,7 @@ class RevisionsCatsIntegrationSpec extends AnyFlatSpec with Matchers {
     val pages = HttpClientCatsBackend
       .resource[IO]()
       .use { backend =>
-        val wiki = Wiki[IO](host, backend)
+        val wiki = LegacyWiki[IO](host, backend)
         wiki.revisionsStreamByTitle(Seq(title), limit = 2).take(1).compile.toList
       }
       .unsafeRunSync()
