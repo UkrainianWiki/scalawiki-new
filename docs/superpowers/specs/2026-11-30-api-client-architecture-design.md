@@ -224,7 +224,12 @@ object ApiRequest:
   * The query engine makes one exception: a prop module may decline its own continuation, and the
   * engine then drops its keys and adds the module to the finished list of `continue`. `imageinfo`
   * declines `iistart`, because the server continues a file's versions only when a request holds
-  * one file. */
+  * one file.
+  *
+  * A continuation handed out by the query engine also carries the reserved key `mediawiki4s-batch`,
+  * which is never sent: `{offset}` or `{offset}:{size}`, the position in an explicit page set, so
+  * that a stored continuation resumes in a fresh pager. A continuation that `fragments` takes
+  * inside a batch ends in `/partial` and resumes `fragments` only. */
 opaque type Continuation = Map[String, String]
 
 final case class ApiResponse(
