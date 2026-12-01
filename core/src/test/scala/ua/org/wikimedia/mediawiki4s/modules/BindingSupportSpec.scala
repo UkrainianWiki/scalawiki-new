@@ -2,10 +2,12 @@ package ua.org.wikimedia.mediawiki4s.modules
 
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
+import ua.org.wikimedia.mediawiki4s.Wiki
 import ua.org.wikimedia.mediawiki4s.api.ApiResponse
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Flag, Multi, Single}
 import ua.org.wikimedia.mediawiki4s.model.PageLink
-import ua.org.wikimedia.mediawiki4s.query.PropModule
+import ua.org.wikimedia.mediawiki4s.query.{Fields, Gate, PropModule}
+import ua.org.wikimedia.mediawiki4s.testkit.{ScriptedBackend, TestWiki}
 
 import BindingSupport.{FixedRows, SelectedRows, propParameter, selectedList, sized}
 
@@ -54,7 +56,7 @@ class BindingSupportSpec extends AnyFlatSpec with Matchers:
 
   "SelectedRows" should "decode the rows under its key through the fields and append on merge" in {
     val module: PropModule["categories", Vector[Categories.title.Row]] =
-      SelectedRows("categories", "categories", Categories.title, () => Vector("a" -> Flag))
+      SelectedRows("categories", "categories", meta, Categories.title, () => Vector("a" -> Flag))
     module.name shouldBe "categories"
     module.params shouldBe Vector("a" -> Flag)
     val rows = module.decode(obj("""{"categories":[{"ns":14,"title":"Category:A"}]}"""))
@@ -68,6 +70,7 @@ class BindingSupportSpec extends AnyFlatSpec with Matchers:
     val module = SelectedRows(
       "categories",
       "categories",
+      meta,
       Categories.title,
       () =>
         built += 1
@@ -81,7 +84,7 @@ class BindingSupportSpec extends AnyFlatSpec with Matchers:
 
   "FixedRows" should "read the rows under its key and append on merge" in {
     val module: PropModule["links", Vector[PageLink]] =
-      FixedRows("links", "links", () => Vector("pllimit" -> Single("max")))
+      FixedRows("links", "links", LinksParams.meta, () => Vector("pllimit" -> Single("max")))
     module.params shouldBe Vector("pllimit" -> Single("max"))
     val rows = module.decode(obj("""{"links":[{"ns":0,"title":"A"},{"ns":12,"title":"Help:B"}]}"""))
     rows shouldBe Vector(PageLink(0, "A"), PageLink(12, "Help:B"))
@@ -90,14 +93,14 @@ class BindingSupportSpec extends AnyFlatSpec with Matchers:
 
   it should "read no rows for an absent or null key" in {
     val module: PropModule["links", Vector[PageLink]] =
-      FixedRows("links", "links", () => Vector.empty)
+      FixedRows("links", "links", LinksParams.meta, () => Vector.empty)
     module.decode(obj("""{"title":"Example"}""")) shouldBe empty
     module.decode(obj("""{"links":null}""")) shouldBe empty
   }
 
   it should "name the key for every malformed shape" in {
     val module: PropModule["links", Vector[PageLink]] =
-      FixedRows("links", "links", () => Vector.empty)
+      FixedRows("links", "links", LinksParams.meta, () => Vector.empty)
     def failure(json: String): String =
       (the[IllegalArgumentException] thrownBy module.decode(obj(json))).getMessage
     failure("""{"links":5}""") shouldBe "links is not an array: 5"
@@ -150,4 +153,86 @@ class BindingSupportSpec extends AnyFlatSpec with Matchers:
     list.params
     list.request
     built shouldBe 2
+  }
+
+  "propParameter" should "refuse a value the module's prop does not take, naming it and the module" in {
+    val e = the[IllegalArgumentException] thrownBy
+      propParameter(AllUsersParams.meta, Users.identity ++ Users.emailable, Vector.empty)
+    e.getMessage shouldBe
+      "query+allusers: auprop has no value emailable, which the selection needs; it takes " +
+      "blockinfo, centralids, editcount, groups, implicitgroups, registration, rights. Name a " +
+      "value the snapshot lacks (an extension's) in the params' own prop too: " +
+      "param(\"auprop\", ParamValue.Multi(Seq(\"emailable\")))"
+  }
+
+  /** A field that an extension's prop value brings. */
+  private val extension = Fields.optional[String]("exampleid", Gate.anyOf("exampleext"))
+
+  it should "accept a value the params name in their own prop, and still send the selection" in {
+    val selection = Users.identity ++ Users.editcount ++ extension
+    val named = UsersParams().param("usprop", Multi(Seq("exampleext"))).users("ExampleUser")
+    propParameter(UsersParams.meta, selection, named.toParams) shouldBe Vector(
+      "usprop" -> Multi(Seq("editcount", "exampleext")),
+      "ususers" -> Multi(Seq("ExampleUser"))
+    )
+    val single = UsersParams().param("usprop", Single("gender|exampleext"))
+    propParameter(UsersParams.meta, selection, single.toParams) shouldBe
+      Vector("usprop" -> Multi(Seq("editcount", "exampleext")))
+    an[IllegalArgumentException] should be thrownBy
+      propParameter(UsersParams.meta, selection, UsersParams().users("ExampleUser").toParams)
+  }
+
+  it should "accept any value of an open prop" in {
+    val open = meta.copy(parameters =
+      meta.parameters.map(p => if p.name == "prop" then p.copy(open = true) else p)
+    )
+    propParameter(open, Categories.title ++ extension, Vector.empty) shouldBe
+      Vector("clprop" -> Multi(Seq("exampleext")))
+  }
+
+  it should "refuse an unknown value inside F on every path into it, sending nothing" in {
+    val backend = ScriptedBackend.sync()
+    val wiki = Wiki(TestWiki.config, backend)
+    val bogus = Fields.optional[String]("bogus", Gate.anyOf("nosuchprop"))
+    def pages[R](module: PropModule[?, R]) =
+      () => wiki.query.titles(Seq("File:A.png")).prop(module).pages.all
+    val paths: Seq[(String, () => Any)] = Seq(
+      "categories" -> pages(Categories(bogus)),
+      "langlinks" -> pages(LangLinks(bogus)),
+      "info" -> pages(Info(bogus)),
+      "revisions" -> pages(Revisions(bogus)),
+      "imageinfo" -> pages(ImageInfo(bogus)),
+      "revisions" -> (() => wiki.pager(Revisions.history("A", bogus)).all),
+      "imageinfo" -> (() => wiki.pager(ImageInfo.history("File:A.png", bogus)).all),
+      "users" -> (() => wiki.pager(Users.byNames(Seq("ExampleUser"), bogus)).all),
+      "users" -> (() => wiki.pager(Users(UsersParams().userids(1L), bogus)).all),
+      "allusers" -> (() => wiki.pager(AllUsers(bogus)).all),
+      "allusers" -> (() => wiki.pager(AllUsers.active(bogus)).all),
+      "usercontribs" -> (() => wiki.pager(UserContribs.byUser("ExampleUser", bogus)).all)
+    )
+    paths.foreach { (module, run) =>
+      val e = the[IllegalArgumentException] thrownBy run()
+      withClue(s"$module: ") {
+        e.getMessage should (include(s"+$module:") and include("no value nosuchprop"))
+      }
+    }
+    backend.sent shouldBe empty
+    backend.assertExhausted()
+  }
+
+  "SelectedRows and FixedRows" should "refuse a continue the caller set, naming it" in {
+    val rows = SelectedRows(
+      "categories",
+      "categories",
+      meta,
+      Categories.title,
+      () => CategoriesParams().continue("1|A").toParams
+    )
+    (the[IllegalArgumentException] thrownBy rows.params).getMessage shouldBe
+      "clcontinue is set: the query engine continues prop=categories itself; resume a query " +
+      "from its pager's continuation instead"
+    val fixed: PropModule["links", Vector[PageLink]] =
+      FixedRows("links", "links", LinksParams.meta, () => LinksParams().continue("1|0|A").toParams)
+    (the[IllegalArgumentException] thrownBy fixed.params).getMessage should
+      startWith("plcontinue is set: ")
   }

@@ -57,6 +57,7 @@ object LangLinks:
     SelectedRows(
       "langlinks",
       "langlinks",
+      LangLinksParams.meta,
       fields,
       () =>
         propParameter(LangLinksParams.meta, fields, sized(LangLinksParams.meta, params.toParams))

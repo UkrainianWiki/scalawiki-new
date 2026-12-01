@@ -66,6 +66,7 @@ object Categories:
     SelectedRows(
       "categories",
       "categories",
+      CategoriesParams.meta,
       fields,
       () =>
         propParameter(CategoriesParams.meta, fields, sized(CategoriesParams.meta, params.toParams))

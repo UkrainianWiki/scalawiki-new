@@ -188,7 +188,13 @@ object ImageInfo:
       fields: Fields[N, V],
       params: ImageInfoParams = ImageInfoParams()
   ): PropModule["imageinfo", Vector[RowOf[N, V]]] =
-    new SelectedRows("imageinfo", "imageinfo", fields, () => wire(fields, params.toParams)):
+    new SelectedRows(
+      "imageinfo",
+      "imageinfo",
+      ImageInfoParams.meta,
+      fields,
+      () => wire(fields, params.toParams)
+    ):
       /** `iistart` continues one file's versions, and the server sets it only when the request
         * holds exactly one file; following it would make the result depend on how the page set is
         * chunked. `iicontinue`, between the files of a request, is followed.

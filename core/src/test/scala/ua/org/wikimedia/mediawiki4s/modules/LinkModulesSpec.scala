@@ -234,3 +234,28 @@ class LinkModulesSpec extends AnyFlatSpec with Matchers:
       .map(_.params) shouldBe
       Vector(Vector("generator" -> Single("links"), "gpllimit" -> Single("5")))
   }
+
+  "The link-style props" should "refuse a caller's continue in the prop form inside F, sending nothing" in {
+    val backend = ScriptedBackend.sync()
+    val wiki = Wiki(TestWiki.config, backend)
+    def failure[R](module: ua.org.wikimedia.mediawiki4s.query.PropModule[?, R]): String =
+      (the[IllegalArgumentException] thrownBy
+        wiki.query.titles(Seq("A")).prop(module).pages.all).getMessage
+    failure(Links(LinksParams().continue("1|0|A"))) should
+      startWith("plcontinue is set: the query engine continues prop=links itself")
+    failure(Templates(TemplatesParams().continue("1|10|A"))) should
+      startWith("tlcontinue is set: the query engine continues prop=templates itself")
+    failure(Images(ImagesParams().continue("1|A.png"))) should
+      startWith("imcontinue is set: the query engine continues prop=images itself")
+    failure(Categories(Categories.title, CategoriesParams().continue("1|A"))) should
+      startWith("clcontinue is set: the query engine continues prop=categories itself")
+    failure(LangLinks(LangLinks.link, LangLinksParams().continue("1|de"))) should
+      startWith("llcontinue is set: the query engine continues prop=langlinks itself")
+    backend.sent shouldBe empty
+    backend.assertExhausted()
+  }
+
+  it should "leave a continue in the generator form as it is" in {
+    Links.generator(LinksParams().continue("1|0|A")).generatorParams shouldBe
+      Vector("generator" -> Single("links"), "gplcontinue" -> Single("1|0|A"))
+  }

@@ -121,3 +121,14 @@ class InfoSpec extends AnyFlatSpec with Matchers:
       "Wiki(TestWiki.config, ScriptedBackend.sync()).query.titles(Seq(\"A\")).prop(Info()).pages.all.collect { case Found(_, _, _, p, _) => p.revisions }"
     ).head.message should include("value revisions is not a member of")
   }
+
+  it should "refuse a caller's incontinue inside F, sending nothing" in {
+    val backend = ScriptedBackend.sync()
+    val query =
+      wiki(backend).query.titles(Seq("A")).prop(Info(Info.url, InfoParams().continue("7"))).pages
+    (the[IllegalArgumentException] thrownBy query.all).getMessage shouldBe
+      "incontinue is set: the query engine continues prop=info itself; resume a query from its " +
+      "pager's continuation instead"
+    backend.sent shouldBe empty
+    backend.assertExhausted()
+  }

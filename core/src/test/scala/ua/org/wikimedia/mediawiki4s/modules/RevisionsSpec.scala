@@ -368,3 +368,14 @@ class RevisionsSpec extends AnyFlatSpec with Matchers:
       .all should have size 1
     backend.assertExhausted()
   }
+
+  it should "refuse a caller's rvcontinue in the prop form inside F, sending nothing" in {
+    val (backend, wiki) = setup()
+    val pager =
+      wiki.query.titles(Seq("A")).prop(Revisions(meta, RevisionsParams().continue("1|2"))).pages
+    intercept[IllegalArgumentException](pager.all).getMessage shouldBe
+      "rvcontinue is set: the query engine continues prop=revisions itself; resume a query from " +
+      "its pager's continuation instead"
+    backend.sent shouldBe empty
+    backend.assertExhausted()
+  }

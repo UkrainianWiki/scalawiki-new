@@ -74,3 +74,16 @@ class CategoryInfoSpec extends AnyFlatSpec with Matchers:
     )
     backend.assertExhausted()
   }
+
+  it should "refuse a caller's cicontinue inside F, sending nothing" in {
+    val backend = ScriptedBackend.sync()
+    val query = Wiki(TestWiki.config, backend).query
+      .titles(Seq("Category:Example"))
+      .prop(CategoryInfo(CategoryInfoParams().continue("Example")))
+      .pages
+    (the[IllegalArgumentException] thrownBy query.all).getMessage shouldBe
+      "cicontinue is set: the query engine continues prop=categoryinfo itself; resume a query " +
+      "from its pager's continuation instead"
+    backend.sent shouldBe empty
+    backend.assertExhausted()
+  }

@@ -173,7 +173,13 @@ object Revisions:
       fields: Fields[N, V],
       params: RevisionsParams = RevisionsParams()
   ): PropModule["revisions", Vector[RowOf[N, V]]] =
-    new SelectedRows("revisions", "revisions", fields, () => propForm(fields, params)):
+    new SelectedRows(
+      "revisions",
+      "revisions",
+      RevisionsParams.meta,
+      fields,
+      () => propForm(fields, params)
+    ):
       override def pageLimit: Option[Int] = Option.when(fields.values("content"))(ContentPageLimit)
 
   /** The revisions of one page, latest first unless `params` set `dir(RevisionsParams.Dir.Newer)`;

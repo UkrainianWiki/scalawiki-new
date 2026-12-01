@@ -15,7 +15,7 @@ export generated.LinksParams
 object Links:
 
   def apply(params: LinksParams = LinksParams().limitMax()): PropModule["links", Vector[PageLink]] =
-    FixedRows("links", "links", () => params.toParams)
+    FixedRows("links", "links", LinksParams.meta, () => params.toParams)
 
   /** The pages linked to by the queried pages, as a generator of a query. */
   def generator(params: LinksParams = LinksParams().limitMax()): GeneratorModule =

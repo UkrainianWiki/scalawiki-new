@@ -19,7 +19,7 @@ object Templates:
   def apply(
       params: TemplatesParams = TemplatesParams().limitMax()
   ): PropModule["templates", Vector[PageLink]] =
-    FixedRows("templates", "templates", () => params.toParams)
+    FixedRows("templates", "templates", TemplatesParams.meta, () => params.toParams)
 
   /** The templates the queried pages transclude, as a generator of a query. */
   def generator(params: TemplatesParams = TemplatesParams().limitMax()): GeneratorModule =

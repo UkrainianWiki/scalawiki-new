@@ -90,7 +90,10 @@ object Info:
     def name: "info" = "info"
 
     def params: Vector[(String, ParamValue)] =
-      BindingSupport.propParameter(InfoParams.meta, fields, options.toParams)
+      BindingSupport.propForm(
+        InfoParams.meta,
+        BindingSupport.propParameter(InfoParams.meta, fields, options.toParams)
+      )
 
     def decode(page: ujson.Obj): RowOf[N, V] = fields.decode(page)
 

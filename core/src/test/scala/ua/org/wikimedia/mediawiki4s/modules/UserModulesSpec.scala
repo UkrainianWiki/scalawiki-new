@@ -439,3 +439,12 @@ class UserModulesSpec extends AnyFlatSpec with Matchers:
     typeCheckErrors("UserContribs.default ++ UserContribs.ids").head.message should
       include("selected twice")
   }
+
+  "AllUsers" should "refuse a property only list=users knows inside F, sending nothing" in {
+    val backend = ScriptedBackend.sync()
+    val pager = Wiki(TestWiki.config, backend).pager(AllUsers(Users.identity ++ Users.emailable))
+    val message = (the[IllegalArgumentException] thrownBy pager.all).getMessage
+    message should startWith("query+allusers: auprop has no value emailable, ")
+    backend.sent shouldBe empty
+    backend.assertExhausted()
+  }

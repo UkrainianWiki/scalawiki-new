@@ -17,7 +17,7 @@ object Images:
   def apply(
       params: ImagesParams = ImagesParams().limitMax()
   ): PropModule["images", Vector[PageLink]] =
-    FixedRows("images", "images", () => params.toParams)
+    FixedRows("images", "images", ImagesParams.meta, () => params.toParams)
 
   /** The files the queried pages use, as a generator of a query. */
   def generator(params: ImagesParams = ImagesParams().limitMax()): GeneratorModule =
