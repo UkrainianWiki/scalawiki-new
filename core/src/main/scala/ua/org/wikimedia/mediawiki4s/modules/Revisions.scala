@@ -29,9 +29,7 @@ final class RevisionsParams private (private val entries: Vector[(String, ParamV
   /** The server's ceiling per request; only for [[Revisions.history]]. */
   def limitMax: RevisionsParams = set("rvlimit", Single("max"))
 
-  /** `newer` (oldest first) or `older` (latest first, the default); only for
-    * [[Revisions.history]].
-    */
+  /** `newer` (oldest first) or `older` (latest first, default); only for [[Revisions.history]]. */
   def dir(value: String): RevisionsParams = set("rvdir", Single(value))
 
   def toParams: Vector[(String, ParamValue)] = entries

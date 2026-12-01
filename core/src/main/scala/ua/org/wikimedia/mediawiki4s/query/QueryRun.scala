@@ -135,7 +135,7 @@ private[mediawiki4s] final class QueryRun[F[_], R](
 
   private def batchStep(continuation: Option[Continuation]): F[Batch[QueryBatch[R]]] =
     prepared(continuation, insideBatch = false) {
-      case (None, _) => monad.unit(Batch(Vector.empty, None, Nil))
+      case (None, _)             => monad.unit(Batch(Vector.empty, None, Nil))
       case (Some(chunk), server) =>
         type State = (Option[Continuation], Acc, Set[Continuation])
         wiki.runtime.loop[State, Batch[QueryBatch[R]]]((server, emptyAcc, server.toSet)) {
@@ -178,13 +178,12 @@ private[mediawiki4s] final class QueryRun[F[_], R](
     */
   private def unmarked(value: String, insideBatch: Boolean): String =
     def bad(why: String) = throw IllegalArgumentException(s"$ChunkKey=$value: $why")
-    value.split("/", -1) match
-      case Array(position) => position
-      case Array(position, marker) if position.nonEmpty && s"/$marker" == PartialMarker =>
-        if !insideBatch then
-          bad("a continuation taken inside a batch resumes fragments only, not pages or batches")
-        position
-      case _ => bad(s"not {position} or {position}$PartialMarker")
+    val position = value.stripSuffix(PartialMarker)
+    if position.isEmpty || position.contains('/') then
+      bad(s"not {position} or {position}$PartialMarker")
+    if position != value && !insideBatch then
+      bad("a continuation taken inside a batch resumes fragments only, not pages or batches")
+    position
 
   /** The chunk at `position`, the unmarked part of `value`; a malformed position fails with
     * `IllegalArgumentException`.

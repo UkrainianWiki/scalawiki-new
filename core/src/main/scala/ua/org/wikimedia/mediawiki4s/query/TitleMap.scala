@@ -57,8 +57,6 @@ object TitleMap:
       pairs("normalized"),
       pairs("converted"),
       entries("redirects")
-        .map(e =>
-          from(e) -> Redirect(e("to").str, opt(e, "tofragment"), opt(e, "tointerwiki"))
-        )
+        .map(e => from(e) -> Redirect(e("to").str, opt(e, "tofragment"), opt(e, "tointerwiki")))
         .toMap
     )
