@@ -301,6 +301,12 @@ class SnapshotSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll:
       message.linesIterator.size shouldBe 1
     broken("manifest.json", "{") should include("manifest.json")
     broken("manifest.json", "{}") should include("manifest.json")
+    val bad = broken(
+      "manifest.json",
+      """{"date":"2026-11-30","droppedKeys":[],"mediawiki":"1.43.13\\n@example","modules":[],"set":"x","source":"s"}"""
+    )
+    bad should (include("manifest.json") and include("not a version"))
+    bad should not include "@example"
     broken("modules/query+samples.json", "[") should include("modules/query+samples.json")
     broken("modules/query+samples.json", "{}") should include("modules/query+samples.json")
   }

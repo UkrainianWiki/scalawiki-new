@@ -12,16 +12,154 @@ The hooks need `python3` (or `python`) 3.8+ on the `PATH`; see [Private strings]
 
 ## CI
 
-Two jobs run on every pull request and on every push to `main`:
+Three jobs run on every pull request and on every push to `main`:
 
 - `private-strings` refuses personal data and local paths; see [Private strings](#private-strings).
 - `build` runs the commands a contributor runs locally, one step each, so the failing stage is
   visible: `sbt scalafmtCheckAll scalafmtSbtCheck` (sources and build files), `sbt Test/compile`,
   `sbt test`. It uses no secrets, so it also runs for a pull request from a fork. A newer push to a
   pull request replaces its run; every push to `main` is verified.
+- `generated` regenerates the request classes with `sbt generateModules` and fails on any modified,
+  added or deleted file; see [Generated code](#generated-code). It needs no container and no secret.
+
+The workflow `Snapshot refresh` runs only when a maintainer starts it; see
+[Generated code](#generated-code).
 
 Tests that call a live wiki are tagged `Integration` and run only with `MEDIAWIKI4S_INTEGRATION=1`.
 No workflow sets it, so they never run in CI.
+
+## Generated code
+
+The request classes under `core/src/main/scala/ua/org/wikimedia/mediawiki4s/modules/generated` and
+their examples under `core/src/test/scala/ua/org/wikimedia/mediawiki4s/modules/generated` are
+generated from the snapshots in `snapshots/`. A generated file is never edited by hand: change the
+snapshot or the generator, run `sbt generateModules`, and commit the generated files on their own,
+apart from the hand-written change. A snapshot file is never edited by hand either: it is what the
+crawl recorded.
+
+`sbt generateModules` runs the `codegen` project (`codegen/run generate`), then `scalafmtAll`. For
+every `snapshots/{set}/` that has a `set.json` it writes one `{Module}Params.scala` per module that
+is neither internal nor a format, the set's registry (`ModuleRegistry` for `core`) and, under the
+set's `testOutput`, `{registry}Examples.scala`. Each file starts with a header that names its
+snapshot file. Everything is checked before anything is written: the generator changes only `.scala`
+files in its output directories, removes the ones it no longer generates, and stops on a `.scala`
+file there without its header, on a symbolic link and on file names that differ only in case. The
+same snapshot, name files and generator give byte-identical files.
+
+`snapshots/{set}/` holds `set.json` (hand-kept), `manifest.json` (the set, its source, the MediaWiki
+version, the date, the module paths and `droppedKeys`) and one normalised `modules/{path}.json` per module, with sorted
+keys and without help texts. The crawl that writes them,
+`MEDIAWIKI4S_CONTAINER=1 sbt "snapshotParamInfo core"`, reads `paraminfo` anonymously from the stock
+container (`scripts/mediawiki-container.sh up`; the endpoint from `MEDIAWIKI4S_CONTAINER_URL`, by
+default `http://localhost:8080/api.php`), refuses an endpoint that is not on a loopback host,
+follows no redirect, and fails when the wiki's version does not match the `mediawiki` of `set.json`.
+An unchanged wiki leaves the tree unchanged.
+
+The `generated` job of the `Build` workflow runs `sbt generateModules` on the pull request and fails
+when `git status` then shows any modified or untracked file: generated sources that differ from the
+snapshot, or a source file that is not formatted (`sbt generateModules` also formats). Run
+`sbt generateModules` locally on Java 21 (Temurin), the major version CI uses: the generator escapes
+characters by the JDK's Unicode tables, so another major could render a different file and the job
+would fail for a tree that is up to date. The job name `generated` is stable, so a branch ruleset can
+require it.
+
+The snapshot is refreshed by the `Snapshot refresh` workflow, which a maintainer starts by hand from
+the Actions page, on `main`. It starts the stock container, records `paraminfo`, regenerates, and
+when anything changed pushes the branch `snapshot-refresh`, opens or updates a pull request and
+starts `Build` and `Private strings` on that branch. It stages only `snapshots/` and the generated
+directories named by each `snapshots/*/set.json`, and fails if anything else is modified. The branch
+is force-pushed on every run, so a commit of a person's on `snapshot-refresh` would be lost: the
+workflow refuses to push while the branch has a commit, not on `main`, whose author is not the
+workflow's own (`snapshot-refresh@example.org`). Merge or remove such commits before the next run;
+to fix a refresh, commit the fix to a branch of your own, not to `snapshot-refresh`. The pull
+request body names the run that made it and the MediaWiki version, which must be a plain
+`1.43.13`-style number.
+
+The repository owner has to enable "Allow GitHub Actions to create and approve pull requests"
+(Settings, Actions, General, Workflow permissions) before the workflow can open its pull request;
+until then a run pushes the branch and fails at that step. To run it weekly, once the setting is on,
+add this under `on:` in `.github/workflows/snapshot-refresh.yml` (it is left out so that no scheduled
+run fails before the setting exists):
+
+```yaml
+  schedule:
+    - cron: "17 4 * * 1"
+```
+
+Also for the owner: no ruleset may block the workflow's token from creating or force-pushing
+`snapshot-refresh`, and, because that branch is force-pushed, a ruleset that requires approval
+should dismiss stale approvals on new pushes (or require approval of the most recent push).
+
+### The name files
+
+Two files in `codegen/src/main/resources/` are kept by hand. Both are tab-separated, one entry per
+line, sorted (as plain text, by the whole line) and without duplicates; a line that starts with `#`
+and a blank line are skipped; an error names the line number.
+
+- `module-names.tsv`: `{module path}<TAB>{class name}`. Without a line a module's class is its name
+  capitalised (`categorymembers` would give `CategorymembersParams`), because the API's names have
+  no word boundaries. The class name is an identifier that starts with a capital and equals,
+  ignoring case, the path's last segment or, to tell two modules apart, all the path's segments
+  joined (`QueryTokens` for `query+tokens`); `Params` is appended to it.
+- `open-enums.tsv`: `{family}<TAB>{module path glob}<TAB>{parameter name glob}`. The enumeration of
+  a parameter that a line matches stays open (its setter takes a string too, and its enum has
+  `Other`): use it for values that depend on a wiki's configuration or extensions (tags, content
+  models, groups, rights). The family names the kind of value for the reader; in a glob `*` is any
+  text, `?` one character and everything else literal; the parameter name is the unprefixed one,
+  with a template's `{var}`. `NameFilesSpec` fails for a line that matches no parameter of the core
+  snapshot, so a line that only another version or an extension needs is kept as a comment line
+  under the heading at the end of the file.
+
+### MediaWiki added or changed a parameter
+
+1. `scripts/mediawiki-container.sh up`, then `MEDIAWIKI4S_CONTAINER=1 sbt "snapshotParamInfo core"`,
+   then `scripts/mediawiki-container.sh down`. Read `git diff snapshots/`: it is the upstream
+   change. A non-empty `droppedKeys` in the manifest means that MediaWiki added a key the snapshot
+   does not know (`module:{key}` or `parameter:{key}`): decide in
+   `codegen/src/main/scala/ua/org/wikimedia/mediawiki4s/codegen/Snapshot.scala` whether it is kept
+   (`ModuleKeys`, `ParameterKeys`) or dropped, and record again.
+2. `sbt generateModules`. Read the diff of the generated files: an added method breaks nothing; a
+   removed or retyped one breaks callers, and the pull request says so.
+3. `sbt test`. A compile error in a binding, or a line from `BindingsOracleSpec`, names the
+   parameter that changed under a hand-written response side: fix that side.
+4. A new module whose name has several words gets a line in `module-names.tsv`; an enumeration
+   whose values depend on configuration gets a line in `open-enums.tsv`. When the generator stops
+   because two names collide, its message says which file to change. Regenerate.
+5. Commit the snapshot and the generated files together as
+   `chore: refresh the paraminfo snapshot and regenerate` (the message `Snapshot refresh` uses), and
+   the hand-written fixes after it, in commits of their own.
+6. A parameter or value that only a newer MediaWiki has is sent with `param(wireName, value)` until
+   the minimum version moves.
+
+### A second snapshot set
+
+Create `snapshots/{set}/set.json` with:
+
+- `source`: `stock-container` for the local container; any other value is a live wiki, whose
+  endpoint the crawl takes as an argument;
+- `mediawiki` (optional): the version the wiki must report, such as `1.43`;
+- `moduleSources`: the `source` values that `paraminfo` reports for the modules to keep
+  (`MediaWiki` for core);
+- `package`: under `ua.org.wikimedia.mediawiki4s`, because the generated classes use the
+  package-private `ParamsSupport`;
+- `output` and `testOutput`: directories inside the repository, one per set and kind;
+- `registry`: the name of the registry object, which must not be a module's class name.
+
+Then run `sbt "snapshotParamInfo {set} {endpoint}"` with an operator contact in
+`MEDIAWIKI4S_USER_AGENT` (the crawl of a live wiki refuses to start without it), then
+`sbt generateModules`. The generator and the `generated` job pick the set up without a change; the
+`Snapshot refresh` workflow records `core` only.
+
+### Adding a field to a selection
+
+A response type never uses `Option` to mean "this prop was not requested": a module with selectable
+props takes a `Fields` selection, one `Fields` value per prop value, and a field that was not
+selected does not compile. Inside a selection a field is plain when the server always sends it for
+that prop, `Boolean` for a flag, and `Option` only when the server can omit it for a selected prop.
+Which of these applies is decided by reading the module's PHP source in MediaWiki, at the minimum
+version, not by a recording, which cannot show an omission; the field's scaladoc
+gives the reason. An empty string or 0 that means "none" reads as `None`. The selection's prop
+value must be one the module's generated metadata lists, or the binding refuses it.
 
 ## Tests that write
 

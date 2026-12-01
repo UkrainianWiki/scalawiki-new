@@ -29,6 +29,18 @@
 - A step marked **Owner action** is performed by the repository owner. The implementer prepares what it needs, asks, and waits; the implementer never registers a namespace, creates a key, adds a secret, pushes a tag, posts on a wiki or renames the repository.
 - Out of scope: the REST API, a response cache, OAuth 1.0a, a Wikibase datamodel and typed Wikibase edits, wikitext parsing, a bot framework, `{{bots}}` exclusion compliance (the README names it as the caller's responsibility).
 
+## Carried from Project 4
+
+Items Project 4 left open, to be placed in the task that touches the code concerned:
+
+- Keep `singlepageonly` in the snapshot and in `ParamMeta`: the snapshot drops `info`, which carries it, so `Revisions`' list of enumeration-only parameters is kept by hand.
+- Pin `ParamMeta.open` in both directions: no test fails when an enumeration that `open-enums.tsv` opens is generated closed, or the reverse.
+- Split a set's registry and examples into chunks: each is one initialiser today, which a set of a few thousand modules would not compile.
+- A Java facade names the package `modules.generated`: the generated classes live there, and the bindings' `export` does not reach Java.
+- Make `max` for limits a fact of the generator's language-neutral model; the Scala emitter writes it as a literal.
+- Generation runs on the JDK major that CI uses (Temurin 21), because the generator escapes characters by the JDK's Unicode tables; a change of that major regenerates in its own commit.
+- State `Response tier: selected` in the scaladoc of `AllUsers`, `Categories`, `LangLinks`, `UserContribs` and `Users` before the coverage report counts typed modules (Task 12).
+
 ## Review Focus
 
 1. **A pack module called on a wiki that lacks the extension.** Expect `ModuleUnavailable(path)`, never typed rows with empty data and never a bare `badvalue`. Tests in Task 7 (the query engine, `wiki.site.require`), Task 10 (`GlobalUserInfo`, `GlobalUsage`) and Task 11 (`WbGetEntities`).
@@ -42,7 +54,7 @@
 - **Per-action error types exist only for the four writes that take a token** (`MoveError`, `DeleteError`, `UndeleteError`, `ProtectError`), in the shape of `EditError`. Reads (`parse`, `expandtemplates`, `compare`, the lists) and `purge` fail with `ApiError`.
 - **`LogEvent`, `ParseResult`, `ExpandResult`, `CompareResult`, `MoveResult.Moved` and the Wikibase models carry `raw`**, because their payload depends on the log type, the requested props, the pages moved along or the entity type. No other new model holds `ujson`.
 - **`globaluserinfo` lives in the Wikimedia pack** (CentralAuth is not part of MediaWiki core); `userinfo` is the core binding `modules.UserInfo` over `session.UserInfo`.
-- **CirrusSearch needs no pack code.** Its seven modules are all internal; what it adds to `search` are values of `srsort`, `srqiprofile` and `srqdprofile`, which `SearchParams` accepts as strings because Project 4 lists them as open enums.
+- **CirrusSearch needs no pack code.** Its seven modules are all internal; what it adds to `search` are values of `srsort`, which `SearchParams.sort` accepts as a string because Project 4 lists it as an open enum, and the parameters `srqiprofile` and `srqdprofile`, which stock MediaWiki 1.43 lacks, so they are sent with `param(wireName, value)`.
 - **Packs:** directories `ext-wikibase` and `ext-wikimedia`; packages `ua.org.wikimedia.mediawiki4s.wikibase` and `ua.org.wikimedia.mediawiki4s.wikimedia` (generated code in their `generated` subpackage); registries `WikibaseRegistry` and `WikimediaRegistry`.
 - **One `wikimedia` set, recorded from `commons.wikimedia.org` alone.** Commons has every module the pack types or generates (CentralAuth, GlobalUsage, PageImages, TextExtracts, GeoData, PageViewInfo); a merged snapshot would describe a wiki that does not exist, and two sets would generate the same classes twice.
 - **A set selects modules by the `source` that `paraminfo` reports**, which is not always the extension that owns the module: on Wikidata the repository's modules (`wbgetentities`, `wbeditentity`, …) report `WikibaseClient`, and GlobalUsage reports `Global Usage`. This is why a capability check cannot use `siteinfo`.
@@ -77,7 +89,7 @@ Roots: `MAIN` = `core/src/main/scala/ua/org/wikimedia/mediawiki4s`, `TEST` = `co
 | `RES/manage/*.json` | create | shapes of the writes, confirmed against the container |
 | `TEST/modules/{ReadLists,PageContent,PageManagement,ModuleUnavailable}Spec.scala`, `TEST/PageManagementContainerSpec.scala`, `TEST/session/ClientLoginSpec.scala`, `TEST/ClientLoginContainerSpec.scala` | create | the tests named in the tasks |
 | `TEST/modules/GeneratedSetBehaviours.scala` | create (from `GeneratedParamsSpec`) | the round-trip tests of a generated set, shared with the packs |
-| `TEST/modules/{GeneratedParams,BindingsOracle,FixedTierIntegration}Spec.scala`, `TEST/SiteOpsSpec.scala`, `TEST/query/QueryRunSpec.scala`, `TEST/session/CredentialsSpec.scala` | modify | new cases |
+| `TEST/modules/{GeneratedParams,BindingsOracle,ListModulesIntegration}Spec.scala`, `TEST/SiteOpsSpec.scala`, `TEST/query/QueryRunSpec.scala`, `TEST/session/CredentialsSpec.scala` | modify | new cases |
 | `CG/Snapshot.scala`, `CGT/{Snapshot,NameFiles}Spec.scala` | modify | `enumsAsString`; the open-enum list checked against every set |
 | `CG/Coverage.scala`, `CGT/CoverageSpec.scala`, `CG/Main.scala` | create, create, modify | the coverage report and its `coverage` command |
 | `codegen/src/main/resources/{module-names,open-enums}.tsv` | modify | names and open enums of the pack modules |
@@ -126,7 +138,7 @@ grep -lE "def toGeneratorParams" $G/{RecentChanges,AllPages,Backlinks,Search,Log
 grep -cE "^searchprofiles" codegen/src/main/resources/open-enums.tsv
 ```
 
-Expected: 15 paths; `def apply(to: String): MoveParams`, `def apply(title: String): UndeleteParams`, `def apply(protections: Seq[String]): ProtectParams`, `def apply(search: String): SearchParams`, `def apply(text: String): ExpandTemplatesParams`; four files with `toGeneratorParams` (not `LogEventsParams`); a count of 3. Where a generated signature differs (stock 1.43 marks another parameter required), the generated one wins: Tasks 3 to 5 build the same request through it, and their scripted parameter maps do not change.
+Expected: 15 paths; `def apply(to: String): MoveParams`, `def apply(title: String): UndeleteParams`, `def apply(protections: Seq[String]): ProtectParams`, `def apply(search: String): SearchParams`, `def apply(text: String): ExpandTemplatesParams`; four files with `toGeneratorParams` (not `LogEventsParams`); a count of 1 (the other `searchprofiles` lines are comments: stock 1.43 lacks their parameters). Where a generated signature differs (stock 1.43 marks another parameter required), the generated one wins: Tasks 3 to 5 build the same request through it, and their scripted parameter maps do not change.
 - [ ] **Step 3: What Projects 1 to 3 left.** Run:
 
 ```bash
@@ -149,7 +161,7 @@ ls .github/workflows; grep -nE "^  (build|generated):" .github/workflows/build.y
 git grep -lE "^export generated\.[A-Za-z]+Params" -- $M/modules | wc -l; git grep -L "Response tier:" -- $M/modules/*.scala
 ```
 
-Expected: the case class and `write`; `unmatched`; both aliases; both files; `build.yml`, `private-strings.yml`, `snapshot-refresh.yml`; both jobs; 18 binding files with an export; the last command prints only files that are not bindings (`ModuleMeta.scala`).
+Expected: the case class and `write`; `unmatched`; both aliases; both files; `build.yml`, `private-strings.yml`, `snapshot-refresh.yml`; both jobs; 18 binding files with an export; the last command prints the two files that are not bindings (`BindingSupport.scala`, `ModuleMeta.scala`) and the five selection bindings of Project 4 whose scaladoc states no tier yet (`AllUsers.scala`, `Categories.scala`, `LangLinks.scala`, `UserContribs.scala`, `Users.scala`; see "Carried from Project 4").
 - [ ] **Step 5:** Run `ls README.md LICENSE 2>&1; cat project/build.properties; grep -n "ThisBuild / version" build.sbt`. Expected: both files missing; an sbt version below 1.11; the line `ThisBuild / version := "0.1.0-SNAPSHOT"`. If `README.md` or `LICENSE` exists, Tasks 13 and 16 modify it instead of creating it.
 - [ ] **Step 6:** If any expectation fails, stop and report which: this plan does not rebuild what an earlier project should have left.
 
@@ -168,7 +180,7 @@ Not renamed, on purpose: `scripts/check-private-strings.py`, `.githooks/`, `.git
 **Files:**
 - Create: `MAIN/model/{PageRef,SearchHit,LogEvent,RecentChange}.scala`, `MAIN/modules/{LogEvents,RecentChanges,AllPages,Backlinks,Search,UserInfo}.scala`
 - Create (recorded, sanitised): `RES/lists/{logevents,recentchanges,allpages,backlinks,search}.json`
-- Test: `TEST/modules/ReadListsSpec.scala`; lines in `TEST/modules/BindingsOracleSpec.scala` and `TEST/modules/FixedTierIntegrationSpec.scala`
+- Test: `TEST/modules/ReadListsSpec.scala`; lines in `TEST/modules/BindingsOracleSpec.scala` and `TEST/modules/ListModulesIntegrationSpec.scala`
 
 **Interfaces:**
 - Consumes: `ListModule.apply`, `ListModule.generator`, `GeneratorModule` (Project 2); the generated `LogEventsParams`, `RecentChangesParams`, `AllPagesParams`, `BacklinksParams`, `SearchParams`, `UserInfoParams`; `session.UserInfo.request` and `decode` (Project 3).
@@ -203,23 +215,23 @@ Not renamed, on purpose: `scripts/check-private-strings.py`, `.githooks/`, `.git
       logId: Option[Long], logType: Option[String], logAction: Option[String])                 // rcprop=loginfo
 
   // package ua.org.wikimedia.mediawiki4s.modules; each file has `export generated.{Module}Params`
-  /** Response tier: fixed (`model.LogEvent`). Not a generator. */
+  /** Response tier: selected (`model.LogEvent`, read as a selection: see Global Constraints). Not a generator. */
   object LogEvents:
-    def apply(params: LogEventsParams = LogEventsParams().limitMax): ListModule[LogEvent]
-  /** Response tier: fixed (`model.RecentChange`). */
+    def apply(params: LogEventsParams = LogEventsParams().limitMax()): ListModule[LogEvent]
+  /** Response tier: selected (`model.RecentChange`, read as a selection: see Global Constraints). */
   object RecentChanges:
-    def apply(params: RecentChangesParams = RecentChangesParams().limitMax): ListModule[RecentChange] & GeneratorModule
+    def apply(params: RecentChangesParams = RecentChangesParams().limitMax()): ListModule[RecentChange] & GeneratorModule
   /** Response tier: fixed (`model.PageRef`). */
   object AllPages:
-    def apply(params: AllPagesParams = AllPagesParams().limitMax): ListModule[PageRef] & GeneratorModule
+    def apply(params: AllPagesParams = AllPagesParams().limitMax()): ListModule[PageRef] & GeneratorModule
   /** Response tier: fixed (`model.BacklinkPage`). */
   object Backlinks:
     def apply(params: BacklinksParams): ListModule[BacklinkPage] & GeneratorModule
-    def apply(title: String): ListModule[BacklinkPage] & GeneratorModule     // BacklinksParams().title(title).limitMax
-  /** Response tier: fixed (`model.SearchHit`). `searchinfo` stays in the raw tier. */
+    def apply(title: String): ListModule[BacklinkPage] & GeneratorModule     // BacklinksParams().title(title).limitMax()
+  /** Response tier: selected (`model.SearchHit`, read as a selection: see Global Constraints). `searchinfo` stays in the raw tier. */
   object Search:
     def apply(params: SearchParams): ListModule[SearchHit] & GeneratorModule
-    def apply(query: String): ListModule[SearchHit] & GeneratorModule        // SearchParams(query).limitMax
+    def apply(query: String): ListModule[SearchHit] & GeneratorModule        // SearchParams(query).limitMax()
   /** Response tier: fixed (`session.UserInfo`). Sends `uiprop=groups|rights|ratelimits`. */
   object UserInfo:
     def apply(): ApiCall[session.UserInfo]                                   // session.UserInfo.request, session.UserInfo.decode
@@ -240,13 +252,13 @@ Not renamed, on purpose: `scripts/check-private-strings.py`, `.githooks/`, `.git
   - `"AllPages" should "decode pages and follow the continuation"`: `allpages` followed by the same request plus `"apcontinue" -> "x", "continue" -> "-||"` answering `{"batchcomplete":true,"query":{"allpages":[]}}`: `wiki.pager(AllPages()).all shouldBe Vector(PageRef(101L, 0, "Example page"), PageRef(102L, 0, "Example page two"))`; `backend.assertExhausted()`.
   - `"Backlinks" should "decode a redirect with the pages behind it"`: `one(Backlinks(BacklinksParams().title("Example page").redirect().limit(2)), …) shouldBe Vector(BacklinkPage(103L, 0, "Example redirect", true, Vector(PageRef(104L, 0, "Example linker"))), BacklinkPage(105L, 1, "Talk:Example page", false, Vector.empty))`; `Backlinks("Example page").params shouldBe Vector("bltitle" -> Single("Example page"), "bllimit" -> Single("max"))`.
   - `"Search" should "decode a full hit and a bare one"`: the items are `Vector(SearchHit(0, "Example page", 101L, Some(120L), Some(20L), Some("An <span class=\"searchmatch\">example</span> page"), Some(t), Some("<span class=\"searchmatch\">Example</span> page"), None, None), SearchHit(0, "Example page two", 102L, None, None, None, None, None, None, None))`.
-  - `it should "take CirrusSearch values as strings"`: `Search(SearchParams("example").sort("last_edit_desc").qiprofile("popular_inclinks")).params shouldBe Vector("srsearch" -> Single("example"), "srsort" -> Single("last_edit_desc"), "srqiprofile" -> Single("popular_inclinks"))`.
+  - `it should "take CirrusSearch values as strings"`: `Search(SearchParams("example").sort("last_edit_desc").param("srqiprofile", Single("popular_inclinks"))).params shouldBe Vector("srsearch" -> Single("example"), "srsort" -> Single("last_edit_desc"), "srqiprofile" -> Single("popular_inclinks"))`.
   - `"the four generators" should "yield g-prefixed parameters"`: `wiki.query.generator(AllPages(AllPagesParams().limit(5))).requests(50).map(_.params) shouldBe Vector(Vector("generator" -> Single("allpages"), "gaplimit" -> Single("5")))`; `Search("example").generatorParams.take(2) shouldBe Vector("generator" -> Single("search"), "gsrsearch" -> Single("example"))`; `Backlinks("A").generatorParams.head` and `RecentChanges().generatorParams.head` name `backlinks` and `recentchanges`.
   - `"UserInfo" should "send the session's request and decode its model"`: `Step.api("action" -> "query", "meta" -> "userinfo", "uiprop" -> "groups|rights|ratelimits")(Reply.fixture("/session", "userinfo_anon"))`: `wiki.call(UserInfo()).anonymous shouldBe true`.
 
   In `BindingsOracleSpec`, under `"every binding"`: `check(call.request, "query", name) shouldBe empty` for `LogEvents(LogEventsParams().limit(2).dir(LogEventsParams.Dir.Newer).prop(LogEventsParams.Prop.Ids, LogEventsParams.Prop.Details))`, `RecentChanges(RecentChangesParams().show(RecentChangesParams.Show.NotBot).toponly())`, `AllPages(AllPagesParams().namespace(0).filterredir(AllPagesParams.Filterredir.Nonredirects))`, `Backlinks("A")`, `Search("example")` and `UserInfo()` (with `userinfo`); and `ParamInfoOracle.generatorViolations(g.generatorParams, modules(name).head, modules("query").head) shouldBe empty` for the four generators.
 
-  In `FixedTierIntegrationSpec` (`taggedAs Integration`, `Wiki("test.wikipedia.org")`): `wiki.pager(AllPages(AllPagesParams().limit(3))).take(3)` has 3 pages, each with `pageId > 0`; `wiki.pager(LogEvents(LogEventsParams().limit(2))).take(2) should have size 2`; `wiki.pager(Search(SearchParams("wiki").limit(2).sort("last_edit_desc"))).take(2) should not be empty`; `wiki.call(UserInfo()).anonymous shouldBe true`.
+  In `ListModulesIntegrationSpec` (`taggedAs Integration`, `Wiki("test.wikipedia.org")`): `wiki.pager(AllPages(AllPagesParams().limit(3))).take(3)` has 3 pages, each with `pageId > 0`; `wiki.pager(LogEvents(LogEventsParams().limit(2))).take(2) should have size 2`; `wiki.pager(Search(SearchParams("wiki").limit(2).sort("last_edit_desc"))).take(2) should not be empty`; `wiki.call(UserInfo()).anonymous shouldBe true`.
 - [ ] **Step 3:** Run `sbt "core/testOnly *ReadListsSpec"`. Expected: does not compile (`LogEvents` not found).
 - [ ] **Step 4:** Implement the models and the six objects, each written the way `MAIN/modules/AllUsers.scala` is.
 - [ ] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS; the integration cases are skipped.
@@ -285,16 +297,16 @@ Not renamed, on purpose: `scripts/check-private-strings.py`, `.githooks/`, `.git
       raw: ujson.Obj)
 
   // package ua.org.wikimedia.mediawiki4s.modules; each file has `export generated.{Module}Params`
-  /** Response tier: fixed (`model.ParseResult`). Failures: `ApiError` (`missingtitle`, `nosuchrevid`, `nosuchsection`). */
+  /** Response tier: selected (`model.ParseResult`, read as a selection: see Global Constraints). Failures: `ApiError` (`missingtitle`, `nosuchrevid`, `nosuchsection`). */
   object Parse:
     def apply(params: ParseParams): ApiCall[ParseResult]
     def page(title: String, props: ParseParams.Prop*): ApiCall[ParseResult]
     def wikitext(text: String, title: String, props: ParseParams.Prop*): ApiCall[ParseResult]
-  /** Response tier: fixed (`model.ExpandResult`). */
+  /** Response tier: selected (`model.ExpandResult`, read as a selection: see Global Constraints). */
   object ExpandTemplates:
     def apply(params: ExpandTemplatesParams): ApiCall[ExpandResult]
     def apply(text: String): ApiCall[ExpandResult]          // ExpandTemplatesParams(text).prop(Wikitext)
-  /** Response tier: fixed (`model.CompareResult`). */
+  /** Response tier: selected (`model.CompareResult`, read as a selection: see Global Constraints). */
   object Compare:
     def apply(params: CompareParams): ApiCall[CompareResult]
     def revisions(from: Long, to: Long): ApiCall[CompareResult]   // CompareParams().fromrev(from).torev(to)
@@ -597,7 +609,7 @@ Not renamed, on purpose: `scripts/check-private-strings.py`, `.githooks/`, `.git
 - Create: `TEST/modules/GeneratedSetBehaviours.scala`
 
 **Interfaces:**
-- Consumes: `SetConfig`, `Snapshot.readConfig`, `Snapshot.write`, `OpenEnums.unmatched` (Project 4); the four round-trip cases of `GeneratedParamsSpec` (Project 4, Task 9).
+- Consumes: `SetConfig`, `Snapshot.readConfig`, `Snapshot.write`, `OpenEnums.unmatched` (Project 4); the round-trip cases of `GeneratedParamsSpec` (Project 4, Task 9).
 - Produces:
   ```scala
   // build.sbt
@@ -619,7 +631,7 @@ Not renamed, on purpose: `scripts/check-private-strings.py`, `.githooks/`, `.git
   class GeneratedParamsSpec extends GeneratedSetBehaviours("core", generated.ModuleRegistry, generated.ModuleRegistryExamples.all)
   ```
 - `enumsAsString` lists unprefixed parameter names. `Snapshot.write` applies it after `normalise`: in every kept module, a parameter or templated parameter whose `name` is listed and whose `type` is a list is stored with `"type": "string"` and without `deprecatedvalues` and `internalvalues`. The generator then sees an ordinary string parameter; no generated enum, required argument or example needs a rule of its own.
-- `GeneratedSetBehaviours` holds the four cases unchanged, reading `/{set}/manifest.json` and `/{set}/modules/{path}.json` from the test classpath; the oracle gets `info("main")` only when the manifest lists `main`, and then with the action Project 4 computes.
+- `GeneratedSetBehaviours` holds the cases of `GeneratedParamsSpec` that do not name a `core` module (`login`, `logout`) or its size ("a hundred modules or more"), unchanged, reading `/{set}/manifest.json` and `/{set}/modules/{path}.json` from the test classpath; the oracle gets `info("main")` only when the manifest lists `main`, and then with the action Project 4 computes.
 
 - [ ] **Step 1: Write the failing tests.** In `SnapshotSpec` (with Project 4's `raw` module and `config`):
   - `"readConfig" should "read enumsAsString and default it to empty"`: a `set.json` with `"enumsAsString": ["site", "tags"]` gives `Vector("site", "tags")`; the copy of `snapshots/core/set.json` gives `Vector.empty`.
@@ -752,13 +764,13 @@ Expected: no line for a name of the two `enumsAsString` lists; every listed valu
     def byName(user: String, props: GlobalUserInfoParams.Prop*): ApiCall[Option[GlobalUser]]
   /** Response tier: fixed (`model.GlobalUse`). GlobalUsage. */
   object GlobalUsage:
-    def apply(params: GlobalUsageParams = GlobalUsageParams().limitMax): PropModule["globalusage", Vector[GlobalUse]]
+    def apply(params: GlobalUsageParams = GlobalUsageParams().limitMax()): PropModule["globalusage", Vector[GlobalUse]]
   /** Response tier: fixed (`model.PageImage`). PageImages. */
   object PageImages:
-    def apply(params: PageImagesParams = PageImagesParams().limitMax): PropModule["pageimages", PageImage]
+    def apply(params: PageImagesParams = PageImagesParams().limitMax()): PropModule["pageimages", PageImage]
   /** Response tier: fixed: the extract, None for a page without one. TextExtracts. */
   object Extracts:
-    def apply(params: ExtractsParams = ExtractsParams().limitMax): PropModule["extracts", Option[String]]
+    def apply(params: ExtractsParams = ExtractsParams().limitMax()): PropModule["extracts", Option[String]]
   ```
 - Rules: `GlobalUserInfo`'s request is `ApiRequest("query", ("meta" -> Single("globaluserinfo")) +: params.toParams)`; its decoder first calls `ModuleUnavailable.check(GlobalUserInfoParams.meta, response)`, then reads `query.globaluserinfo`: `missing` gives `None`. `GlobalUse.pageId` and `ns` arrive as JSON strings or numbers and are read from either. `PageImages` reads the page's keys `pageimage`, `thumbnail` and `original`; `Extracts` reads `extract`. Merging across fragments: `GlobalUsage` appends; `PageImages` joins field by field with `orElse`; `Extracts` is `orElse`.
 
