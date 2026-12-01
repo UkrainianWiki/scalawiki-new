@@ -1,0 +1,9 @@
+# A throw-away MediaWiki for the Container tests. All state lives in the container.
+name: mediawiki4s-mediawiki
+services:
+  mediawiki:
+    image: mediawiki:1.43
+    ports:
+      - "127.0.0.1:${MEDIAWIKI4S_CONTAINER_PORT:-8080}:80"
+    volumes:
+      - ./setup.sh:/setup.sh:ro
