@@ -1,0 +1,73 @@
+{
+  "continue": {
+    "plcontinue": "101|x",
+    "tlcontinue": "101|x",
+    "imcontinue": "101|x",
+    "llcontinue": "101|x",
+    "continue": "||categories"
+  },
+  "query": {
+    "pages": [
+      {
+        "ns": 0,
+        "title": "Missing page",
+        "missing": true
+      },
+      {
+        "pageid": 101,
+        "ns": 12,
+        "title": "Help:Example",
+        "links": [
+          {
+            "ns": 0,
+            "title": "Example one"
+          },
+          {
+            "ns": 12,
+            "title": "Help:Example two"
+          }
+        ],
+        "templates": [
+          {
+            "ns": 10,
+            "title": "Template:Example one"
+          },
+          {
+            "ns": 10,
+            "title": "Template:Example two"
+          }
+        ],
+        "images": [
+          {
+            "ns": 6,
+            "title": "File:Example one.png"
+          },
+          {
+            "ns": 6,
+            "title": "File:Example two.png"
+          }
+        ],
+        "categories": [
+          {
+            "ns": 14,
+            "title": "Category:Example one"
+          },
+          {
+            "ns": 14,
+            "title": "Category:Example two"
+          }
+        ],
+        "langlinks": [
+          {
+            "lang": "de",
+            "title": "Hilfe:Beispiel"
+          },
+          {
+            "lang": "fr",
+            "title": "Aide:Exemple"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -174,6 +174,35 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
       .continued(c("cicontinue"))
     check(categoryInfoCall, "query", "categoryinfo") shouldBe empty
 
+    val linkModules = Seq(
+      Links(LinksParams().limit(2).namespace(0, 1).dir(LinksParams.Dir.Descending)),
+      Templates(),
+      Images(),
+      Categories(
+        Categories.title ++ Categories.sortkey ++ Categories.timestamp ++ Categories.hidden
+      ),
+      LangLinks(LangLinks.link ++ LangLinks.url ++ LangLinks.langname ++ LangLinks.autonym)
+    )
+    linkModules.foreach { m =>
+      check(
+        ApiRequest("query", ("prop" -> Multi(Seq(m.name))) +: m.params),
+        "query",
+        m.name
+      ) shouldBe empty
+    }
+    Seq(
+      (Links.generator(), "links"),
+      (Templates.generator(), "templates"),
+      (Images.generator(), "images"),
+      (Categories.generator(), "categories")
+    ).foreach { (g, name) =>
+      ParamInfoOracle.generatorViolations(
+        g.generatorParams,
+        modules(name).head,
+        modules("query").head
+      ) shouldBe empty
+    }
+
     check(ParamInfo("query+revisions").request, "paraminfo") shouldBe empty
 
     val siteInfoRequests = Seq(
