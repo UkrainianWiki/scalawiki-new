@@ -1,0 +1,22 @@
+{
+  "classname": "X",
+  "deprecated": true,
+  "group": "list",
+  "name": "oldlist",
+  "parameters": [
+    {
+      "highmax": 5000,
+      "index": 1,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    }
+  ],
+  "path": "query+oldlist",
+  "prefix": "ol",
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

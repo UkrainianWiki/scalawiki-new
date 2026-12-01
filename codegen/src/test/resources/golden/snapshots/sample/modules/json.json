@@ -1,0 +1,18 @@
+{
+  "classname": "X",
+  "group": "format",
+  "name": "json",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "utf8",
+      "required": false,
+      "type": "boolean"
+    }
+  ],
+  "path": "json",
+  "prefix": "",
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

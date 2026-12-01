@@ -1,0 +1,16 @@
+{
+  "date": "2026-01-01",
+  "droppedKeys": [],
+  "mediawiki": "1.43.0",
+  "modules": [
+    "json",
+    "main",
+    "query",
+    "query+oldlist",
+    "query+samples",
+    "sampleedit",
+    "secretaction"
+  ],
+  "set": "sample",
+  "source": "hand-made"
+}

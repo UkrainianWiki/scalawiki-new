@@ -285,3 +285,22 @@ class SnapshotSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll:
       "query+categorymembers"
     )
   }
+
+  "read" should "accept the golden set and find its files in their stable form" in {
+    val dir = Path.of(getClass.getResource("/golden/snapshots/sample/set.json").toURI).getParent
+    val set = Snapshot.read(dir)
+    set.modules.map(_.path) shouldBe Vector(
+      "json",
+      "main",
+      "query",
+      "query+oldlist",
+      "query+samples",
+      "sampleedit",
+      "secretaction"
+    )
+    set.config.registry shouldBe "SampleRegistry"
+    listing(dir.resolve("modules")).filter(_.endsWith(".json")).foreach { file =>
+      val text = Files.readString(dir.resolve("modules").resolve(file), StandardCharsets.UTF_8)
+      Snapshot.render(Snapshot.normalise(ujson.read(text))._1) shouldBe text
+    }
+  }

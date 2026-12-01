@@ -1,0 +1,61 @@
+{
+  "classname": "X",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "sampleedit",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "text",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "highlimit": 500,
+      "index": 2,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "ids",
+      "required": true,
+      "type": "integer"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "file",
+      "required": false,
+      "type": "upload"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "password",
+      "required": false,
+      "sensitive": true,
+      "type": "password"
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "expiry",
+      "required": false,
+      "type": "expiry"
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "csrf",
+      "type": "string"
+    }
+  ],
+  "path": "sampleedit",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}
