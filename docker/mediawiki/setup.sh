@@ -7,6 +7,8 @@ ENV_FILE=/var/www/data/mediawiki4s.env
 secret() { php -r 'echo bin2hex(random_bytes(16));'; }   # 32 characters, the length a bot password needs
 ADMIN_PASSWORD="$(secret)"
 BOT_PASSWORD="$(secret)"
+# Passwords go on command lines, visible to local users for a moment: accepted for a disposable
+# loopback wiki (createBotPassword has no file option).
 php maintenance/run.php install --dbtype=sqlite --dbpath=/var/www/data \
   --server="${MEDIAWIKI4S_SERVER:?}" --scriptpath="" --lang=en --pass="$ADMIN_PASSWORD" \
   ExampleWiki ExampleAdmin
