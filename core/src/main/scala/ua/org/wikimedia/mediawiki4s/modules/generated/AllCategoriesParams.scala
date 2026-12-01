@@ -100,18 +100,18 @@ object AllCategoriesParams:
   enum Dir extends WireValue:
     case Ascending
     case Descending
-    def wire: _root_.java.lang.String = AllCategoriesParams.Dir.wires(ordinal)
+    def wire: String = AllCategoriesParams.Dir.wires(ordinal)
 
   object Dir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("ascending", "descending")
+    private val wires: Array[String] =
+      Array("ascending", "descending")
 
   /** Values of `acprop`. */
   enum Prop extends WireValue:
     case Hidden
     case Size
-    def wire: _root_.java.lang.String = AllCategoriesParams.Prop.wires(ordinal)
+    def wire: String = AllCategoriesParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("hidden", "size")
+    private val wires: Array[String] =
+      Array("hidden", "size")

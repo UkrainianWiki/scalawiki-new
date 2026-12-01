@@ -101,53 +101,53 @@ object RevisionDeleteParams:
     case Logging
     case Oldimage
     case Revision
-    def wire: _root_.java.lang.String = RevisionDeleteParams.Type.wires(ordinal)
+    def wire: String = RevisionDeleteParams.Type.wires(ordinal)
 
   object Type:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("archive", "filearchive", "logging", "oldimage", "revision")
+    private val wires: Array[String] =
+      Array("archive", "filearchive", "logging", "oldimage", "revision")
 
   /** Values of `hide`. */
   enum Hide extends WireValue:
     case Comment
     case Content
     case User
-    def wire: _root_.java.lang.String = RevisionDeleteParams.Hide.wires(ordinal)
+    def wire: String = RevisionDeleteParams.Hide.wires(ordinal)
 
   object Hide:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("comment", "content", "user")
+    private val wires: Array[String] =
+      Array("comment", "content", "user")
 
   /** Values of `show`. */
   enum Show extends WireValue:
     case Comment
     case Content
     case User
-    def wire: _root_.java.lang.String = RevisionDeleteParams.Show.wires(ordinal)
+    def wire: String = RevisionDeleteParams.Show.wires(ordinal)
 
   object Show:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("comment", "content", "user")
+    private val wires: Array[String] =
+      Array("comment", "content", "user")
 
   /** Values of `suppress`. */
   enum Suppress extends WireValue:
     case No
     case Nochange
     case Yes
-    def wire: _root_.java.lang.String = RevisionDeleteParams.Suppress.wires(ordinal)
+    def wire: String = RevisionDeleteParams.Suppress.wires(ordinal)
 
   object Suppress:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("no", "nochange", "yes")
+    private val wires: Array[String] =
+      Array("no", "nochange", "yes")
 
   /** Values of `tags`; any other value through `Other`. */
   enum Tags extends WireValue:
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case RevisionDeleteParams.Tags.Other(value) => value
 
   object Tags:
-    val known: _root_.scala.collection.immutable.Vector[Tags] =
-      _root_.scala.collection.immutable.Vector()
-    def of(value: _root_.java.lang.String): Tags =
+    val known: Vector[Tags] =
+      Vector()
+    def of(value: String): Tags =
       known.find(_.wire == value).getOrElse(Other(value))

@@ -111,28 +111,28 @@ object WatchlistRawParams:
   /** Values of `wrprop`. */
   enum Prop extends WireValue:
     case Changed
-    def wire: _root_.java.lang.String = WatchlistRawParams.Prop.wires(ordinal)
+    def wire: String = WatchlistRawParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("changed")
+    private val wires: Array[String] =
+      Array("changed")
 
   /** Values of `wrshow`. */
   enum Show extends WireValue:
     case NotChanged
     case Changed
-    def wire: _root_.java.lang.String = WatchlistRawParams.Show.wires(ordinal)
+    def wire: String = WatchlistRawParams.Show.wires(ordinal)
 
   object Show:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("!changed", "changed")
+    private val wires: Array[String] =
+      Array("!changed", "changed")
 
   /** Values of `wrdir`. */
   enum Dir extends WireValue:
     case Ascending
     case Descending
-    def wire: _root_.java.lang.String = WatchlistRawParams.Dir.wires(ordinal)
+    def wire: String = WatchlistRawParams.Dir.wires(ordinal)
 
   object Dir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("ascending", "descending")
+    private val wires: Array[String] =
+      Array("ascending", "descending")

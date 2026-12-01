@@ -102,14 +102,14 @@ object QueryPageParams:
     case Wantedpages
     case Wantedtemplates
     case Withoutinterwiki
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case QueryPageParams.Page.Other(value) => value
       case _                                 => QueryPageParams.Page.wires(ordinal)
 
   object Page:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "Ancientpages",
         "BrokenRedirects",
         "Deadendpages",
@@ -142,8 +142,8 @@ object QueryPageParams:
         "Wantedtemplates",
         "Withoutinterwiki"
       )
-    val known: _root_.scala.collection.immutable.Vector[Page] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[Page] =
+      Vector(
         Ancientpages,
         BrokenRedirects,
         Deadendpages,
@@ -176,5 +176,5 @@ object QueryPageParams:
         Wantedtemplates,
         Withoutinterwiki
       )
-    def of(value: _root_.java.lang.String): Page =
+    def of(value: String): Page =
       known.find(_.wire == value).getOrElse(Other(value))

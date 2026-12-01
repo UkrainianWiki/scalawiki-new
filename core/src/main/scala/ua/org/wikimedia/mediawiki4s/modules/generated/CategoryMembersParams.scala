@@ -162,32 +162,32 @@ object CategoryMembersParams:
     case Timestamp
     case Title
     case Type
-    def wire: _root_.java.lang.String = CategoryMembersParams.Prop.wires(ordinal)
+    def wire: String = CategoryMembersParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("ids", "sortkey", "sortkeyprefix", "timestamp", "title", "type")
+    private val wires: Array[String] =
+      Array("ids", "sortkey", "sortkeyprefix", "timestamp", "title", "type")
 
   /** Values of `cmtype`. */
   enum Type extends WireValue:
     case File
     case Page
     case Subcat
-    def wire: _root_.java.lang.String = CategoryMembersParams.Type.wires(ordinal)
+    def wire: String = CategoryMembersParams.Type.wires(ordinal)
 
   object Type:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("file", "page", "subcat")
+    private val wires: Array[String] =
+      Array("file", "page", "subcat")
 
   /** Values of `cmsort`. */
   enum Sort extends WireValue:
     case Sortkey
     case Timestamp
-    def wire: _root_.java.lang.String = CategoryMembersParams.Sort.wires(ordinal)
+    def wire: String = CategoryMembersParams.Sort.wires(ordinal)
 
   object Sort:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("sortkey", "timestamp")
+    private val wires: Array[String] =
+      Array("sortkey", "timestamp")
 
   /** Values of `cmdir`. */
   enum Dir extends WireValue:
@@ -197,8 +197,8 @@ object CategoryMembersParams:
     case Descending
     case Newer
     case Older
-    def wire: _root_.java.lang.String = CategoryMembersParams.Dir.wires(ordinal)
+    def wire: String = CategoryMembersParams.Dir.wires(ordinal)
 
   object Dir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("asc", "ascending", "desc", "descending", "newer", "older")
+    private val wires: Array[String] =
+      Array("asc", "ascending", "desc", "descending", "newer", "older")

@@ -158,11 +158,11 @@ object RecentChangesParams:
   enum Dir extends WireValue:
     case Newer
     case Older
-    def wire: _root_.java.lang.String = RecentChangesParams.Dir.wires(ordinal)
+    def wire: String = RecentChangesParams.Dir.wires(ordinal)
 
   object Dir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("newer", "older")
+    private val wires: Array[String] =
+      Array("newer", "older")
 
   /** Values of `rcprop`. */
   enum Prop extends WireValue:
@@ -180,11 +180,11 @@ object RecentChangesParams:
     case Title
     case User
     case Userid
-    def wire: _root_.java.lang.String = RecentChangesParams.Prop.wires(ordinal)
+    def wire: String = RecentChangesParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "comment",
         "flags",
         "ids",
@@ -216,11 +216,11 @@ object RecentChangesParams:
     case Patrolled
     case Redirect
     case Unpatrolled
-    def wire: _root_.java.lang.String = RecentChangesParams.Show.wires(ordinal)
+    def wire: String = RecentChangesParams.Show.wires(ordinal)
 
   object Show:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "!anon",
         "!autopatrolled",
         "!bot",
@@ -243,24 +243,24 @@ object RecentChangesParams:
     case External
     case Log
     case New
-    def wire: _root_.java.lang.String = RecentChangesParams.Type.wires(ordinal)
+    def wire: String = RecentChangesParams.Type.wires(ordinal)
 
   object Type:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("categorize", "edit", "external", "log", "new")
+    private val wires: Array[String] =
+      Array("categorize", "edit", "external", "log", "new")
 
   /** Values of `rcslot`; any other value through `Other`. */
   enum Slot extends WireValue:
     case Main
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case RecentChangesParams.Slot.Other(value) => value
       case _                                     => RecentChangesParams.Slot.wires(ordinal)
 
   object Slot:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("main")
-    val known: _root_.scala.collection.immutable.Vector[Slot] =
-      _root_.scala.collection.immutable.Vector(Main)
-    def of(value: _root_.java.lang.String): Slot =
+    private val wires: Array[String] =
+      Array("main")
+    val known: Vector[Slot] =
+      Vector(Main)
+    def of(value: String): Slot =
       known.find(_.wire == value).getOrElse(Other(value))

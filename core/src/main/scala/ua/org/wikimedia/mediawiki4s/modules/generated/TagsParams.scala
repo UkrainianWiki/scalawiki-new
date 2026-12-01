@@ -73,8 +73,8 @@ object TagsParams:
     case Displayname
     case Hitcount
     case Source
-    def wire: _root_.java.lang.String = TagsParams.Prop.wires(ordinal)
+    def wire: String = TagsParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("active", "defined", "description", "displayname", "hitcount", "source")
+    private val wires: Array[String] =
+      Array("active", "defined", "description", "displayname", "hitcount", "source")

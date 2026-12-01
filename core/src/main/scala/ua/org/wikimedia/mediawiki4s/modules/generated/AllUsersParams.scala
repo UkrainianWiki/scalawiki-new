@@ -140,11 +140,11 @@ object AllUsersParams:
   enum Dir extends WireValue:
     case Ascending
     case Descending
-    def wire: _root_.java.lang.String = AllUsersParams.Dir.wires(ordinal)
+    def wire: String = AllUsersParams.Dir.wires(ordinal)
 
   object Dir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("ascending", "descending")
+    private val wires: Array[String] =
+      Array("ascending", "descending")
 
   /** Values of `augroup`; any other value through `Other`. */
   enum Group extends WireValue:
@@ -153,17 +153,17 @@ object AllUsersParams:
     case InterfaceAdmin
     case Suppress
     case Sysop
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case AllUsersParams.Group.Other(value) => value
       case _                                 => AllUsersParams.Group.wires(ordinal)
 
   object Group:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("bot", "bureaucrat", "interface-admin", "suppress", "sysop")
-    val known: _root_.scala.collection.immutable.Vector[Group] =
-      _root_.scala.collection.immutable.Vector(Bot, Bureaucrat, InterfaceAdmin, Suppress, Sysop)
-    def of(value: _root_.java.lang.String): Group =
+    private val wires: Array[String] =
+      Array("bot", "bureaucrat", "interface-admin", "suppress", "sysop")
+    val known: Vector[Group] =
+      Vector(Bot, Bureaucrat, InterfaceAdmin, Suppress, Sysop)
+    def of(value: String): Group =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `auexcludegroup`; any other value through `Other`. */
@@ -173,17 +173,17 @@ object AllUsersParams:
     case InterfaceAdmin
     case Suppress
     case Sysop
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case AllUsersParams.Excludegroup.Other(value) => value
       case _                                        => AllUsersParams.Excludegroup.wires(ordinal)
 
   object Excludegroup:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("bot", "bureaucrat", "interface-admin", "suppress", "sysop")
-    val known: _root_.scala.collection.immutable.Vector[Excludegroup] =
-      _root_.scala.collection.immutable.Vector(Bot, Bureaucrat, InterfaceAdmin, Suppress, Sysop)
-    def of(value: _root_.java.lang.String): Excludegroup =
+    private val wires: Array[String] =
+      Array("bot", "bureaucrat", "interface-admin", "suppress", "sysop")
+    val known: Vector[Excludegroup] =
+      Vector(Bot, Bureaucrat, InterfaceAdmin, Suppress, Sysop)
+    def of(value: String): Excludegroup =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `aurights`; any other value through `Other`. */
@@ -278,14 +278,14 @@ object AllUsersParams:
     case Viewmyprivateinfo
     case Viewmywatchlist
     case Viewsuppressed
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case AllUsersParams.Rights.Other(value) => value
       case _                                  => AllUsersParams.Rights.wires(ordinal)
 
   object Rights:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "apihighlimits",
         "applychangetags",
         "autoconfirmed",
@@ -377,8 +377,8 @@ object AllUsersParams:
         "viewmywatchlist",
         "viewsuppressed"
       )
-    val known: _root_.scala.collection.immutable.Vector[Rights] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[Rights] =
+      Vector(
         Apihighlimits,
         Applychangetags,
         Autoconfirmed,
@@ -470,7 +470,7 @@ object AllUsersParams:
         Viewmywatchlist,
         Viewsuppressed
       )
-    def of(value: _root_.java.lang.String): Rights =
+    def of(value: String): Rights =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `auprop`. */
@@ -482,11 +482,11 @@ object AllUsersParams:
     case Implicitgroups
     case Registration
     case Rights
-    def wire: _root_.java.lang.String = AllUsersParams.Prop.wires(ordinal)
+    def wire: String = AllUsersParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "blockinfo",
         "centralids",
         "editcount",

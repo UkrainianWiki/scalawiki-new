@@ -92,18 +92,18 @@ object RedirectsParams:
     case Fragment
     case Pageid
     case Title
-    def wire: _root_.java.lang.String = RedirectsParams.Prop.wires(ordinal)
+    def wire: String = RedirectsParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("fragment", "pageid", "title")
+    private val wires: Array[String] =
+      Array("fragment", "pageid", "title")
 
   /** Values of `rdshow`. */
   enum Show extends WireValue:
     case NotFragment
     case Fragment
-    def wire: _root_.java.lang.String = RedirectsParams.Show.wires(ordinal)
+    def wire: String = RedirectsParams.Show.wires(ordinal)
 
   object Show:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("!fragment", "fragment")
+    private val wires: Array[String] =
+      Array("!fragment", "fragment")

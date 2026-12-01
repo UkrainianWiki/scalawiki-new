@@ -132,24 +132,24 @@ object ImportParams:
 
   /** Values of `interwikisource`; any other value through `Other`. */
   enum Interwikisource extends WireValue:
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case ImportParams.Interwikisource.Other(value) => value
 
   object Interwikisource:
-    val known: _root_.scala.collection.immutable.Vector[Interwikisource] =
-      _root_.scala.collection.immutable.Vector()
-    def of(value: _root_.java.lang.String): Interwikisource =
+    val known: Vector[Interwikisource] =
+      Vector()
+    def of(value: String): Interwikisource =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `tags`; any other value through `Other`. */
   enum Tags extends WireValue:
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case ImportParams.Tags.Other(value) => value
 
   object Tags:
-    val known: _root_.scala.collection.immutable.Vector[Tags] =
-      _root_.scala.collection.immutable.Vector()
-    def of(value: _root_.java.lang.String): Tags =
+    val known: Vector[Tags] =
+      Vector()
+    def of(value: String): Tags =
       known.find(_.wire == value).getOrElse(Other(value))

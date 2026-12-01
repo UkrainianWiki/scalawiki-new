@@ -182,8 +182,8 @@ object FeedRecentChangesParams:
   enum Feedformat extends WireValue:
     case Atom
     case Rss
-    def wire: _root_.java.lang.String = FeedRecentChangesParams.Feedformat.wires(ordinal)
+    def wire: String = FeedRecentChangesParams.Feedformat.wires(ordinal)
 
   object Feedformat:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("atom", "rss")
+    private val wires: Array[String] =
+      Array("atom", "rss")

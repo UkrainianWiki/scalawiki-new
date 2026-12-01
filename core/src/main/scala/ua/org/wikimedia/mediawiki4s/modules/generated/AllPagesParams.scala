@@ -133,39 +133,39 @@ object AllPagesParams:
     case All
     case Nonredirects
     case Redirects
-    def wire: _root_.java.lang.String = AllPagesParams.Filterredir.wires(ordinal)
+    def wire: String = AllPagesParams.Filterredir.wires(ordinal)
 
   object Filterredir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("all", "nonredirects", "redirects")
+    private val wires: Array[String] =
+      Array("all", "nonredirects", "redirects")
 
   /** Values of `apfilterlanglinks`. */
   enum Filterlanglinks extends WireValue:
     case All
     case Withlanglinks
     case Withoutlanglinks
-    def wire: _root_.java.lang.String = AllPagesParams.Filterlanglinks.wires(ordinal)
+    def wire: String = AllPagesParams.Filterlanglinks.wires(ordinal)
 
   object Filterlanglinks:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("all", "withlanglinks", "withoutlanglinks")
+    private val wires: Array[String] =
+      Array("all", "withlanglinks", "withoutlanglinks")
 
   /** Values of `apprtype`; any other value through `Other`. */
   enum Prtype extends WireValue:
     case Edit
     case Move
     case Upload
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case AllPagesParams.Prtype.Other(value) => value
       case _                                  => AllPagesParams.Prtype.wires(ordinal)
 
   object Prtype:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("edit", "move", "upload")
-    val known: _root_.scala.collection.immutable.Vector[Prtype] =
-      _root_.scala.collection.immutable.Vector(Edit, Move, Upload)
-    def of(value: _root_.java.lang.String): Prtype =
+    private val wires: Array[String] =
+      Array("edit", "move", "upload")
+    val known: Vector[Prtype] =
+      Vector(Edit, Move, Upload)
+    def of(value: String): Prtype =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `apprlevel`; any other value through `Other`. */
@@ -173,17 +173,17 @@ object AllPagesParams:
     case Empty
     case Autoconfirmed
     case Sysop
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case AllPagesParams.Prlevel.Other(value) => value
       case _                                   => AllPagesParams.Prlevel.wires(ordinal)
 
   object Prlevel:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("", "autoconfirmed", "sysop")
-    val known: _root_.scala.collection.immutable.Vector[Prlevel] =
-      _root_.scala.collection.immutable.Vector(Empty, Autoconfirmed, Sysop)
-    def of(value: _root_.java.lang.String): Prlevel =
+    private val wires: Array[String] =
+      Array("", "autoconfirmed", "sysop")
+    val known: Vector[Prlevel] =
+      Vector(Empty, Autoconfirmed, Sysop)
+    def of(value: String): Prlevel =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `apprfiltercascade`. */
@@ -191,29 +191,29 @@ object AllPagesParams:
     case All
     case Cascading
     case Noncascading
-    def wire: _root_.java.lang.String = AllPagesParams.Prfiltercascade.wires(ordinal)
+    def wire: String = AllPagesParams.Prfiltercascade.wires(ordinal)
 
   object Prfiltercascade:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("all", "cascading", "noncascading")
+    private val wires: Array[String] =
+      Array("all", "cascading", "noncascading")
 
   /** Values of `apprexpiry`. */
   enum Prexpiry extends WireValue:
     case All
     case Definite
     case Indefinite
-    def wire: _root_.java.lang.String = AllPagesParams.Prexpiry.wires(ordinal)
+    def wire: String = AllPagesParams.Prexpiry.wires(ordinal)
 
   object Prexpiry:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("all", "definite", "indefinite")
+    private val wires: Array[String] =
+      Array("all", "definite", "indefinite")
 
   /** Values of `apdir`. */
   enum Dir extends WireValue:
     case Ascending
     case Descending
-    def wire: _root_.java.lang.String = AllPagesParams.Dir.wires(ordinal)
+    def wire: String = AllPagesParams.Dir.wires(ordinal)
 
   object Dir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("ascending", "descending")
+    private val wires: Array[String] =
+      Array("ascending", "descending")

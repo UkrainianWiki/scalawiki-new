@@ -74,17 +74,8 @@ object LanguageInfoParams:
     case Name
     case Variantnames
     case Variants
-    def wire: _root_.java.lang.String = LanguageInfoParams.Prop.wires(ordinal)
+    def wire: String = LanguageInfoParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
-        "autonym",
-        "bcp47",
-        "code",
-        "dir",
-        "fallbacks",
-        "name",
-        "variantnames",
-        "variants"
-      )
+    private val wires: Array[String] =
+      Array("autonym", "bcp47", "code", "dir", "fallbacks", "name", "variantnames", "variants")

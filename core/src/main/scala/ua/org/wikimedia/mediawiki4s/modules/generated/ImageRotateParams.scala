@@ -117,22 +117,22 @@ object ImageRotateParams:
     case V90
     case V180
     case V270
-    def wire: _root_.java.lang.String = ImageRotateParams.Rotation.wires(ordinal)
+    def wire: String = ImageRotateParams.Rotation.wires(ordinal)
 
   object Rotation:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("90", "180", "270")
+    private val wires: Array[String] =
+      Array("90", "180", "270")
 
   /** Values of `tags`; any other value through `Other`. */
   enum Tags extends WireValue:
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case ImageRotateParams.Tags.Other(value) => value
 
   object Tags:
-    val known: _root_.scala.collection.immutable.Vector[Tags] =
-      _root_.scala.collection.immutable.Vector()
-    def of(value: _root_.java.lang.String): Tags =
+    val known: Vector[Tags] =
+      Vector()
+    def of(value: String): Tags =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `generator`; any other value through `Other`. */
@@ -173,14 +173,14 @@ object ImageRotateParams:
     case Transcludedin
     case Watchlist
     case Watchlistraw
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case ImageRotateParams.Generator.Other(value) => value
       case _                                        => ImageRotateParams.Generator.wires(ordinal)
 
   object Generator:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "allcategories",
         "alldeletedrevisions",
         "allfileusages",
@@ -218,8 +218,8 @@ object ImageRotateParams:
         "watchlist",
         "watchlistraw"
       )
-    val known: _root_.scala.collection.immutable.Vector[Generator] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[Generator] =
+      Vector(
         Allcategories,
         Alldeletedrevisions,
         Allfileusages,
@@ -257,5 +257,5 @@ object ImageRotateParams:
         Watchlist,
         Watchlistraw
       )
-    def of(value: _root_.java.lang.String): Generator =
+    def of(value: String): Generator =
       known.find(_.wire == value).getOrElse(Other(value))

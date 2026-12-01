@@ -88,18 +88,18 @@ object IwBacklinksParams:
   enum Prop extends WireValue:
     case Iwprefix
     case Iwtitle
-    def wire: _root_.java.lang.String = IwBacklinksParams.Prop.wires(ordinal)
+    def wire: String = IwBacklinksParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("iwprefix", "iwtitle")
+    private val wires: Array[String] =
+      Array("iwprefix", "iwtitle")
 
   /** Values of `iwbldir`. */
   enum Dir extends WireValue:
     case Ascending
     case Descending
-    def wire: _root_.java.lang.String = IwBacklinksParams.Dir.wires(ordinal)
+    def wire: String = IwBacklinksParams.Dir.wires(ordinal)
 
   object Dir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("ascending", "descending")
+    private val wires: Array[String] =
+      Array("ascending", "descending")

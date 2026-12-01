@@ -91,17 +91,17 @@ object ContributorsParams:
     case InterfaceAdmin
     case Suppress
     case Sysop
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case ContributorsParams.Group.Other(value) => value
       case _                                     => ContributorsParams.Group.wires(ordinal)
 
   object Group:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("bot", "bureaucrat", "interface-admin", "suppress", "sysop")
-    val known: _root_.scala.collection.immutable.Vector[Group] =
-      _root_.scala.collection.immutable.Vector(Bot, Bureaucrat, InterfaceAdmin, Suppress, Sysop)
-    def of(value: _root_.java.lang.String): Group =
+    private val wires: Array[String] =
+      Array("bot", "bureaucrat", "interface-admin", "suppress", "sysop")
+    val known: Vector[Group] =
+      Vector(Bot, Bureaucrat, InterfaceAdmin, Suppress, Sysop)
+    def of(value: String): Group =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `pcexcludegroup`; any other value through `Other`. */
@@ -111,17 +111,17 @@ object ContributorsParams:
     case InterfaceAdmin
     case Suppress
     case Sysop
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case ContributorsParams.Excludegroup.Other(value) => value
       case _ => ContributorsParams.Excludegroup.wires(ordinal)
 
   object Excludegroup:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("bot", "bureaucrat", "interface-admin", "suppress", "sysop")
-    val known: _root_.scala.collection.immutable.Vector[Excludegroup] =
-      _root_.scala.collection.immutable.Vector(Bot, Bureaucrat, InterfaceAdmin, Suppress, Sysop)
-    def of(value: _root_.java.lang.String): Excludegroup =
+    private val wires: Array[String] =
+      Array("bot", "bureaucrat", "interface-admin", "suppress", "sysop")
+    val known: Vector[Excludegroup] =
+      Vector(Bot, Bureaucrat, InterfaceAdmin, Suppress, Sysop)
+    def of(value: String): Excludegroup =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `pcrights`; any other value through `Other`. */
@@ -207,14 +207,14 @@ object ContributorsParams:
     case Viewmyprivateinfo
     case Viewmywatchlist
     case Viewsuppressed
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case ContributorsParams.Rights.Other(value) => value
       case _                                      => ContributorsParams.Rights.wires(ordinal)
 
   object Rights:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "apihighlimits",
         "applychangetags",
         "autoconfirmed",
@@ -297,8 +297,8 @@ object ContributorsParams:
         "viewmywatchlist",
         "viewsuppressed"
       )
-    val known: _root_.scala.collection.immutable.Vector[Rights] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[Rights] =
+      Vector(
         Apihighlimits,
         Applychangetags,
         Autoconfirmed,
@@ -381,7 +381,7 @@ object ContributorsParams:
         Viewmywatchlist,
         Viewsuppressed
       )
-    def of(value: _root_.java.lang.String): Rights =
+    def of(value: String): Rights =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `pcexcluderights`; any other value through `Other`. */
@@ -467,14 +467,14 @@ object ContributorsParams:
     case Viewmyprivateinfo
     case Viewmywatchlist
     case Viewsuppressed
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case ContributorsParams.Excluderights.Other(value) => value
       case _ => ContributorsParams.Excluderights.wires(ordinal)
 
   object Excluderights:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "apihighlimits",
         "applychangetags",
         "autoconfirmed",
@@ -557,8 +557,8 @@ object ContributorsParams:
         "viewmywatchlist",
         "viewsuppressed"
       )
-    val known: _root_.scala.collection.immutable.Vector[Excluderights] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[Excluderights] =
+      Vector(
         Apihighlimits,
         Applychangetags,
         Autoconfirmed,
@@ -641,5 +641,5 @@ object ContributorsParams:
         Viewmywatchlist,
         Viewsuppressed
       )
-    def of(value: _root_.java.lang.String): Excluderights =
+    def of(value: String): Excluderights =
       known.find(_.wire == value).getOrElse(Other(value))

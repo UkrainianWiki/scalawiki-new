@@ -125,19 +125,19 @@ object AllMessagesParams:
   /** Values of `amprop`. */
   enum Prop extends WireValue:
     case Default
-    def wire: _root_.java.lang.String = AllMessagesParams.Prop.wires(ordinal)
+    def wire: String = AllMessagesParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("default")
+    private val wires: Array[String] =
+      Array("default")
 
   /** Values of `amcustomised`. */
   enum Customised extends WireValue:
     case All
     case Modified
     case Unmodified
-    def wire: _root_.java.lang.String = AllMessagesParams.Customised.wires(ordinal)
+    def wire: String = AllMessagesParams.Customised.wires(ordinal)
 
   object Customised:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("all", "modified", "unmodified")
+    private val wires: Array[String] =
+      Array("all", "modified", "unmodified")

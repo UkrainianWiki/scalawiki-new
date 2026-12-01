@@ -70,8 +70,8 @@ object MyStashedFilesParams:
   enum Prop extends WireValue:
     case Size
     case Type
-    def wire: _root_.java.lang.String = MyStashedFilesParams.Prop.wires(ordinal)
+    def wire: String = MyStashedFilesParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("size", "type")
+    private val wires: Array[String] =
+      Array("size", "type")

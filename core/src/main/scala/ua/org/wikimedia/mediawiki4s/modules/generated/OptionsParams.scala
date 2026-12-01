@@ -100,11 +100,11 @@ object OptionsParams:
     case Special
     case Unused
     case Userjs
-    def wire: _root_.java.lang.String = OptionsParams.Resetkinds.wires(ordinal)
+    def wire: String = OptionsParams.Resetkinds.wires(ordinal)
 
   object Resetkinds:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "all",
         "registered",
         "registered-checkmatrix",
@@ -119,8 +119,8 @@ object OptionsParams:
     case Ignore
     case Override
     case Update
-    def wire: _root_.java.lang.String = OptionsParams.Global.wires(ordinal)
+    def wire: String = OptionsParams.Global.wires(ordinal)
 
   object Global:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("ignore", "override", "update")
+    private val wires: Array[String] =
+      Array("ignore", "override", "update")

@@ -97,11 +97,11 @@ object FileArchiveParams:
   enum Dir extends WireValue:
     case Ascending
     case Descending
-    def wire: _root_.java.lang.String = FileArchiveParams.Dir.wires(ordinal)
+    def wire: String = FileArchiveParams.Dir.wires(ordinal)
 
   object Dir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("ascending", "descending")
+    private val wires: Array[String] =
+      Array("ascending", "descending")
 
   /** Values of `faprop`. */
   enum Prop extends WireValue:
@@ -117,11 +117,11 @@ object FileArchiveParams:
     case Size
     case Timestamp
     case User
-    def wire: _root_.java.lang.String = FileArchiveParams.Prop.wires(ordinal)
+    def wire: String = FileArchiveParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "archivename",
         "bitdepth",
         "description",

@@ -91,12 +91,12 @@ object UnblockParams:
 
   /** Values of `tags`; any other value through `Other`. */
   enum Tags extends WireValue:
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case UnblockParams.Tags.Other(value) => value
 
   object Tags:
-    val known: _root_.scala.collection.immutable.Vector[Tags] =
-      _root_.scala.collection.immutable.Vector()
-    def of(value: _root_.java.lang.String): Tags =
+    val known: Vector[Tags] =
+      Vector()
+    def of(value: String): Tags =
       known.find(_.wire == value).getOrElse(Other(value))

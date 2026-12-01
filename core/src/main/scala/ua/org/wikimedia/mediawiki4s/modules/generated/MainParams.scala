@@ -188,14 +188,14 @@ object MainParams:
     case Userrights
     case Validatepassword
     case Watch
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case MainParams.Action.Other(value) => value
       case _                              => MainParams.Action.wires(ordinal)
 
   object Action:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "acquiretempusername",
         "block",
         "changeauthenticationdata",
@@ -246,8 +246,8 @@ object MainParams:
         "validatepassword",
         "watch"
       )
-    val known: _root_.scala.collection.immutable.Vector[Action] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[Action] =
+      Vector(
         Acquiretempusername,
         Block,
         Changeauthenticationdata,
@@ -298,7 +298,7 @@ object MainParams:
         Validatepassword,
         Watch
       )
-    def of(value: _root_.java.lang.String): Action =
+    def of(value: String): Action =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `format`; any other value through `Other`. */
@@ -311,17 +311,17 @@ object MainParams:
     case Rawfm
     case Xml
     case Xmlfm
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case MainParams.Format.Other(value) => value
       case _                              => MainParams.Format.wires(ordinal)
 
   object Format:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("json", "jsonfm", "none", "php", "phpfm", "rawfm", "xml", "xmlfm")
-    val known: _root_.scala.collection.immutable.Vector[Format] =
-      _root_.scala.collection.immutable.Vector(Json, Jsonfm, None, Php, Phpfm, Rawfm, Xml, Xmlfm)
-    def of(value: _root_.java.lang.String): Format =
+    private val wires: Array[String] =
+      Array("json", "jsonfm", "none", "php", "phpfm", "rawfm", "xml", "xmlfm")
+    val known: Vector[Format] =
+      Vector(Json, Jsonfm, None, Php, Phpfm, Rawfm, Xml, Xmlfm)
+    def of(value: String): Format =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `assert`. */
@@ -329,11 +329,11 @@ object MainParams:
     case Anon
     case Bot
     case User
-    def wire: _root_.java.lang.String = MainParams.Assert.wires(ordinal)
+    def wire: String = MainParams.Assert.wires(ordinal)
 
   object Assert:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("anon", "bot", "user")
+    private val wires: Array[String] =
+      Array("anon", "bot", "user")
 
   /** Values of `errorformat`. */
   enum Errorformat extends WireValue:
@@ -343,8 +343,8 @@ object MainParams:
     case Plaintext
     case Raw
     case Wikitext
-    def wire: _root_.java.lang.String = MainParams.Errorformat.wires(ordinal)
+    def wire: String = MainParams.Errorformat.wires(ordinal)
 
   object Errorformat:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("bc", "html", "none", "plaintext", "raw", "wikitext")
+    private val wires: Array[String] =
+      Array("bc", "html", "none", "plaintext", "raw", "wikitext")

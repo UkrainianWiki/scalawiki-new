@@ -143,11 +143,11 @@ object AllImagesParams:
   enum Sort extends WireValue:
     case Name
     case Timestamp
-    def wire: _root_.java.lang.String = AllImagesParams.Sort.wires(ordinal)
+    def wire: String = AllImagesParams.Sort.wires(ordinal)
 
   object Sort:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("name", "timestamp")
+    private val wires: Array[String] =
+      Array("name", "timestamp")
 
   /** Values of `aidir`. */
   enum Dir extends WireValue:
@@ -155,11 +155,11 @@ object AllImagesParams:
     case Descending
     case Newer
     case Older
-    def wire: _root_.java.lang.String = AllImagesParams.Dir.wires(ordinal)
+    def wire: String = AllImagesParams.Dir.wires(ordinal)
 
   object Dir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("ascending", "descending", "newer", "older")
+    private val wires: Array[String] =
+      Array("ascending", "descending", "newer", "older")
 
   /** Values of `aiprop`. */
   enum Prop extends WireValue:
@@ -181,11 +181,11 @@ object AllImagesParams:
     case Url
     case User
     case Userid
-    def wire: _root_.java.lang.String = AllImagesParams.Prop.wires(ordinal)
+    def wire: String = AllImagesParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "badfile",
         "bitdepth",
         "canonicaltitle",
@@ -211,8 +211,8 @@ object AllImagesParams:
     case All
     case Bots
     case Nobots
-    def wire: _root_.java.lang.String = AllImagesParams.Filterbots.wires(ordinal)
+    def wire: String = AllImagesParams.Filterbots.wires(ordinal)
 
   object Filterbots:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("all", "bots", "nobots")
+    private val wires: Array[String] =
+      Array("all", "bots", "nobots")

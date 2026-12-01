@@ -110,28 +110,28 @@ object ProtectedTitlesParams:
   enum Level extends WireValue:
     case Autoconfirmed
     case Sysop
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case ProtectedTitlesParams.Level.Other(value) => value
       case _                                        => ProtectedTitlesParams.Level.wires(ordinal)
 
   object Level:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("autoconfirmed", "sysop")
-    val known: _root_.scala.collection.immutable.Vector[Level] =
-      _root_.scala.collection.immutable.Vector(Autoconfirmed, Sysop)
-    def of(value: _root_.java.lang.String): Level =
+    private val wires: Array[String] =
+      Array("autoconfirmed", "sysop")
+    val known: Vector[Level] =
+      Vector(Autoconfirmed, Sysop)
+    def of(value: String): Level =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `ptdir`. */
   enum Dir extends WireValue:
     case Newer
     case Older
-    def wire: _root_.java.lang.String = ProtectedTitlesParams.Dir.wires(ordinal)
+    def wire: String = ProtectedTitlesParams.Dir.wires(ordinal)
 
   object Dir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("newer", "older")
+    private val wires: Array[String] =
+      Array("newer", "older")
 
   /** Values of `ptprop`. */
   enum Prop extends WireValue:
@@ -142,16 +142,8 @@ object ProtectedTitlesParams:
     case Timestamp
     case User
     case Userid
-    def wire: _root_.java.lang.String = ProtectedTitlesParams.Prop.wires(ordinal)
+    def wire: String = ProtectedTitlesParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
-        "comment",
-        "expiry",
-        "level",
-        "parsedcomment",
-        "timestamp",
-        "user",
-        "userid"
-      )
+    private val wires: Array[String] =
+      Array("comment", "expiry", "level", "parsedcomment", "timestamp", "user", "userid")

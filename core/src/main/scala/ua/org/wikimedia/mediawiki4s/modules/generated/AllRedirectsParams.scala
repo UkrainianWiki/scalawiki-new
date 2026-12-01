@@ -110,18 +110,18 @@ object AllRedirectsParams:
     case Ids
     case Interwiki
     case Title
-    def wire: _root_.java.lang.String = AllRedirectsParams.Prop.wires(ordinal)
+    def wire: String = AllRedirectsParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("fragment", "ids", "interwiki", "title")
+    private val wires: Array[String] =
+      Array("fragment", "ids", "interwiki", "title")
 
   /** Values of `ardir`. */
   enum Dir extends WireValue:
     case Ascending
     case Descending
-    def wire: _root_.java.lang.String = AllRedirectsParams.Dir.wires(ordinal)
+    def wire: String = AllRedirectsParams.Dir.wires(ordinal)
 
   object Dir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("ascending", "descending")
+    private val wires: Array[String] =
+      Array("ascending", "descending")

@@ -85,11 +85,11 @@ object AuthManagerInfoParams:
     case LoginContinue
     case Remove
     case Unlink
-    def wire: _root_.java.lang.String = AuthManagerInfoParams.Requestsfor.wires(ordinal)
+    def wire: String = AuthManagerInfoParams.Requestsfor.wires(ordinal)
 
   object Requestsfor:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "change",
         "create",
         "create-continue",
@@ -107,8 +107,8 @@ object AuthManagerInfoParams:
     case None
     case Raw
     case Wikitext
-    def wire: _root_.java.lang.String = AuthManagerInfoParams.Messageformat.wires(ordinal)
+    def wire: String = AuthManagerInfoParams.Messageformat.wires(ordinal)
 
   object Messageformat:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("html", "none", "raw", "wikitext")
+    private val wires: Array[String] =
+      Array("html", "none", "raw", "wikitext")

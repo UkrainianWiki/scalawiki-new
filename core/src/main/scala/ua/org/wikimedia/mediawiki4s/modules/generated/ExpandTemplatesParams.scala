@@ -112,11 +112,11 @@ object ExpandTemplatesParams:
     case Ttl
     case Volatile
     case Wikitext
-    def wire: _root_.java.lang.String = ExpandTemplatesParams.Prop.wires(ordinal)
+    def wire: String = ExpandTemplatesParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "categories",
         "encodedjsconfigvars",
         "jsconfigvars",

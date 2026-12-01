@@ -111,17 +111,17 @@ object UserRightsParams:
     case InterfaceAdmin
     case Suppress
     case Sysop
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case UserRightsParams.Add.Other(value) => value
       case _                                 => UserRightsParams.Add.wires(ordinal)
 
   object Add:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("bot", "bureaucrat", "interface-admin", "suppress", "sysop")
-    val known: _root_.scala.collection.immutable.Vector[Add] =
-      _root_.scala.collection.immutable.Vector(Bot, Bureaucrat, InterfaceAdmin, Suppress, Sysop)
-    def of(value: _root_.java.lang.String): Add =
+    private val wires: Array[String] =
+      Array("bot", "bureaucrat", "interface-admin", "suppress", "sysop")
+    val known: Vector[Add] =
+      Vector(Bot, Bureaucrat, InterfaceAdmin, Suppress, Sysop)
+    def of(value: String): Add =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `remove`; any other value through `Other`. */
@@ -131,27 +131,27 @@ object UserRightsParams:
     case InterfaceAdmin
     case Suppress
     case Sysop
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case UserRightsParams.Remove.Other(value) => value
       case _                                    => UserRightsParams.Remove.wires(ordinal)
 
   object Remove:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("bot", "bureaucrat", "interface-admin", "suppress", "sysop")
-    val known: _root_.scala.collection.immutable.Vector[Remove] =
-      _root_.scala.collection.immutable.Vector(Bot, Bureaucrat, InterfaceAdmin, Suppress, Sysop)
-    def of(value: _root_.java.lang.String): Remove =
+    private val wires: Array[String] =
+      Array("bot", "bureaucrat", "interface-admin", "suppress", "sysop")
+    val known: Vector[Remove] =
+      Vector(Bot, Bureaucrat, InterfaceAdmin, Suppress, Sysop)
+    def of(value: String): Remove =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `tags`; any other value through `Other`. */
   enum Tags extends WireValue:
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case UserRightsParams.Tags.Other(value) => value
 
   object Tags:
-    val known: _root_.scala.collection.immutable.Vector[Tags] =
-      _root_.scala.collection.immutable.Vector()
-    def of(value: _root_.java.lang.String): Tags =
+    val known: Vector[Tags] =
+      Vector()
+    def of(value: String): Tags =
       known.find(_.wire == value).getOrElse(Other(value))

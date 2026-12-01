@@ -140,11 +140,11 @@ object InfoParams:
     case Preload
     @deprecated("Deprecated in the MediaWiki API.", "")
     case Readable
-    def wire: _root_.java.lang.String = InfoParams.Prop.wires(ordinal)
+    def wire: String = InfoParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "associatedpage",
         "displaytitle",
         "editintro",
@@ -168,18 +168,18 @@ object InfoParams:
     case Boolean
     case Full
     case Quick
-    def wire: _root_.java.lang.String = InfoParams.Testactionsdetail.wires(ordinal)
+    def wire: String = InfoParams.Testactionsdetail.wires(ordinal)
 
   object Testactionsdetail:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("boolean", "full", "quick")
+    private val wires: Array[String] =
+      Array("boolean", "full", "quick")
 
   /** Values of `ineditintrostyle`. */
   enum Editintrostyle extends WireValue:
     case Lessframes
     case Moreframes
-    def wire: _root_.java.lang.String = InfoParams.Editintrostyle.wires(ordinal)
+    def wire: String = InfoParams.Editintrostyle.wires(ordinal)
 
   object Editintrostyle:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("lessframes", "moreframes")
+    private val wires: Array[String] =
+      Array("lessframes", "moreframes")

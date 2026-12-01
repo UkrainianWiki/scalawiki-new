@@ -125,20 +125,20 @@ object MoveParams:
     case Preferences
     case Unwatch
     case Watch
-    def wire: _root_.java.lang.String = MoveParams.Watchlist.wires(ordinal)
+    def wire: String = MoveParams.Watchlist.wires(ordinal)
 
   object Watchlist:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("nochange", "preferences", "unwatch", "watch")
+    private val wires: Array[String] =
+      Array("nochange", "preferences", "unwatch", "watch")
 
   /** Values of `tags`; any other value through `Other`. */
   enum Tags extends WireValue:
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case MoveParams.Tags.Other(value) => value
 
   object Tags:
-    val known: _root_.scala.collection.immutable.Vector[Tags] =
-      _root_.scala.collection.immutable.Vector()
-    def of(value: _root_.java.lang.String): Tags =
+    val known: Vector[Tags] =
+      Vector()
+    def of(value: String): Tags =
       known.find(_.wire == value).getOrElse(Other(value))

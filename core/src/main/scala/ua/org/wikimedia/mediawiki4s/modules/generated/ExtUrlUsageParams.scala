@@ -108,11 +108,11 @@ object ExtUrlUsageParams:
     case Ids
     case Title
     case Url
-    def wire: _root_.java.lang.String = ExtUrlUsageParams.Prop.wires(ordinal)
+    def wire: String = ExtUrlUsageParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("ids", "title", "url")
+    private val wires: Array[String] =
+      Array("ids", "title", "url")
 
   /** Values of `euprotocol`; any other value through `Other`. */
   enum Protocol extends WireValue:
@@ -145,14 +145,14 @@ object ExtUrlUsageParams:
     case Urn
     case Worldwind
     case Xmpp
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case ExtUrlUsageParams.Protocol.Other(value) => value
       case _                                       => ExtUrlUsageParams.Protocol.wires(ordinal)
 
   object Protocol:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "",
         "bitcoin",
         "ftp",
@@ -183,8 +183,8 @@ object ExtUrlUsageParams:
         "worldwind",
         "xmpp"
       )
-    val known: _root_.scala.collection.immutable.Vector[Protocol] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[Protocol] =
+      Vector(
         Empty,
         Bitcoin,
         Ftp,
@@ -215,5 +215,5 @@ object ExtUrlUsageParams:
         Worldwind,
         Xmpp
       )
-    def of(value: _root_.java.lang.String): Protocol =
+    def of(value: String): Protocol =
       known.find(_.wire == value).getOrElse(Other(value))

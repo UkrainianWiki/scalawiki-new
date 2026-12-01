@@ -132,11 +132,11 @@ object FeedContributionsParams:
   enum Feedformat extends WireValue:
     case Atom
     case Rss
-    def wire: _root_.java.lang.String = FeedContributionsParams.Feedformat.wires(ordinal)
+    def wire: String = FeedContributionsParams.Feedformat.wires(ordinal)
 
   object Feedformat:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("atom", "rss")
+    private val wires: Array[String] =
+      Array("atom", "rss")
 
   /** Values of `tagfilter`; any other value through `Other`. */
   enum Tagfilter extends WireValue:
@@ -151,14 +151,14 @@ object FeedContributionsParams:
     case MwRollback
     case MwServerSideUpload
     case MwUndo
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case FeedContributionsParams.Tagfilter.Other(value) => value
       case _ => FeedContributionsParams.Tagfilter.wires(ordinal)
 
   object Tagfilter:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "mw-blank",
         "mw-changed-redirect-target",
         "mw-contentmodelchange",
@@ -171,8 +171,8 @@ object FeedContributionsParams:
         "mw-server-side-upload",
         "mw-undo"
       )
-    val known: _root_.scala.collection.immutable.Vector[Tagfilter] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[Tagfilter] =
+      Vector(
         MwBlank,
         MwChangedRedirectTarget,
         MwContentmodelchange,
@@ -185,5 +185,5 @@ object FeedContributionsParams:
         MwServerSideUpload,
         MwUndo
       )
-    def of(value: _root_.java.lang.String): Tagfilter =
+    def of(value: String): Tagfilter =
       known.find(_.wire == value).getOrElse(Other(value))

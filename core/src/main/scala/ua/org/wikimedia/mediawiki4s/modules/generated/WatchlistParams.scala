@@ -144,11 +144,11 @@ object WatchlistParams:
   enum Dir extends WireValue:
     case Newer
     case Older
-    def wire: _root_.java.lang.String = WatchlistParams.Dir.wires(ordinal)
+    def wire: String = WatchlistParams.Dir.wires(ordinal)
 
   object Dir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("newer", "older")
+    private val wires: Array[String] =
+      Array("newer", "older")
 
   /** Values of `wlprop`. */
   enum Prop extends WireValue:
@@ -166,11 +166,11 @@ object WatchlistParams:
     case Title
     case User
     case Userid
-    def wire: _root_.java.lang.String = WatchlistParams.Prop.wires(ordinal)
+    def wire: String = WatchlistParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "comment",
         "expiry",
         "flags",
@@ -201,11 +201,11 @@ object WatchlistParams:
     case Minor
     case Patrolled
     case Unread
-    def wire: _root_.java.lang.String = WatchlistParams.Show.wires(ordinal)
+    def wire: String = WatchlistParams.Show.wires(ordinal)
 
   object Show:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "!anon",
         "!autopatrolled",
         "!bot",
@@ -227,8 +227,8 @@ object WatchlistParams:
     case External
     case Log
     case New
-    def wire: _root_.java.lang.String = WatchlistParams.Type.wires(ordinal)
+    def wire: String = WatchlistParams.Type.wires(ordinal)
 
   object Type:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("categorize", "edit", "external", "log", "new")
+    private val wires: Array[String] =
+      Array("categorize", "edit", "external", "log", "new")

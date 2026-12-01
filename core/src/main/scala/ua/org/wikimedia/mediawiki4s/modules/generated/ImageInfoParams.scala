@@ -157,11 +157,11 @@ object ImageInfoParams:
     case Url
     case User
     case Userid
-    def wire: _root_.java.lang.String = ImageInfoParams.Prop.wires(ordinal)
+    def wire: String = ImageInfoParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "archivename",
         "badfile",
         "bitdepth",

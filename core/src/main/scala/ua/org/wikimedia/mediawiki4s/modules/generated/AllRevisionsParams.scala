@@ -216,11 +216,11 @@ object AllRevisionsParams:
     case Userid
     @deprecated("Deprecated in the MediaWiki API.", "")
     case Parsetree
-    def wire: _root_.java.lang.String = AllRevisionsParams.Prop.wires(ordinal)
+    def wire: String = AllRevisionsParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "comment",
         "content",
         "contentmodel",
@@ -242,17 +242,17 @@ object AllRevisionsParams:
   /** Values of `arvslots`; any other value through `Other`. */
   enum Slots extends WireValue:
     case Main
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case AllRevisionsParams.Slots.Other(value) => value
       case _                                     => AllRevisionsParams.Slots.wires(ordinal)
 
   object Slots:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("main")
-    val known: _root_.scala.collection.immutable.Vector[Slots] =
-      _root_.scala.collection.immutable.Vector(Main)
-    def of(value: _root_.java.lang.String): Slots =
+    private val wires: Array[String] =
+      Array("main")
+    val known: Vector[Slots] =
+      Vector(Main)
+    def of(value: String): Slots =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `arvcontentformat`; any other value through `Other`. */
@@ -267,14 +267,14 @@ object AllRevisionsParams:
     case TextUnknown
     case TextXWiki
     case UnknownUnknown
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case AllRevisionsParams.Contentformat.Other(value) => value
       case _ => AllRevisionsParams.Contentformat.wires(ordinal)
 
   object Contentformat:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "application/json",
         "application/octet-stream",
         "application/unknown",
@@ -286,8 +286,8 @@ object AllRevisionsParams:
         "text/x-wiki",
         "unknown/unknown"
       )
-    val known: _root_.scala.collection.immutable.Vector[Contentformat] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[Contentformat] =
+      Vector(
         ApplicationJson,
         ApplicationOctetStream,
         ApplicationUnknown,
@@ -299,18 +299,18 @@ object AllRevisionsParams:
         TextXWiki,
         UnknownUnknown
       )
-    def of(value: _root_.java.lang.String): Contentformat =
+    def of(value: String): Contentformat =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `arvdir`. */
   enum Dir extends WireValue:
     case Newer
     case Older
-    def wire: _root_.java.lang.String = AllRevisionsParams.Dir.wires(ordinal)
+    def wire: String = AllRevisionsParams.Dir.wires(ordinal)
 
   object Dir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("newer", "older")
+    private val wires: Array[String] =
+      Array("newer", "older")
 
   /** Values of `arvcontentformat-{slot}`; any other value through `Other`. */
   enum ContentformatSlot extends WireValue:
@@ -324,14 +324,14 @@ object AllRevisionsParams:
     case TextUnknown
     case TextXWiki
     case UnknownUnknown
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case AllRevisionsParams.ContentformatSlot.Other(value) => value
       case _ => AllRevisionsParams.ContentformatSlot.wires(ordinal)
 
   object ContentformatSlot:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "application/json",
         "application/octet-stream",
         "application/unknown",
@@ -343,8 +343,8 @@ object AllRevisionsParams:
         "text/x-wiki",
         "unknown/unknown"
       )
-    val known: _root_.scala.collection.immutable.Vector[ContentformatSlot] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[ContentformatSlot] =
+      Vector(
         ApplicationJson,
         ApplicationOctetStream,
         ApplicationUnknown,
@@ -356,5 +356,5 @@ object AllRevisionsParams:
         TextXWiki,
         UnknownUnknown
       )
-    def of(value: _root_.java.lang.String): ContentformatSlot =
+    def of(value: String): ContentformatSlot =
       known.find(_.wire == value).getOrElse(Other(value))

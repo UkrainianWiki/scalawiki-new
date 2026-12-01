@@ -172,14 +172,14 @@ object SetNotificationTimestampParams:
     case Transcludedin
     case Watchlist
     case Watchlistraw
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case SetNotificationTimestampParams.Generator.Other(value) => value
       case _ => SetNotificationTimestampParams.Generator.wires(ordinal)
 
   object Generator:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "allcategories",
         "alldeletedrevisions",
         "allfileusages",
@@ -217,8 +217,8 @@ object SetNotificationTimestampParams:
         "watchlist",
         "watchlistraw"
       )
-    val known: _root_.scala.collection.immutable.Vector[Generator] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[Generator] =
+      Vector(
         Allcategories,
         Alldeletedrevisions,
         Allfileusages,
@@ -256,5 +256,5 @@ object SetNotificationTimestampParams:
         Watchlist,
         Watchlistraw
       )
-    def of(value: _root_.java.lang.String): Generator =
+    def of(value: String): Generator =
       known.find(_.wire == value).getOrElse(Other(value))

@@ -231,14 +231,14 @@ object EditParams:
 
   /** Values of `tags`; any other value through `Other`. */
   enum Tags extends WireValue:
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case EditParams.Tags.Other(value) => value
 
   object Tags:
-    val known: _root_.scala.collection.immutable.Vector[Tags] =
-      _root_.scala.collection.immutable.Vector()
-    def of(value: _root_.java.lang.String): Tags =
+    val known: Vector[Tags] =
+      Vector()
+    def of(value: String): Tags =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `watchlist`. */
@@ -247,11 +247,11 @@ object EditParams:
     case Preferences
     case Unwatch
     case Watch
-    def wire: _root_.java.lang.String = EditParams.Watchlist.wires(ordinal)
+    def wire: String = EditParams.Watchlist.wires(ordinal)
 
   object Watchlist:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("nochange", "preferences", "unwatch", "watch")
+    private val wires: Array[String] =
+      Array("nochange", "preferences", "unwatch", "watch")
 
   /** Values of `contentformat`; any other value through `Other`. */
   enum Contentformat extends WireValue:
@@ -265,14 +265,14 @@ object EditParams:
     case TextUnknown
     case TextXWiki
     case UnknownUnknown
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case EditParams.Contentformat.Other(value) => value
       case _                                     => EditParams.Contentformat.wires(ordinal)
 
   object Contentformat:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "application/json",
         "application/octet-stream",
         "application/unknown",
@@ -284,8 +284,8 @@ object EditParams:
         "text/x-wiki",
         "unknown/unknown"
       )
-    val known: _root_.scala.collection.immutable.Vector[Contentformat] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[Contentformat] =
+      Vector(
         ApplicationJson,
         ApplicationOctetStream,
         ApplicationUnknown,
@@ -297,7 +297,7 @@ object EditParams:
         TextXWiki,
         UnknownUnknown
       )
-    def of(value: _root_.java.lang.String): Contentformat =
+    def of(value: String): Contentformat =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `contentmodel`; any other value through `Other`. */
@@ -308,15 +308,15 @@ object EditParams:
     case Text
     case Unknown
     case Wikitext
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case EditParams.Contentmodel.Other(value) => value
       case _                                    => EditParams.Contentmodel.wires(ordinal)
 
   object Contentmodel:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("css", "javascript", "json", "text", "unknown", "wikitext")
-    val known: _root_.scala.collection.immutable.Vector[Contentmodel] =
-      _root_.scala.collection.immutable.Vector(Css, Javascript, Json, Text, Unknown, Wikitext)
-    def of(value: _root_.java.lang.String): Contentmodel =
+    private val wires: Array[String] =
+      Array("css", "javascript", "json", "text", "unknown", "wikitext")
+    val known: Vector[Contentmodel] =
+      Vector(Css, Javascript, Json, Text, Unknown, Wikitext)
+    def of(value: String): Contentmodel =
       known.find(_.wire == value).getOrElse(Other(value))

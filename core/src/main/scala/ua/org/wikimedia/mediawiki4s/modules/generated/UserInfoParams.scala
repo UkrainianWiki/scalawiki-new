@@ -83,11 +83,11 @@ object UserInfoParams:
     case Rights
     case Theoreticalratelimits
     case Unreadcount
-    def wire: _root_.java.lang.String = UserInfoParams.Prop.wires(ordinal)
+    def wire: String = UserInfoParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "acceptlang",
         "blockinfo",
         "cancreateaccount",

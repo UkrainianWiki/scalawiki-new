@@ -92,11 +92,11 @@ object ParamInfoParams:
     case None
     case Raw
     case Wikitext
-    def wire: _root_.java.lang.String = ParamInfoParams.Helpformat.wires(ordinal)
+    def wire: String = ParamInfoParams.Helpformat.wires(ordinal)
 
   object Helpformat:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("html", "none", "raw", "wikitext")
+    private val wires: Array[String] =
+      Array("html", "none", "raw", "wikitext")
 
   /** Values of `querymodules`. */
   enum Querymodules extends WireValue:
@@ -162,11 +162,11 @@ object ParamInfoParams:
     case Users
     case Watchlist
     case Watchlistraw
-    def wire: _root_.java.lang.String = ParamInfoParams.Querymodules.wires(ordinal)
+    def wire: String = ParamInfoParams.Querymodules.wires(ordinal)
 
   object Querymodules:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "allcategories",
         "alldeletedrevisions",
         "allfileusages",
@@ -241,8 +241,8 @@ object ParamInfoParams:
     case Rawfm
     case Xml
     case Xmlfm
-    def wire: _root_.java.lang.String = ParamInfoParams.Formatmodules.wires(ordinal)
+    def wire: String = ParamInfoParams.Formatmodules.wires(ordinal)
 
   object Formatmodules:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("json", "jsonfm", "none", "php", "phpfm", "rawfm", "xml", "xmlfm")
+    private val wires: Array[String] =
+      Array("json", "jsonfm", "none", "php", "phpfm", "rawfm", "xml", "xmlfm")

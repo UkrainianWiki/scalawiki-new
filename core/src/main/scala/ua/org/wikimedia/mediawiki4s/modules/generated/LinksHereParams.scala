@@ -92,18 +92,18 @@ object LinksHereParams:
     case Pageid
     case Redirect
     case Title
-    def wire: _root_.java.lang.String = LinksHereParams.Prop.wires(ordinal)
+    def wire: String = LinksHereParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("pageid", "redirect", "title")
+    private val wires: Array[String] =
+      Array("pageid", "redirect", "title")
 
   /** Values of `lhshow`. */
   enum Show extends WireValue:
     case NotRedirect
     case Redirect
-    def wire: _root_.java.lang.String = LinksHereParams.Show.wires(ordinal)
+    def wire: String = LinksHereParams.Show.wires(ordinal)
 
   object Show:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("!redirect", "redirect")
+    private val wires: Array[String] =
+      Array("!redirect", "redirect")

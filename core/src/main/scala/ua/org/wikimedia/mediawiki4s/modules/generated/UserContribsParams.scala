@@ -143,11 +143,11 @@ object UserContribsParams:
   enum Dir extends WireValue:
     case Newer
     case Older
-    def wire: _root_.java.lang.String = UserContribsParams.Dir.wires(ordinal)
+    def wire: String = UserContribsParams.Dir.wires(ordinal)
 
   object Dir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("newer", "older")
+    private val wires: Array[String] =
+      Array("newer", "older")
 
   /** Values of `ucprop`. */
   enum Prop extends WireValue:
@@ -161,11 +161,11 @@ object UserContribsParams:
     case Tags
     case Timestamp
     case Title
-    def wire: _root_.java.lang.String = UserContribsParams.Prop.wires(ordinal)
+    def wire: String = UserContribsParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "comment",
         "flags",
         "ids",
@@ -190,11 +190,11 @@ object UserContribsParams:
     case New
     case Patrolled
     case Top
-    def wire: _root_.java.lang.String = UserContribsParams.Show.wires(ordinal)
+    def wire: String = UserContribsParams.Show.wires(ordinal)
 
   object Show:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "!autopatrolled",
         "!minor",
         "!new",

@@ -232,17 +232,17 @@ object CompareParams:
   /** Values of `fromslots`; any other value through `Other`. */
   enum Fromslots extends WireValue:
     case Main
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case CompareParams.Fromslots.Other(value) => value
       case _                                    => CompareParams.Fromslots.wires(ordinal)
 
   object Fromslots:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("main")
-    val known: _root_.scala.collection.immutable.Vector[Fromslots] =
-      _root_.scala.collection.immutable.Vector(Main)
-    def of(value: _root_.java.lang.String): Fromslots =
+    private val wires: Array[String] =
+      Array("main")
+    val known: Vector[Fromslots] =
+      Vector(Main)
+    def of(value: String): Fromslots =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `fromcontentformat`; any other value through `Other`. */
@@ -257,14 +257,14 @@ object CompareParams:
     case TextUnknown
     case TextXWiki
     case UnknownUnknown
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case CompareParams.Fromcontentformat.Other(value) => value
       case _ => CompareParams.Fromcontentformat.wires(ordinal)
 
   object Fromcontentformat:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "application/json",
         "application/octet-stream",
         "application/unknown",
@@ -276,8 +276,8 @@ object CompareParams:
         "text/x-wiki",
         "unknown/unknown"
       )
-    val known: _root_.scala.collection.immutable.Vector[Fromcontentformat] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[Fromcontentformat] =
+      Vector(
         ApplicationJson,
         ApplicationOctetStream,
         ApplicationUnknown,
@@ -289,7 +289,7 @@ object CompareParams:
         TextXWiki,
         UnknownUnknown
       )
-    def of(value: _root_.java.lang.String): Fromcontentformat =
+    def of(value: String): Fromcontentformat =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `fromcontentmodel`; any other value through `Other`. */
@@ -300,17 +300,17 @@ object CompareParams:
     case Text
     case Unknown
     case Wikitext
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case CompareParams.Fromcontentmodel.Other(value) => value
       case _ => CompareParams.Fromcontentmodel.wires(ordinal)
 
   object Fromcontentmodel:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("css", "javascript", "json", "text", "unknown", "wikitext")
-    val known: _root_.scala.collection.immutable.Vector[Fromcontentmodel] =
-      _root_.scala.collection.immutable.Vector(Css, Javascript, Json, Text, Unknown, Wikitext)
-    def of(value: _root_.java.lang.String): Fromcontentmodel =
+    private val wires: Array[String] =
+      Array("css", "javascript", "json", "text", "unknown", "wikitext")
+    val known: Vector[Fromcontentmodel] =
+      Vector(Css, Javascript, Json, Text, Unknown, Wikitext)
+    def of(value: String): Fromcontentmodel =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `torelative`. */
@@ -318,26 +318,26 @@ object CompareParams:
     case Cur
     case Next
     case Prev
-    def wire: _root_.java.lang.String = CompareParams.Torelative.wires(ordinal)
+    def wire: String = CompareParams.Torelative.wires(ordinal)
 
   object Torelative:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("cur", "next", "prev")
+    private val wires: Array[String] =
+      Array("cur", "next", "prev")
 
   /** Values of `toslots`; any other value through `Other`. */
   enum Toslots extends WireValue:
     case Main
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case CompareParams.Toslots.Other(value) => value
       case _                                  => CompareParams.Toslots.wires(ordinal)
 
   object Toslots:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("main")
-    val known: _root_.scala.collection.immutable.Vector[Toslots] =
-      _root_.scala.collection.immutable.Vector(Main)
-    def of(value: _root_.java.lang.String): Toslots =
+    private val wires: Array[String] =
+      Array("main")
+    val known: Vector[Toslots] =
+      Vector(Main)
+    def of(value: String): Toslots =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `tocontentformat`; any other value through `Other`. */
@@ -352,14 +352,14 @@ object CompareParams:
     case TextUnknown
     case TextXWiki
     case UnknownUnknown
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case CompareParams.Tocontentformat.Other(value) => value
       case _ => CompareParams.Tocontentformat.wires(ordinal)
 
   object Tocontentformat:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "application/json",
         "application/octet-stream",
         "application/unknown",
@@ -371,8 +371,8 @@ object CompareParams:
         "text/x-wiki",
         "unknown/unknown"
       )
-    val known: _root_.scala.collection.immutable.Vector[Tocontentformat] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[Tocontentformat] =
+      Vector(
         ApplicationJson,
         ApplicationOctetStream,
         ApplicationUnknown,
@@ -384,7 +384,7 @@ object CompareParams:
         TextXWiki,
         UnknownUnknown
       )
-    def of(value: _root_.java.lang.String): Tocontentformat =
+    def of(value: String): Tocontentformat =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `tocontentmodel`; any other value through `Other`. */
@@ -395,17 +395,17 @@ object CompareParams:
     case Text
     case Unknown
     case Wikitext
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case CompareParams.Tocontentmodel.Other(value) => value
       case _                                         => CompareParams.Tocontentmodel.wires(ordinal)
 
   object Tocontentmodel:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("css", "javascript", "json", "text", "unknown", "wikitext")
-    val known: _root_.scala.collection.immutable.Vector[Tocontentmodel] =
-      _root_.scala.collection.immutable.Vector(Css, Javascript, Json, Text, Unknown, Wikitext)
-    def of(value: _root_.java.lang.String): Tocontentmodel =
+    private val wires: Array[String] =
+      Array("css", "javascript", "json", "text", "unknown", "wikitext")
+    val known: Vector[Tocontentmodel] =
+      Vector(Css, Javascript, Json, Text, Unknown, Wikitext)
+    def of(value: String): Tocontentmodel =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `prop`. */
@@ -420,11 +420,11 @@ object CompareParams:
     case Timestamp
     case Title
     case User
-    def wire: _root_.java.lang.String = CompareParams.Prop.wires(ordinal)
+    def wire: String = CompareParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "comment",
         "diff",
         "diffsize",
@@ -440,28 +440,28 @@ object CompareParams:
   /** Values of `slots`; any other value through `Other`. */
   enum Slots extends WireValue:
     case Main
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case CompareParams.Slots.Other(value) => value
       case _                                => CompareParams.Slots.wires(ordinal)
 
   object Slots:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("main")
-    val known: _root_.scala.collection.immutable.Vector[Slots] =
-      _root_.scala.collection.immutable.Vector(Main)
-    def of(value: _root_.java.lang.String): Slots =
+    private val wires: Array[String] =
+      Array("main")
+    val known: Vector[Slots] =
+      Vector(Main)
+    def of(value: String): Slots =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `difftype`. */
   enum Difftype extends WireValue:
     case Table
     case Unified
-    def wire: _root_.java.lang.String = CompareParams.Difftype.wires(ordinal)
+    def wire: String = CompareParams.Difftype.wires(ordinal)
 
   object Difftype:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("table", "unified")
+    private val wires: Array[String] =
+      Array("table", "unified")
 
   /** Values of `fromcontentformat-{slot}`; any other value through `Other`. */
   enum FromcontentformatSlot extends WireValue:
@@ -475,14 +475,14 @@ object CompareParams:
     case TextUnknown
     case TextXWiki
     case UnknownUnknown
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case CompareParams.FromcontentformatSlot.Other(value) => value
       case _ => CompareParams.FromcontentformatSlot.wires(ordinal)
 
   object FromcontentformatSlot:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "application/json",
         "application/octet-stream",
         "application/unknown",
@@ -494,8 +494,8 @@ object CompareParams:
         "text/x-wiki",
         "unknown/unknown"
       )
-    val known: _root_.scala.collection.immutable.Vector[FromcontentformatSlot] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[FromcontentformatSlot] =
+      Vector(
         ApplicationJson,
         ApplicationOctetStream,
         ApplicationUnknown,
@@ -507,7 +507,7 @@ object CompareParams:
         TextXWiki,
         UnknownUnknown
       )
-    def of(value: _root_.java.lang.String): FromcontentformatSlot =
+    def of(value: String): FromcontentformatSlot =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `fromcontentmodel-{slot}`; any other value through `Other`. */
@@ -518,17 +518,17 @@ object CompareParams:
     case Text
     case Unknown
     case Wikitext
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case CompareParams.FromcontentmodelSlot.Other(value) => value
       case _ => CompareParams.FromcontentmodelSlot.wires(ordinal)
 
   object FromcontentmodelSlot:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("css", "javascript", "json", "text", "unknown", "wikitext")
-    val known: _root_.scala.collection.immutable.Vector[FromcontentmodelSlot] =
-      _root_.scala.collection.immutable.Vector(Css, Javascript, Json, Text, Unknown, Wikitext)
-    def of(value: _root_.java.lang.String): FromcontentmodelSlot =
+    private val wires: Array[String] =
+      Array("css", "javascript", "json", "text", "unknown", "wikitext")
+    val known: Vector[FromcontentmodelSlot] =
+      Vector(Css, Javascript, Json, Text, Unknown, Wikitext)
+    def of(value: String): FromcontentmodelSlot =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `tocontentformat-{slot}`; any other value through `Other`. */
@@ -543,14 +543,14 @@ object CompareParams:
     case TextUnknown
     case TextXWiki
     case UnknownUnknown
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case CompareParams.TocontentformatSlot.Other(value) => value
       case _ => CompareParams.TocontentformatSlot.wires(ordinal)
 
   object TocontentformatSlot:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "application/json",
         "application/octet-stream",
         "application/unknown",
@@ -562,8 +562,8 @@ object CompareParams:
         "text/x-wiki",
         "unknown/unknown"
       )
-    val known: _root_.scala.collection.immutable.Vector[TocontentformatSlot] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[TocontentformatSlot] =
+      Vector(
         ApplicationJson,
         ApplicationOctetStream,
         ApplicationUnknown,
@@ -575,7 +575,7 @@ object CompareParams:
         TextXWiki,
         UnknownUnknown
       )
-    def of(value: _root_.java.lang.String): TocontentformatSlot =
+    def of(value: String): TocontentformatSlot =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `tocontentmodel-{slot}`; any other value through `Other`. */
@@ -586,15 +586,15 @@ object CompareParams:
     case Text
     case Unknown
     case Wikitext
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case CompareParams.TocontentmodelSlot.Other(value) => value
       case _ => CompareParams.TocontentmodelSlot.wires(ordinal)
 
   object TocontentmodelSlot:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("css", "javascript", "json", "text", "unknown", "wikitext")
-    val known: _root_.scala.collection.immutable.Vector[TocontentmodelSlot] =
-      _root_.scala.collection.immutable.Vector(Css, Javascript, Json, Text, Unknown, Wikitext)
-    def of(value: _root_.java.lang.String): TocontentmodelSlot =
+    private val wires: Array[String] =
+      Array("css", "javascript", "json", "text", "unknown", "wikitext")
+    val known: Vector[TocontentmodelSlot] =
+      Vector(Css, Javascript, Json, Text, Unknown, Wikitext)
+    def of(value: String): TocontentmodelSlot =
       known.find(_.wire == value).getOrElse(Other(value))

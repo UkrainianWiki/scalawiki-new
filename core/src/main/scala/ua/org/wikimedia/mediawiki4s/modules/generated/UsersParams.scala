@@ -83,11 +83,11 @@ object UsersParams:
     case Implicitgroups
     case Registration
     case Rights
-    def wire: _root_.java.lang.String = UsersParams.Prop.wires(ordinal)
+    def wire: String = UsersParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "blockinfo",
         "cancreate",
         "centralids",

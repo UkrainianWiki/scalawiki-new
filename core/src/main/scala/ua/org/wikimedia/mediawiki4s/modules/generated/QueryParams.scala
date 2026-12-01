@@ -181,14 +181,14 @@ object QueryParams:
     case Stashimageinfo
     case Templates
     case Transcludedin
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case QueryParams.Prop.Other(value) => value
       case _                             => QueryParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "categories",
         "categoryinfo",
         "contributors",
@@ -210,8 +210,8 @@ object QueryParams:
         "templates",
         "transcludedin"
       )
-    val known: _root_.scala.collection.immutable.Vector[Prop] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[Prop] =
+      Vector(
         Categories,
         Categoryinfo,
         Contributors,
@@ -233,7 +233,7 @@ object QueryParams:
         Templates,
         Transcludedin
       )
-    def of(value: _root_.java.lang.String): Prop =
+    def of(value: String): Prop =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `list`; any other value through `Other`. */
@@ -274,14 +274,14 @@ object QueryParams:
     case Watchlistraw
     @deprecated("Deprecated in the MediaWiki API.", "")
     case Deletedrevs
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case QueryParams.List.Other(value) => value
       case _                             => QueryParams.List.wires(ordinal)
 
   object List:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "allcategories",
         "alldeletedrevisions",
         "allfileusages",
@@ -318,8 +318,8 @@ object QueryParams:
         "watchlistraw",
         "deletedrevs"
       )
-    val known: _root_.scala.collection.immutable.Vector[List] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[List] =
+      Vector(
         Allcategories,
         Alldeletedrevisions,
         Allfileusages,
@@ -356,7 +356,7 @@ object QueryParams:
         Watchlistraw,
         Deletedrevs
       )
-    def of(value: _root_.java.lang.String): List =
+    def of(value: String): List =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `meta`; any other value through `Other`. */
@@ -368,14 +368,14 @@ object QueryParams:
     case Siteinfo
     case Tokens
     case Userinfo
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case QueryParams.Meta.Other(value) => value
       case _                             => QueryParams.Meta.wires(ordinal)
 
   object Meta:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "allmessages",
         "authmanagerinfo",
         "filerepoinfo",
@@ -384,28 +384,20 @@ object QueryParams:
         "tokens",
         "userinfo"
       )
-    val known: _root_.scala.collection.immutable.Vector[Meta] =
-      _root_.scala.collection.immutable.Vector(
-        Allmessages,
-        Authmanagerinfo,
-        Filerepoinfo,
-        Languageinfo,
-        Siteinfo,
-        Tokens,
-        Userinfo
-      )
-    def of(value: _root_.java.lang.String): Meta =
+    val known: Vector[Meta] =
+      Vector(Allmessages, Authmanagerinfo, Filerepoinfo, Languageinfo, Siteinfo, Tokens, Userinfo)
+    def of(value: String): Meta =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `exportschema`. */
   enum Exportschema extends WireValue:
     case V0_10
     case V0_11
-    def wire: _root_.java.lang.String = QueryParams.Exportschema.wires(ordinal)
+    def wire: String = QueryParams.Exportschema.wires(ordinal)
 
   object Exportschema:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("0.10", "0.11")
+    private val wires: Array[String] =
+      Array("0.10", "0.11")
 
   /** Values of `generator`; any other value through `Other`. */
   enum Generator extends WireValue:
@@ -445,14 +437,14 @@ object QueryParams:
     case Transcludedin
     case Watchlist
     case Watchlistraw
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case QueryParams.Generator.Other(value) => value
       case _                                  => QueryParams.Generator.wires(ordinal)
 
   object Generator:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "allcategories",
         "alldeletedrevisions",
         "allfileusages",
@@ -490,8 +482,8 @@ object QueryParams:
         "watchlist",
         "watchlistraw"
       )
-    val known: _root_.scala.collection.immutable.Vector[Generator] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[Generator] =
+      Vector(
         Allcategories,
         Alldeletedrevisions,
         Allfileusages,
@@ -529,5 +521,5 @@ object QueryParams:
         Watchlist,
         Watchlistraw
       )
-    def of(value: _root_.java.lang.String): Generator =
+    def of(value: String): Generator =
       known.find(_.wire == value).getOrElse(Other(value))

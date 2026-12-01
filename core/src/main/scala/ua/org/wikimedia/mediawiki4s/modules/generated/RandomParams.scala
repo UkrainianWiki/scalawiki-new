@@ -96,8 +96,8 @@ object RandomParams:
     case All
     case Nonredirects
     case Redirects
-    def wire: _root_.java.lang.String = RandomParams.Filterredir.wires(ordinal)
+    def wire: String = RandomParams.Filterredir.wires(ordinal)
 
   object Filterredir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("all", "nonredirects", "redirects")
+    private val wires: Array[String] =
+      Array("all", "nonredirects", "redirects")

@@ -111,11 +111,11 @@ object FeedWatchlistParams:
   enum Feedformat extends WireValue:
     case Atom
     case Rss
-    def wire: _root_.java.lang.String = FeedWatchlistParams.Feedformat.wires(ordinal)
+    def wire: String = FeedWatchlistParams.Feedformat.wires(ordinal)
 
   object Feedformat:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("atom", "rss")
+    private val wires: Array[String] =
+      Array("atom", "rss")
 
   /** Values of `wlshow`. */
   enum Wlshow extends WireValue:
@@ -131,11 +131,11 @@ object FeedWatchlistParams:
     case Minor
     case Patrolled
     case Unread
-    def wire: _root_.java.lang.String = FeedWatchlistParams.Wlshow.wires(ordinal)
+    def wire: String = FeedWatchlistParams.Wlshow.wires(ordinal)
 
   object Wlshow:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "!anon",
         "!autopatrolled",
         "!bot",
@@ -157,8 +157,8 @@ object FeedWatchlistParams:
     case External
     case Log
     case New
-    def wire: _root_.java.lang.String = FeedWatchlistParams.Wltype.wires(ordinal)
+    def wire: String = FeedWatchlistParams.Wltype.wires(ordinal)
 
   object Wltype:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("categorize", "edit", "external", "log", "new")
+    private val wires: Array[String] =
+      Array("categorize", "edit", "external", "log", "new")

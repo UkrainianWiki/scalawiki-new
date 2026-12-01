@@ -276,11 +276,11 @@ object ParseParams:
     case Wikitext
     @deprecated("Deprecated in the MediaWiki API.", "")
     case Headitems
-    def wire: _root_.java.lang.String = ParseParams.Prop.wires(ordinal)
+    def wire: String = ParseParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "categories",
         "categorieshtml",
         "displaytitle",
@@ -321,14 +321,14 @@ object ParseParams:
     case Timeless
     case Vector
     case Vector2022
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case ParseParams.Useskin.Other(value) => value
       case _                                => ParseParams.Useskin.wires(ordinal)
 
   object Useskin:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "apioutput",
         "authentication-popup",
         "fallback",
@@ -351,7 +351,7 @@ object ParseParams:
         Vector,
         Vector2022
       )
-    def of(value: _root_.java.lang.String): Useskin =
+    def of(value: String): Useskin =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `contentformat`; any other value through `Other`. */
@@ -366,14 +366,14 @@ object ParseParams:
     case TextUnknown
     case TextXWiki
     case UnknownUnknown
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case ParseParams.Contentformat.Other(value) => value
       case _                                      => ParseParams.Contentformat.wires(ordinal)
 
   object Contentformat:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "application/json",
         "application/octet-stream",
         "application/unknown",
@@ -385,8 +385,8 @@ object ParseParams:
         "text/x-wiki",
         "unknown/unknown"
       )
-    val known: _root_.scala.collection.immutable.Vector[Contentformat] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[Contentformat] =
+      Vector(
         ApplicationJson,
         ApplicationOctetStream,
         ApplicationUnknown,
@@ -398,7 +398,7 @@ object ParseParams:
         TextXWiki,
         UnknownUnknown
       )
-    def of(value: _root_.java.lang.String): Contentformat =
+    def of(value: String): Contentformat =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `contentmodel`; any other value through `Other`. */
@@ -409,15 +409,15 @@ object ParseParams:
     case Text
     case Unknown
     case Wikitext
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case ParseParams.Contentmodel.Other(value) => value
       case _                                     => ParseParams.Contentmodel.wires(ordinal)
 
   object Contentmodel:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("css", "javascript", "json", "text", "unknown", "wikitext")
-    val known: _root_.scala.collection.immutable.Vector[Contentmodel] =
-      _root_.scala.collection.immutable.Vector(Css, Javascript, Json, Text, Unknown, Wikitext)
-    def of(value: _root_.java.lang.String): Contentmodel =
+    private val wires: Array[String] =
+      Array("css", "javascript", "json", "text", "unknown", "wikitext")
+    val known: Vector[Contentmodel] =
+      Vector(Css, Javascript, Json, Text, Unknown, Wikitext)
+    def of(value: String): Contentmodel =
       known.find(_.wire == value).getOrElse(Other(value))

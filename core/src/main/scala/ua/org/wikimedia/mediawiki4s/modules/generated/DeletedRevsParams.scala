@@ -131,11 +131,11 @@ object DeletedRevsParams:
   enum Dir extends WireValue:
     case Newer
     case Older
-    def wire: _root_.java.lang.String = DeletedRevsParams.Dir.wires(ordinal)
+    def wire: String = DeletedRevsParams.Dir.wires(ordinal)
 
   object Dir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("newer", "older")
+    private val wires: Array[String] =
+      Array("newer", "older")
 
   /** Values of `drprop`. */
   enum Prop extends WireValue:
@@ -152,11 +152,11 @@ object DeletedRevsParams:
     case Userid
     @deprecated("Deprecated in the MediaWiki API.", "")
     case Token
-    def wire: _root_.java.lang.String = DeletedRevsParams.Prop.wires(ordinal)
+    def wire: String = DeletedRevsParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "comment",
         "content",
         "len",

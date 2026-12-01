@@ -103,18 +103,18 @@ object AllFileUsagesParams:
   enum Prop extends WireValue:
     case Ids
     case Title
-    def wire: _root_.java.lang.String = AllFileUsagesParams.Prop.wires(ordinal)
+    def wire: String = AllFileUsagesParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("ids", "title")
+    private val wires: Array[String] =
+      Array("ids", "title")
 
   /** Values of `afdir`. */
   enum Dir extends WireValue:
     case Ascending
     case Descending
-    def wire: _root_.java.lang.String = AllFileUsagesParams.Dir.wires(ordinal)
+    def wire: String = AllFileUsagesParams.Dir.wires(ordinal)
 
   object Dir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("ascending", "descending")
+    private val wires: Array[String] =
+      Array("ascending", "descending")

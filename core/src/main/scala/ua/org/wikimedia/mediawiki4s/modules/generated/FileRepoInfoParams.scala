@@ -68,11 +68,11 @@ object FileRepoInfoParams:
     case ScriptDirUrl
     case ThumbUrl
     case Url
-    def wire: _root_.java.lang.String = FileRepoInfoParams.Prop.wires(ordinal)
+    def wire: String = FileRepoInfoParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "canUpload",
         "displayname",
         "favicon",

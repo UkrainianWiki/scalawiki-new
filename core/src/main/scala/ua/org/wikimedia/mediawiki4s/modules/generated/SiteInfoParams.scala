@@ -114,11 +114,11 @@ object SiteInfoParams:
     case Uploaddialog
     case Usergroups
     case Variables
-    def wire: _root_.java.lang.String = SiteInfoParams.Prop.wires(ordinal)
+    def wire: String = SiteInfoParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "autocreatetempuser",
         "autopromote",
         "autopromoteonce",
@@ -153,8 +153,8 @@ object SiteInfoParams:
   enum Filteriw extends WireValue:
     case NotLocal
     case Local
-    def wire: _root_.java.lang.String = SiteInfoParams.Filteriw.wires(ordinal)
+    def wire: String = SiteInfoParams.Filteriw.wires(ordinal)
 
   object Filteriw:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("!local", "local")
+    private val wires: Array[String] =
+      Array("!local", "local")

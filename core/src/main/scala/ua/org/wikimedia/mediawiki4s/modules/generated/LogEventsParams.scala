@@ -127,11 +127,11 @@ object LogEventsParams:
     case Type
     case User
     case Userid
-    def wire: _root_.java.lang.String = LogEventsParams.Prop.wires(ordinal)
+    def wire: String = LogEventsParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "comment",
         "details",
         "ids",
@@ -163,14 +163,14 @@ object LogEventsParams:
     case Suppress
     case Tag
     case Upload
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case LogEventsParams.Type.Other(value) => value
       case _                                 => LogEventsParams.Type.wires(ordinal)
 
   object Type:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "",
         "block",
         "contentmodel",
@@ -189,8 +189,8 @@ object LogEventsParams:
         "tag",
         "upload"
       )
-    val known: _root_.scala.collection.immutable.Vector[Type] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[Type] =
+      Vector(
         Empty,
         Block,
         Contentmodel,
@@ -209,7 +209,7 @@ object LogEventsParams:
         Tag,
         Upload
       )
-    def of(value: _root_.java.lang.String): Type =
+    def of(value: String): Type =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `leaction`; any other value through `Other`. */
@@ -258,14 +258,14 @@ object LogEventsParams:
     case UploadOverwrite
     case UploadRevert
     case UploadUpload
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case LogEventsParams.Action.Other(value) => value
       case _                                   => LogEventsParams.Action.wires(ordinal)
 
   object Action:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "block/block",
         "block/reblock",
         "block/unblock",
@@ -311,8 +311,8 @@ object LogEventsParams:
         "upload/revert",
         "upload/upload"
       )
-    val known: _root_.scala.collection.immutable.Vector[Action] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[Action] =
+      Vector(
         BlockBlock,
         BlockReblock,
         BlockUnblock,
@@ -358,15 +358,15 @@ object LogEventsParams:
         UploadRevert,
         UploadUpload
       )
-    def of(value: _root_.java.lang.String): Action =
+    def of(value: String): Action =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `ledir`. */
   enum Dir extends WireValue:
     case Newer
     case Older
-    def wire: _root_.java.lang.String = LogEventsParams.Dir.wires(ordinal)
+    def wire: String = LogEventsParams.Dir.wires(ordinal)
 
   object Dir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("newer", "older")
+    private val wires: Array[String] =
+      Array("newer", "older")

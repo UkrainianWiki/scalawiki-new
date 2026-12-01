@@ -71,31 +71,15 @@ object CheckTokenParams:
     case Rollback
     case Userrights
     case Watch
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case CheckTokenParams.Type.Other(value) => value
       case _                                  => CheckTokenParams.Type.wires(ordinal)
 
   object Type:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
-        "createaccount",
-        "csrf",
-        "login",
-        "patrol",
-        "rollback",
-        "userrights",
-        "watch"
-      )
-    val known: _root_.scala.collection.immutable.Vector[Type] =
-      _root_.scala.collection.immutable.Vector(
-        Createaccount,
-        Csrf,
-        Login,
-        Patrol,
-        Rollback,
-        Userrights,
-        Watch
-      )
-    def of(value: _root_.java.lang.String): Type =
+    private val wires: Array[String] =
+      Array("createaccount", "csrf", "login", "patrol", "rollback", "userrights", "watch")
+    val known: Vector[Type] =
+      Vector(Createaccount, Csrf, Login, Patrol, Rollback, Userrights, Watch)
+    def of(value: String): Type =
       known.find(_.wire == value).getOrElse(Other(value))

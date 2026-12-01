@@ -131,22 +131,22 @@ object SearchParams:
     case Nearmatch
     case Text
     case Title
-    def wire: _root_.java.lang.String = SearchParams.What.wires(ordinal)
+    def wire: String = SearchParams.What.wires(ordinal)
 
   object What:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("nearmatch", "text", "title")
+    private val wires: Array[String] =
+      Array("nearmatch", "text", "title")
 
   /** Values of `srinfo`. */
   enum Info extends WireValue:
     case Rewrittenquery
     case Suggestion
     case Totalhits
-    def wire: _root_.java.lang.String = SearchParams.Info.wires(ordinal)
+    def wire: String = SearchParams.Info.wires(ordinal)
 
   object Info:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("rewrittenquery", "suggestion", "totalhits")
+    private val wires: Array[String] =
+      Array("rewrittenquery", "suggestion", "totalhits")
 
   /** Values of `srprop`. */
   enum Prop extends WireValue:
@@ -166,11 +166,11 @@ object SearchParams:
     case Hasrelated
     @deprecated("Deprecated in the MediaWiki API.", "")
     case Score
-    def wire: _root_.java.lang.String = SearchParams.Prop.wires(ordinal)
+    def wire: String = SearchParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "categorysnippet",
         "extensiondata",
         "isfilematch",
@@ -190,15 +190,15 @@ object SearchParams:
   /** Values of `srsort`; any other value through `Other`. */
   enum Sort extends WireValue:
     case Relevance
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case SearchParams.Sort.Other(value) => value
       case _                              => SearchParams.Sort.wires(ordinal)
 
   object Sort:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("relevance")
-    val known: _root_.scala.collection.immutable.Vector[Sort] =
-      _root_.scala.collection.immutable.Vector(Relevance)
-    def of(value: _root_.java.lang.String): Sort =
+    private val wires: Array[String] =
+      Array("relevance")
+    val known: Vector[Sort] =
+      Vector(Relevance)
+    def of(value: String): Sort =
       known.find(_.wire == value).getOrElse(Other(value))

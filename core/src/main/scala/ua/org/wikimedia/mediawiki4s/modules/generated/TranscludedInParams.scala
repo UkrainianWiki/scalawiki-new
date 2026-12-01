@@ -93,18 +93,18 @@ object TranscludedInParams:
     case Pageid
     case Redirect
     case Title
-    def wire: _root_.java.lang.String = TranscludedInParams.Prop.wires(ordinal)
+    def wire: String = TranscludedInParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("pageid", "redirect", "title")
+    private val wires: Array[String] =
+      Array("pageid", "redirect", "title")
 
   /** Values of `tishow`. */
   enum Show extends WireValue:
     case NotRedirect
     case Redirect
-    def wire: _root_.java.lang.String = TranscludedInParams.Show.wires(ordinal)
+    def wire: String = TranscludedInParams.Show.wires(ordinal)
 
   object Show:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("!redirect", "redirect")
+    private val wires: Array[String] =
+      Array("!redirect", "redirect")

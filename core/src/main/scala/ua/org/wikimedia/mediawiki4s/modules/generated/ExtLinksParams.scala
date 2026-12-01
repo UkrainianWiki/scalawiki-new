@@ -110,14 +110,14 @@ object ExtLinksParams:
     case Urn
     case Worldwind
     case Xmpp
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case ExtLinksParams.Protocol.Other(value) => value
       case _                                    => ExtLinksParams.Protocol.wires(ordinal)
 
   object Protocol:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "",
         "bitcoin",
         "ftp",
@@ -148,8 +148,8 @@ object ExtLinksParams:
         "worldwind",
         "xmpp"
       )
-    val known: _root_.scala.collection.immutable.Vector[Protocol] =
-      _root_.scala.collection.immutable.Vector(
+    val known: Vector[Protocol] =
+      Vector(
         Empty,
         Bitcoin,
         Ftp,
@@ -180,5 +180,5 @@ object ExtLinksParams:
         Worldwind,
         Xmpp
       )
-    def of(value: _root_.java.lang.String): Protocol =
+    def of(value: String): Protocol =
       known.find(_.wire == value).getOrElse(Other(value))

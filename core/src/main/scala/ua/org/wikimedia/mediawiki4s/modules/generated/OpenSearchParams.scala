@@ -110,11 +110,11 @@ object OpenSearchParams:
   enum Redirects extends WireValue:
     case Resolve
     case Return
-    def wire: _root_.java.lang.String = OpenSearchParams.Redirects.wires(ordinal)
+    def wire: String = OpenSearchParams.Redirects.wires(ordinal)
 
   object Redirects:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("resolve", "return")
+    private val wires: Array[String] =
+      Array("resolve", "return")
 
   /** Values of `format`. */
   enum Format extends WireValue:
@@ -122,8 +122,8 @@ object OpenSearchParams:
     case Jsonfm
     case Xml
     case Xmlfm
-    def wire: _root_.java.lang.String = OpenSearchParams.Format.wires(ordinal)
+    def wire: String = OpenSearchParams.Format.wires(ordinal)
 
   object Format:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("json", "jsonfm", "xml", "xmlfm")
+    private val wires: Array[String] =
+      Array("json", "jsonfm", "xml", "xmlfm")

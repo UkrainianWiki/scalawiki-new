@@ -100,11 +100,11 @@ object StashImageInfoParams:
     case Thumburls
     case Timestamp
     case Url
-    def wire: _root_.java.lang.String = StashImageInfoParams.Prop.wires(ordinal)
+    def wire: String = StashImageInfoParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "badfile",
         "bitdepth",
         "canonicaltitle",

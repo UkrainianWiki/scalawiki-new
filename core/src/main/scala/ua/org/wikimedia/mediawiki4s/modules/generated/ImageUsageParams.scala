@@ -107,19 +107,19 @@ object ImageUsageParams:
   enum Dir extends WireValue:
     case Ascending
     case Descending
-    def wire: _root_.java.lang.String = ImageUsageParams.Dir.wires(ordinal)
+    def wire: String = ImageUsageParams.Dir.wires(ordinal)
 
   object Dir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("ascending", "descending")
+    private val wires: Array[String] =
+      Array("ascending", "descending")
 
   /** Values of `iufilterredir`. */
   enum Filterredir extends WireValue:
     case All
     case Nonredirects
     case Redirects
-    def wire: _root_.java.lang.String = ImageUsageParams.Filterredir.wires(ordinal)
+    def wire: String = ImageUsageParams.Filterredir.wires(ordinal)
 
   object Filterredir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("all", "nonredirects", "redirects")
+    private val wires: Array[String] =
+      Array("all", "nonredirects", "redirects")

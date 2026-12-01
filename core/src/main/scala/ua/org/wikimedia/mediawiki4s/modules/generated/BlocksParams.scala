@@ -110,11 +110,11 @@ object BlocksParams:
   enum Dir extends WireValue:
     case Newer
     case Older
-    def wire: _root_.java.lang.String = BlocksParams.Dir.wires(ordinal)
+    def wire: String = BlocksParams.Dir.wires(ordinal)
 
   object Dir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("newer", "older")
+    private val wires: Array[String] =
+      Array("newer", "older")
 
   /** Values of `bkprop`. */
   enum Prop extends WireValue:
@@ -129,11 +129,11 @@ object BlocksParams:
     case Timestamp
     case User
     case Userid
-    def wire: _root_.java.lang.String = BlocksParams.Prop.wires(ordinal)
+    def wire: String = BlocksParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array(
+    private val wires: Array[String] =
+      Array(
         "by",
         "byid",
         "expiry",
@@ -157,8 +157,8 @@ object BlocksParams:
     case Ip
     case Range
     case Temp
-    def wire: _root_.java.lang.String = BlocksParams.Show.wires(ordinal)
+    def wire: String = BlocksParams.Show.wires(ordinal)
 
   object Show:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("!account", "!ip", "!range", "!temp", "account", "ip", "range", "temp")
+    private val wires: Array[String] =
+      Array("!account", "!ip", "!range", "!temp", "account", "ip", "range", "temp")

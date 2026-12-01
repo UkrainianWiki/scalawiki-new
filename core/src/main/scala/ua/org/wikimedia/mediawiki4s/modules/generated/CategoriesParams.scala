@@ -92,28 +92,28 @@ object CategoriesParams:
     case Hidden
     case Sortkey
     case Timestamp
-    def wire: _root_.java.lang.String = CategoriesParams.Prop.wires(ordinal)
+    def wire: String = CategoriesParams.Prop.wires(ordinal)
 
   object Prop:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("hidden", "sortkey", "timestamp")
+    private val wires: Array[String] =
+      Array("hidden", "sortkey", "timestamp")
 
   /** Values of `clshow`. */
   enum Show extends WireValue:
     case NotHidden
     case Hidden
-    def wire: _root_.java.lang.String = CategoriesParams.Show.wires(ordinal)
+    def wire: String = CategoriesParams.Show.wires(ordinal)
 
   object Show:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("!hidden", "hidden")
+    private val wires: Array[String] =
+      Array("!hidden", "hidden")
 
   /** Values of `cldir`. */
   enum Dir extends WireValue:
     case Ascending
     case Descending
-    def wire: _root_.java.lang.String = CategoriesParams.Dir.wires(ordinal)
+    def wire: String = CategoriesParams.Dir.wires(ordinal)
 
   object Dir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("ascending", "descending")
+    private val wires: Array[String] =
+      Array("ascending", "descending")

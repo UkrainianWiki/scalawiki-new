@@ -108,8 +108,8 @@ object CreateAccountParams:
     case None
     case Raw
     case Wikitext
-    def wire: _root_.java.lang.String = CreateAccountParams.Messageformat.wires(ordinal)
+    def wire: String = CreateAccountParams.Messageformat.wires(ordinal)
 
   object Messageformat:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("html", "none", "raw", "wikitext")
+    private val wires: Array[String] =
+      Array("html", "none", "raw", "wikitext")
