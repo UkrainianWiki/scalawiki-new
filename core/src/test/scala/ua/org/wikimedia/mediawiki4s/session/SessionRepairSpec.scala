@@ -9,6 +9,7 @@ import sttp.client4.{Backend, GenericRequest, Response, StringBody, SttpClientEx
 import sttp.monad.MonadError
 import sttp.shared.Identity
 import ua.org.wikimedia.mediawiki4s.*
+import ua.org.wikimedia.mediawiki4s.EditTesting.edits
 import ua.org.wikimedia.mediawiki4s.api.{ApiRequest, Pipeline, PipelineTesting}
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.Single
 import ua.org.wikimedia.mediawiki4s.testkit.*
@@ -42,9 +43,6 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
   private def csrfLost: Step =
     Step.user("action" -> "query", "meta" -> "tokens", "type" -> "csrf")(lost)
 
-  private def edits(sent: Seq[SentRequest]): Int =
-    sent.count(_.params.get("action").contains("edit"))
-  private def edits(fx: LoggedIn): Int = edits(fx.sent)
   private def logins(sent: Seq[SentRequest]): Int =
     sent.count(_.params.get("action").contains("login"))
   private def csrfFetches(sent: Seq[SentRequest]): Int =

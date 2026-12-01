@@ -1,0 +1,248 @@
+package ua.org.wikimedia.mediawiki4s
+
+import java.time.Instant
+import scala.collection.mutable.ListBuffer
+import scala.concurrent.{Await, ExecutionContext, Future}
+import scala.concurrent.duration.*
+import scala.util.Failure
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
+import sttp.client4.SttpClientException
+import ua.org.wikimedia.mediawiki4s.EditTesting.*
+import ua.org.wikimedia.mediawiki4s.api.ApiRequest
+import ua.org.wikimedia.mediawiki4s.api.ParamValue.Single
+import ua.org.wikimedia.mediawiki4s.model.EditResult
+import ua.org.wikimedia.mediawiki4s.modules.EditError
+import ua.org.wikimedia.mediawiki4s.testkit.*
+
+/** `wiki.pages.save`, `edit` and `addSection` on a logged-in scripted wiki. Every case scripts the
+  * exact parameters of each request, counts the edits sent and ends with `assertExhausted()`.
+  */
+class PageOpsWriteSpec extends AnyFlatSpec with Matchers:
+
+  private val csrf = TestSession.csrf()
+
+  private def logged(steps: Step*): LoggedIn = TestSession.loggedIn(steps*)
+
+  private def exhausted[A](fx: LoggedIn)(body: => A): A =
+    try body
+    finally fx.backend.assertExhausted()
+
+  private def err(code: String) =
+    Reply.json(s"""{"errors":[{"code":"$code","text":"$code","module":"main"}]}""")
+
+  "save" should "guard an existing page with baserevid, starttimestamp and nocreate" in {
+    val fx = logged(read(10, "old"), csrf, write(10, "new")(saved))
+    exhausted(fx)(fx.wiki.pages.save("Sandbox", "new", "s")) shouldBe EditResult.Saved(
+      7,
+      "Sandbox",
+      Some(10),
+      11,
+      Instant.parse("2026-01-02T03:04:05Z"),
+      created = false
+    )
+  }
+
+  it should "create a missing page with createonly" in {
+    val fx = logged(
+      missing,
+      csrf,
+      Step.write(
+        "action" -> "edit",
+        "title" -> "Sandbox",
+        "text" -> "new",
+        "summary" -> "s",
+        "createonly" -> ""
+      )(Reply.fixture("/edit", "created"))
+    )
+    val result = exhausted(fx)(fx.wiki.pages.save("Sandbox", "new", "s"))
+    result should matchPattern { case EditResult.Saved(_, _, _, _, _, true) => }
+  }
+
+  it should "fail with EditError.Conflict and not try again" in {
+    val fx = logged(read(10, "old"), csrf, write(10, "new")(conflict))
+    exhausted(fx) {
+      an[EditError.Conflict] should be thrownBy fx.wiki.pages.save("Sandbox", "new", "s")
+    }
+    edits(fx) shouldBe 1
+  }
+
+  "edit" should "read, transform and save" in {
+    val fx = logged(read(10, "old"), csrf, write(10, "old!")(saved))
+    exhausted(fx)(fx.wiki.pages.edit("Sandbox", "s")(_ + "!")) shouldBe a[EditResult.Saved]
+  }
+
+  it should "send nothing and say so when the transform returns the same text" in {
+    val fx = logged(read(10, "old"))
+    exhausted(fx)(fx.wiki.pages.edit("Sandbox", "s")(identity)) shouldBe
+      EditResult.Unchanged(7, "Sandbox")
+    fx.sent should have size 1
+  }
+
+  it should "fail with EditError.Missing for a page that does not exist" in {
+    val fx = logged(missing)
+    exhausted(fx) {
+      an[EditError.Missing] should be thrownBy fx.wiki.pages.edit("Sandbox", "s")(_ + "!")
+    }
+    edits(fx) shouldBe 0
+  }
+
+  it should "read again and apply the transform to the fresh text after a conflict" in {
+    val seen = ListBuffer.empty[String]
+    val fx = logged(
+      read(10, "old"),
+      csrf,
+      write(10, "old!")(conflict),
+      read(11, "other"),
+      write(11, "other!")(saved)
+    )
+    val result = exhausted(fx)(fx.wiki.pages.edit("Sandbox", "s") { text =>
+      seen += text
+      text + "!"
+    })
+    result shouldBe a[EditResult.Saved]
+    seen.toList shouldBe List("old", "other")
+  }
+
+  it should "give up with EditError.Conflict after 3 retries" in {
+    val seen = ListBuffer.empty[String]
+    val pairs = (1 to 4).flatMap { i =>
+      val r = read(9 + i, s"v$i")
+      val w = write(9 + i, s"v$i!")(conflict)
+      if i == 1 then Seq(r, csrf, w) else Seq(r, w)
+    }
+    val fx = logged(pairs*)
+    exhausted(fx) {
+      an[EditError.Conflict] should be thrownBy fx.wiki.pages.edit("Sandbox", "s") { text =>
+        seen += text
+        text + "!"
+      }
+    }
+    PageOps.ConflictRetries shouldBe 3
+    edits(fx) shouldBe 4
+    seen.toList shouldBe List("v1", "v2", "v3", "v4")
+    fx.time.slept shouldBe Vector.fill(3)(10.seconds)
+  }
+
+  it should "not send the edit again, nor read again, when the response is lost" in {
+    val fx = logged(
+      read(10, "old"),
+      csrf,
+      write(10, "old!")(Reply.fail(new java.io.IOException("read timed out")))
+    )
+    exhausted(fx) {
+      a[SttpClientException] should be thrownBy fx.wiki.pages.edit("Sandbox", "s")(_ + "!")
+    }
+    edits(fx) shouldBe 1
+    fx.sent should have size 3
+  }
+
+  it should "surface any failure but a conflict at once, reading and sending nothing more" in {
+    val failures = Seq[(Reply, Throwable => Boolean)](
+      err("protectedpage") -> (_.isInstanceOf[EditError.Protected]),
+      err("missingtitle") -> (_.isInstanceOf[EditError.Missing]),
+      Reply.status(503, "unavailable") -> (_.isInstanceOf[HttpError]),
+      Reply.json("not json") -> (_.isInstanceOf[DecodeError])
+    )
+    for (reply, expected) <- failures do
+      val fx = logged(read(10, "old"), csrf, write(10, "old!")(reply))
+      val e = exhausted(fx)(intercept[Throwable](fx.wiki.pages.edit("Sandbox", "s")(_ + "!")))
+      withClue(e.toString)(expected(e) shouldBe true)
+      edits(fx) shouldBe 1
+      fx.sent should have size 3
+  }
+
+  it should "fail with EditError.Missing when the page is gone at the read after a conflict" in {
+    val fx = logged(read(10, "old"), csrf, write(10, "old!")(conflict), missing)
+    exhausted(fx) {
+      an[EditError.Missing] should be thrownBy fx.wiki.pages.edit("Sandbox", "s")(_ + "!")
+    }
+    edits(fx) shouldBe 1
+  }
+
+  it should "fail inside F when the transform throws, sending no edit" in {
+    val fx = logged(read(10, "old"))
+    exhausted(fx) {
+      an[IllegalStateException] should be thrownBy
+        fx.wiki.pages.edit("Sandbox", "s")(_ => throw new IllegalStateException("x"))
+    }
+    edits(fx) shouldBe 0
+  }
+
+  it should "fail the Future, not the call, when the transform throws" in {
+    given ExecutionContext = ExecutionContext.global
+    val step = read(10, "old")
+    val backend = ScriptedBackend.future(step.copy(expected = step.expected - "assert"))
+    val wiki = Wiki(TestWiki.config, backend)
+    val result = wiki.pages.edit("Sandbox", "s")(_ => throw new IllegalStateException("x"))
+    Await.ready(result, 10.seconds).value should matchPattern {
+      case Some(Failure(_: IllegalStateException)) =>
+    }
+    backend.assertExhausted()
+  }
+
+  "addSection" should "send one request with section=new and no read" in {
+    val fx = logged(
+      csrf,
+      Step.write(
+        "action" -> "edit",
+        "title" -> "Talk:Sandbox",
+        "section" -> "new",
+        "sectiontitle" -> "Heading",
+        "text" -> "body",
+        "summary" -> "s"
+      )(saved)
+    )
+    exhausted(fx)(fx.wiki.pages.addSection("Talk:Sandbox", "Heading", "body", "s")) shouldBe
+      a[EditResult.Saved]
+    fx.sent should have size 2
+  }
+
+  "two saves" should "be spaced by writeInterval while reads are not" in {
+    val fx = logged(
+      read(10, "old"),
+      csrf,
+      write(10, "a")(saved),
+      read(11, "a"),
+      write(11, "b")(saved)
+    )
+    exhausted(fx) {
+      fx.wiki.pages.save("Sandbox", "a", "s")
+      fx.wiki.pages.save("Sandbox", "b", "s")
+    }
+    fx.time.slept shouldBe Vector(10.seconds)
+  }
+
+  "a dry run" should "read, send no edit, fetch no token and return the would-be request" in {
+    val seen = ListBuffer.empty[ApiRequest]
+    val fx = TestSession.loggedIn(TestWiki.config.copy(dryRun = true, onDryRun = seen += _))(
+      read(10, "old")
+    )
+    val result = exhausted(fx)(fx.wiki.pages.save("Sandbox", "new", "s"))
+    val r = result match
+      case EditResult.DryRun(request) => request
+      case other                      => fail(s"not a dry run: $other")
+    r.params should contain("baserevid" -> Single("10"))
+    r.params.map(_._1) should not contain "token"
+    seen.toList shouldBe List(r)
+    fx.time.slept shouldBe empty
+  }
+
+  it should "apply the transform once and not loop for edit" in {
+    val seen = ListBuffer.empty[ApiRequest]
+    val calls = ListBuffer.empty[String]
+    val fx = TestSession.loggedIn(TestWiki.config.copy(dryRun = true, onDryRun = seen += _))(
+      read(10, "old")
+    )
+    val result = exhausted(fx)(fx.wiki.pages.edit("Sandbox", "s") { text =>
+      calls += text
+      text + "!"
+    })
+    result should matchPattern { case EditResult.DryRun(_) => }
+    seen.toList.flatMap(_.params) should contain allOf (
+      "text" -> Single("old!"),
+      "baserevid" -> Single("10")
+    )
+    calls.toList shouldBe List("old")
+    edits(fx) shouldBe 0
+  }

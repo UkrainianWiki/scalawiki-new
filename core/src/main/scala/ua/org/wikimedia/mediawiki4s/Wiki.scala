@@ -55,7 +55,7 @@ final class Wiki[F[_]] private (
   /** What this wiki says about itself, fetched on first use and kept. */
   val site: SiteOps[F] = new SiteOps(this)
 
-  /** Common page reads. */
+  /** Common page reads and writes. */
   val pages: PageOps[F] = new PageOps(this)
 
   /** Login, identity, tokens and logout. */

@@ -4,7 +4,8 @@ import java.text.Normalizer
 import java.time.Instant
 import scala.util.control.NonFatal
 import ua.org.wikimedia.mediawiki4s.api.{Batch, Pager}
-import ua.org.wikimedia.mediawiki4s.modules.Revisions
+import ua.org.wikimedia.mediawiki4s.model.EditResult
+import ua.org.wikimedia.mediawiki4s.modules.{Edit, EditError, EditParams, Revisions}
 import ua.org.wikimedia.mediawiki4s.query.{GeneratorModule, PageResult}
 import ua.org.wikimedia.mediawiki4s.query.PageResult.*
 
@@ -20,7 +21,9 @@ final case class PageText(
 /** A page's current revision. */
 final case class PageRevision(pageId: Long, title: String, revId: Long, timestamp: Instant)
 
-/** Common page reads, each one query of [[Wiki.query]] with its results mapped. */
+/** Common page reads, each one query of [[Wiki.query]] with its results mapped, and the writes most
+  * bots need: a whole-page `save`, a guarded read-modify-write `edit`, and `addSection`.
+  */
 final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
 
   private val monad = wiki.monad
@@ -101,6 +104,77 @@ final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
       }
     }
 
+  /** Replaces the text of `title` with `text`. It reads the page first: an existing page is saved
+    * with `baserevid` and `starttimestamp` from that read and `nocreate`, so the wiki refuses the
+    * save with [[EditError.Conflict]] if the page changed or was deleted since; a missing page is
+    * created with `createonly`, so it fails with [[EditError.AlreadyExists]] if someone created it
+    * since. Neither failure is retried: replacing a whole page blindly is the caller's decision,
+    * and [[edit]] is the call that builds on the current text. The same text as the current one
+    * gives `EditResult.Unchanged` from the wiki. Under `config.dryRun` the read is sent and the
+    * result is `EditResult.DryRun`.
+    */
+  def save(title: String, text: String, summary: String): F[EditResult] =
+    monad.flatMap(this.text(title)) {
+      case Some(page) => wiki.call(Edit(guarded(title, page, text, summary)))
+      case None       =>
+        wiki.call(Edit(EditParams(title).text(text).summary(summary).createonly()))
+    }
+
+  /** Reads the current text of `title`, applies `transform` and saves the result guarded by that
+    * read (`baserevid`, `starttimestamp`, `nocreate`), so an edit made in between is never
+    * overwritten. On [[EditError.Conflict]] it reads the page again and applies `transform` to the
+    * fresh text, at most [[PageOps.ConflictRetries]] times; the conflict of the last attempt is the
+    * failure. `transform` may therefore run up to `1 + ConflictRetries` times, each time on the
+    * text of a new read; it runs inside `F`, outside any permit, and a failure it throws fails the
+    * result without saving.
+    *
+    * No other failure is retried here: a write whose answer was lost (a timeout, a broken
+    * connection) is not sent again, nor is one the wiki refused for another reason. A missing page
+    * fails with [[EditError.Missing]] and sends no edit, also when it disappears between attempts.
+    * When `transform` returns the text unchanged, nothing is sent and the result is
+    * `EditResult.Unchanged`. Under `config.dryRun` the read is sent, `transform` runs once and the
+    * result is `EditResult.DryRun`.
+    */
+  def edit(title: String, summary: String)(transform: String => String): F[EditResult] =
+    def attempt(retriesLeft: Int): F[EditResult] =
+      monad.flatMap(text(title)) {
+        case None       => monad.error(EditError.Missing(title))
+        case Some(page) =>
+          monad.flatMap(applied(transform, page.content)) { updated =>
+            def send: F[EditResult] = wiki.call(Edit(guarded(title, page, updated, summary)))
+            if updated == page.content then
+              monad.unit(EditResult.Unchanged(page.pageId, page.title))
+            else if retriesLeft == 0 then send
+            else monad.handleError(send) { case _: EditError.Conflict => attempt(retriesLeft - 1) }
+          }
+      }
+    attempt(PageOps.ConflictRetries)
+
+  /** Appends a new section headed `heading` to `title`, in one request without a read; a missing
+    * page is created.
+    */
+  def addSection(title: String, heading: String, text: String, summary: String): F[EditResult] =
+    wiki.call(
+      Edit(EditParams(title).section("new").sectiontitle(heading).text(text).summary(summary))
+    )
+
+  /** The edit of `title` to `text` guarded by the read `page`. No `basetimestamp`: with it the wiki
+    * lets an account's own intervening edit through. No `md5`: the wiki hashes the text after its
+    * own normalisation.
+    */
+  private def guarded(title: String, page: PageText, text: String, summary: String): EditParams =
+    EditParams(title)
+      .text(text)
+      .summary(summary)
+      .baserevid(page.revId)
+      .starttimestamp(page.timestamp)
+      .nocreate()
+
+  /** `transform(content)`, a throw of it failing inside `F`. */
+  private def applied(transform: String => String, content: String): F[String] =
+    try monad.unit(transform(content))
+    catch case NonFatal(e) => monad.error(e)
+
   /** `source` with each batch's items replaced by `f`; a failure of `f` fails the step inside `F`.
     */
   private def mapped[A, B](source: Pager[F, A])(f: Vector[A] => Vector[B]): Pager[F, B] =
@@ -130,3 +204,8 @@ final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
 
   private def invalidTitle(title: String, info: String): ApiError =
     ApiError("invalidtitle", info, data = ujson.Obj("title" -> title))
+
+object PageOps:
+
+  /** How many times [[PageOps.edit]] reads again and retries after an edit conflict. */
+  val ConflictRetries: Int = 3

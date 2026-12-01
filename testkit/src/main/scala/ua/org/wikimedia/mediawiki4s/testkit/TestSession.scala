@@ -95,6 +95,56 @@ object TestSession:
       Reply.json(ujson.write(answer))
     )
 
+  /** A logged-in read of `title`'s current text, as `wiki.pages.text` (and so `save` and `edit`)
+    * sends it, answering `reply`.
+    */
+  def readText(title: String)(reply: Reply): Step =
+    Step.user(
+      "action" -> "query",
+      "prop" -> "revisions",
+      "rvprop" -> "content|ids|timestamp",
+      "rvslots" -> "main",
+      "titles" -> title
+    )(reply)
+
+  /** An answer to [[readText]]: the page exists in namespace 0 and its current revision `revId`,
+    * saved at `timestamp` (ISO 8601), holds `content` as wikitext.
+    */
+  def pageJson(
+      title: String,
+      pageId: Long,
+      revId: Long,
+      timestamp: String,
+      content: String
+  ): String =
+    val main = ujson.Obj(
+      "contentmodel" -> "wikitext",
+      "contentformat" -> "text/x-wiki",
+      "content" -> content
+    )
+    val revision = ujson.Obj(
+      "revid" -> ujson.Num(revId.toDouble),
+      "parentid" -> 0,
+      "timestamp" -> timestamp,
+      "slots" -> ujson.Obj("main" -> main)
+    )
+    val page = ujson.Obj(
+      "pageid" -> ujson.Num(pageId.toDouble),
+      "ns" -> 0,
+      "title" -> title,
+      "revisions" -> ujson.Arr(revision)
+    )
+    ujson.write(
+      ujson.Obj("batchcomplete" -> true, "query" -> ujson.Obj("pages" -> ujson.Arr(page)))
+    )
+
+  /** An answer to [[readText]]: the page does not exist. */
+  def missingJson(title: String): String =
+    val page = ujson.Obj("ns" -> 0, "title" -> title, "missing" -> true)
+    ujson.write(
+      ujson.Obj("batchcomplete" -> true, "query" -> ujson.Obj("pages" -> ujson.Arr(page)))
+    )
+
   /** A wiki on `TestWiki.config` that has logged in with `credentials`; `steps` follow the login.
     */
   def loggedIn(steps: Step*): LoggedIn = loggedIn(TestWiki.config)(steps*)
