@@ -1,0 +1,169 @@
+{
+  "paraminfo": {
+    "helpformat": "none",
+    "modules": [
+      {
+        "name": "upload",
+        "classname": "MediaWiki\\Api\\ApiUpload",
+        "path": "upload",
+        "group": "action",
+        "prefix": "",
+        "source": "MediaWiki",
+        "sourcename": "MediaWiki",
+        "licensetag": "GPL-2.0-or-later",
+        "licenselink": "//example.org/wiki/Special:Version/License/MediaWiki",
+        "readrights": true,
+        "writerights": true,
+        "mustbeposted": true,
+        "helpurls": [
+          "https://www.mediawiki.org/wiki/Special:MyLanguage/API:Upload"
+        ],
+        "parameters": [
+          {
+            "index": 1,
+            "name": "filename",
+            "type": "string",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 2,
+            "name": "comment",
+            "type": "string",
+            "required": false,
+            "default": "",
+            "multi": false
+          },
+          {
+            "index": 3,
+            "name": "tags",
+            "type": [],
+            "required": false,
+            "multi": true,
+            "lowlimit": 50,
+            "highlimit": 500,
+            "limit": 50
+          },
+          {
+            "index": 4,
+            "name": "text",
+            "type": "text",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 5,
+            "name": "watch",
+            "type": "boolean",
+            "required": false,
+            "deprecated": true,
+            "multi": false
+          },
+          {
+            "index": 6,
+            "name": "watchlist",
+            "type": [
+              "nochange",
+              "preferences",
+              "watch"
+            ],
+            "required": false,
+            "default": "preferences",
+            "multi": false
+          },
+          {
+            "index": 7,
+            "name": "ignorewarnings",
+            "type": "boolean",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 8,
+            "name": "file",
+            "type": "upload",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 9,
+            "name": "url",
+            "type": "string",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 10,
+            "name": "filekey",
+            "type": "string",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 11,
+            "name": "sessionkey",
+            "type": "string",
+            "required": false,
+            "deprecated": true,
+            "multi": false
+          },
+          {
+            "index": 12,
+            "name": "stash",
+            "type": "boolean",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 13,
+            "name": "filesize",
+            "type": "integer",
+            "required": false,
+            "multi": false,
+            "min": 0,
+            "max": 104857600
+          },
+          {
+            "index": 14,
+            "name": "offset",
+            "type": "integer",
+            "required": false,
+            "multi": false,
+            "min": 0
+          },
+          {
+            "index": 15,
+            "name": "chunk",
+            "type": "upload",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 16,
+            "name": "async",
+            "type": "boolean",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 17,
+            "name": "checkstatus",
+            "type": "boolean",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 18,
+            "name": "token",
+            "type": "string",
+            "required": true,
+            "sensitive": true,
+            "multi": false,
+            "tokentype": "csrf"
+          }
+        ],
+        "templatedparameters": []
+      }
+    ]
+  }
+}

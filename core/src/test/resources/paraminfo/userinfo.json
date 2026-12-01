@@ -1,0 +1,63 @@
+{
+  "paraminfo": {
+    "helpformat": "none",
+    "modules": [
+      {
+        "name": "userinfo",
+        "classname": "MediaWiki\\Api\\ApiQueryUserInfo",
+        "path": "query+userinfo",
+        "group": "meta",
+        "prefix": "ui",
+        "source": "MediaWiki",
+        "sourcename": "MediaWiki",
+        "licensetag": "GPL-2.0-or-later",
+        "licenselink": "//example.org/wiki/Special:Version/License/MediaWiki",
+        "readrights": true,
+        "helpurls": [
+          "https://www.mediawiki.org/wiki/Special:MyLanguage/API:Userinfo"
+        ],
+        "parameters": [
+          {
+            "index": 1,
+            "name": "prop",
+            "type": [
+              "acceptlang",
+              "blockinfo",
+              "cancreateaccount",
+              "centralids",
+              "changeablegroups",
+              "editcount",
+              "email",
+              "groupmemberships",
+              "groups",
+              "hasmsg",
+              "implicitgroups",
+              "latestcontrib",
+              "options",
+              "ratelimits",
+              "realname",
+              "registrationdate",
+              "rights",
+              "theoreticalratelimits",
+              "unreadcount"
+            ],
+            "required": false,
+            "multi": true,
+            "lowlimit": 50,
+            "highlimit": 500,
+            "limit": 50,
+            "allspecifier": "*"
+          },
+          {
+            "index": 2,
+            "name": "attachedwiki",
+            "type": "string",
+            "required": false,
+            "multi": false
+          }
+        ],
+        "templatedparameters": []
+      }
+    ]
+  }
+}
