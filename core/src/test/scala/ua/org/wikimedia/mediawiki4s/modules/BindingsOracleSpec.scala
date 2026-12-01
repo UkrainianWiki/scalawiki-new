@@ -88,15 +88,27 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
         .titles(Seq("File:Example.jpg"))
         .prop(ImageInfo(ImageInfo.url, ImageInfoParams().limitMax))
         .requests(50)
-        .head
+        .head,
+      ImageInfo
+        .history(
+          "File:Example.jpg",
+          ImageInfo.all ++ ImageInfo.userhidden ++ ImageInfo.commenthidden,
+          ImageInfoParams().limit(3)
+        )
+        .request
+        .continued(c("iistart")),
+      ImageInfo.history("File:Example.jpg", ImageInfo.url).request
     )
     imageInfo.foreach(r => check(r, "query", "imageinfo") shouldBe empty)
     imageInfo.map(_.params.toMap.get("iilimit")) shouldBe Seq(
       Some(Single("3")),
+      Some(Single("max")),
+      Some(Single("3")),
       Some(Single("max"))
     )
-    imageInfo(0).params.toMap.get("iiprop").collect { case Multi(values) => values.size } shouldBe
-      Some(18)
+    for i <- Seq(0, 2) do
+      imageInfo(i).params.toMap.get("iiprop").collect { case Multi(v) => v.size } shouldBe Some(18)
+    imageInfo(2).params.toMap.get("titles") shouldBe Some(Multi(Seq("File:Example.jpg")))
 
     check(ParamInfo("query+revisions").request, "paraminfo") shouldBe empty
   }

@@ -6,6 +6,7 @@ import org.scalatest.matchers.should.Matchers
 import scala.compiletime.testing.typeCheckErrors
 import sttp.shared.Identity
 import ua.org.wikimedia.mediawiki4s.Wiki
+import ua.org.wikimedia.mediawiki4s.api.PagedCall
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Multi, Single}
 import ua.org.wikimedia.mediawiki4s.model.imageinfo.{ExtMetadataValue, MetadataItem}
 import ua.org.wikimedia.mediawiki4s.query.{Fields, PropModule, QueryTestKit, RowOf}
@@ -261,25 +262,19 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
       List("selected twice: url. A field or prop may be selected once.")
   }
 
-  it should "return every version of a single file, because the server pages its history" in {
-    val page = """{"pageid":1001,"ns":6,"title":"File:A.jpg","imageinfo":[{"timestamp":"%s"}]}"""
-    def body(extra: String, stamp: String) =
-      s"""{$extra"query":{"pages":[${page.format(stamp)}]}}"""
+  /** A response for File:A.jpg with one version at `stamp`, after `head`. */
+  private def versionOf(head: String, stamp: String): Reply =
+    Reply.json(
+      s"""{$head"query":{"pages":[{"pageid":1001,"ns":6,"title":"File:A.jpg",""" +
+        s""""imageinfo":[{"timestamp":"$stamp"}]}]}}"""
+    )
+
+  private val olderHead = """"continue":{"iistart":"2024-02-01T00:00:00Z","continue":"||"},"""
+  private val complete = """"batchcomplete":true,"""
+
+  it should "return at most iilimit versions of a single file" in {
     val backend = ScriptedBackend.sync(
-      ii("File:A.jpg", "iiprop" -> "timestamp")(
-        Reply.json(
-          body(
-            """"continue":{"iistart":"2024-02-01T00:00:00Z","continue":"||"},""",
-            "2024-03-01T00:00:00Z"
-          )
-        )
-      ),
-      ii(
-        "File:A.jpg",
-        "iiprop" -> "timestamp",
-        "iistart" -> "2024-02-01T00:00:00Z",
-        "continue" -> "||"
-      )(Reply.json(body(""""batchcomplete":true,""", "2024-02-01T00:00:00Z")))
+      ii("File:A.jpg", "iiprop" -> "timestamp")(versionOf(olderHead, "2024-03-01T00:00:00Z"))
     )
     wiki(backend).query
       .titles(Seq("File:A.jpg"))
@@ -287,7 +282,57 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
       .pages
       .all
       .match
-        case Vector(Found(_, _, _, p, _)) => p.imageinfo should have size 2
-        case other                        => fail(s"not one found file: $other")
+        case Vector(Found(_, _, _, p, _)) =>
+          p.imageinfo.map(_.timestamp) shouldBe Vector(at("2024-03-01T00:00:00Z"))
+        case other => fail(s"not one found file: $other")
+    backend.assertExhausted()
+    ImageInfo(ImageInfo.timestamp).declinedContinuation shouldBe Set("iistart")
+  }
+
+  "ImageInfo.history" should "page through a file's versions" in {
+    val first = Seq("iiprop" -> "timestamp", "iilimit" -> "max")
+    val backend = ScriptedBackend.sync(
+      ii("File:A.jpg", first*)(versionOf(olderHead, "2024-03-01T00:00:00Z")),
+      ii("File:A.jpg", first ++ Seq("iistart" -> "2024-02-01T00:00:00Z", "continue" -> "||")*)(
+        versionOf(complete, "2024-02-01T00:00:00Z")
+      )
+    )
+    val history: PagedCall[(timestamp: Option[Instant])] =
+      ImageInfo.history("File:A.jpg", ImageInfo.timestamp)
+    wiki(backend).pager(history).all.map(_.timestamp) shouldBe
+      Vector(at("2024-03-01T00:00:00Z"), at("2024-02-01T00:00:00Z"))
+    backend.assertExhausted()
+  }
+
+  it should "send the limit the params set" in {
+    val backend = ScriptedBackend.sync(
+      ii("File:A.jpg", "iiprop" -> "timestamp", "iilimit" -> "2")(
+        versionOf(complete, "2024-03-01T00:00:00Z")
+      )
+    )
+    val history = ImageInfo.history("File:A.jpg", ImageInfo.timestamp, ImageInfoParams().limit(2))
+    wiki(backend).pager(history).all should have size 1
+    backend.assertExhausted()
+  }
+
+  it should "give no items for a missing file, a page without imageinfo or no query" in {
+    val ask = ii("File:A.jpg", "iiprop" -> "timestamp", "iilimit" -> "max")
+    val backend = ScriptedBackend.sync(
+      ask(
+        Reply.json(
+          """{"batchcomplete":true,"query":{"pages":""" +
+            """[{"ns":6,"title":"File:A.jpg","missing":true}]}}"""
+        )
+      ),
+      ask(
+        Reply.json(
+          """{"batchcomplete":true,"query":{"pages":""" +
+            """[{"pageid":1001,"ns":6,"title":"File:A.jpg"}]}}"""
+        )
+      ),
+      ask(Reply.json("""{"batchcomplete":true}"""))
+    )
+    val history = ImageInfo.history("File:A.jpg", ImageInfo.timestamp)
+    for _ <- 1 to 3 do wiki(backend).pager(history).all shouldBe empty
     backend.assertExhausted()
   }

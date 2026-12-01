@@ -30,6 +30,8 @@ final class ImageInfoParams private (private val entries: Vector[(String, ParamV
 
   def toParams: Vector[(String, ParamValue)] = entries
 
+  private[modules] def has(name: String): Boolean = entries.exists(_._1 == name)
+
 object ImageInfoParams:
   def apply(): ImageInfoParams = new ImageInfoParams(Vector.empty)
 
@@ -39,9 +41,11 @@ object ImageInfoParams:
   * wiki.query.titles(Seq("File:Example.jpg")).prop(ImageInfo(file)).pages
   * }}}
   * A page's row is `(imageinfo: Vector[row])`, the latest version first, empty for a page without
-  * `imageinfo`. No `iilimit` is sent unless the params set one, which is the latest version only;
-  * with one file in the page set the server pages through that file's history, so `.pages` returns
-  * every version of it.
+  * `imageinfo`. It holds at most `iilimit` versions (the latest only when no limit is set),
+  * whatever the page set; the full history of one file is [[ImageInfo.history]]:
+  * {{{
+  * wiki.pager(ImageInfo.history("File:Example.jpg", file)).all   // every version, latest first
+  * }}}
   */
 object ImageInfo:
 
@@ -131,18 +135,46 @@ object ImageInfo:
   ): PropModule["imageinfo", Vector[RowOf[N, V]]] =
     Prop(fields, params)
 
+  /** The versions of one file, latest first; a missing file, or a page without `imageinfo`, gives
+    * no items. Without a limit in `params`, `iilimit=max` is sent.
+    */
+  def history[N <: Tuple, V <: Tuple](
+      title: String,
+      fields: Fields[N, V],
+      params: ImageInfoParams = ImageInfoParams()
+  ): PagedCall[RowOf[N, V]] =
+    val sized = if params.has("iilimit") then params else params.limitMax
+    val target = "titles" -> Multi(Seq(title))
+    PagedCall(
+      ApiRequest("query", Vector("prop" -> Single("imageinfo"), target) ++ wire(fields, sized))
+    ) { response =>
+      // an absent "query" or "pages" means no pages
+      response.body.obj
+        .get("query")
+        .flatMap(_.obj.get("pages"))
+        .fold(Vector.empty)(_.arr.toVector.flatMap(page => fields.decodeArray(page, "imageinfo")))
+    }
+
   private final class Prop[N <: Tuple, V <: Tuple](fields: Fields[N, V], options: ImageInfoParams)
       extends PropModule["imageinfo", Vector[RowOf[N, V]]]:
     def name: "imageinfo" = "imageinfo"
 
-    /** `iiprop` from the fields; the other parameters are the params' own. */
-    def params: Vector[(String, ParamValue)] =
-      val values = fields.values
-      Option.when(values.nonEmpty)("iiprop" -> Multi(values.toSeq.sorted)).toVector ++
-        options.toParams.filterNot(_._1 == "iiprop")
+    def params: Vector[(String, ParamValue)] = wire(fields, options)
 
     /** The page's `imageinfo`; absent is none, as for a missing page. */
     def decode(page: ujson.Obj): Vector[RowOf[N, V]] = fields.decodeArray(page, "imageinfo")
 
     def merge(earlier: Vector[RowOf[N, V]], later: Vector[RowOf[N, V]]): Vector[RowOf[N, V]] =
       earlier ++ later
+
+    /** `iistart` continues one file's versions, and the server sets it only when the request holds
+      * exactly one file; following it would make the result depend on how the page set is chunked.
+      * `iicontinue`, between the files of a request, is followed.
+      */
+    override def declinedContinuation: Set[String] = Set("iistart")
+
+  /** `iiprop` from the fields; the other parameters are the params' own. */
+  private def wire(fields: Fields[?, ?], params: ImageInfoParams): Vector[(String, ParamValue)] =
+    val values = fields.values
+    Option.when(values.nonEmpty)("iiprop" -> Multi(values.toSeq.sorted)).toVector ++
+      params.toParams.filterNot(_._1 == "iiprop")

@@ -26,6 +26,19 @@ object QueryTestKit:
       def merge(earlier: Vector[Int], later: Vector[Int]): Vector[Int] = earlier ++ later
       override def pageLimit: Option[Int] = limit
 
+  /** A [[counter]] that declines its continuation keys `declined`. */
+  def decliner[Name <: String & Singleton](
+      name: Name,
+      declined: Set[String]
+  ): PropModule[Name, Vector[Int]] =
+    val base = counter(name)
+    new PropModule[Name, Vector[Int]]:
+      def name: Name = base.name
+      def params: Vector[(String, ParamValue)] = base.params
+      def decode(page: ujson.Obj): Vector[Int] = base.decode(page)
+      def merge(earlier: Vector[Int], later: Vector[Int]): Vector[Int] = base.merge(earlier, later)
+      override def declinedContinuation: Set[String] = declined
+
   /** generator=links, gpllimit=max. */
   val links: GeneratorModule =
     ListModule.generator("links", Vector("pllimit" -> Single("max")))(_("title").str)
