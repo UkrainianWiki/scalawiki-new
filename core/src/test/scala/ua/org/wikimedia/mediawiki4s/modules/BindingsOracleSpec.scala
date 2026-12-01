@@ -137,6 +137,18 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
       imageInfo(i).params.toMap.get("iiprop").collect { case Multi(v) => v.size } shouldBe Some(18)
     imageInfo(2).params.toMap.get("titles") shouldBe Some(Multi(Seq("File:Example.jpg")))
 
+    val records = Seq(
+      wiki.query.titles(Seq("A")).prop(Revisions(Revisions.recordFields)).requests(50).head,
+      Revisions.history("A", Revisions.recordFields).request,
+      Revisions.history("A", Revisions.recordFieldsWithContent).request
+    )
+    records.foreach(r => check(r, "query", "revisions") shouldBe empty)
+    check(
+      ImageInfo.history("File:Example.jpg", ImageInfo.recordFields).request,
+      "query",
+      "imageinfo"
+    ) shouldBe empty
+
     val infoCalls = Seq(
       wiki.query.titles(Seq("A")).prop(Info()).requests(50).head,
       wiki.query

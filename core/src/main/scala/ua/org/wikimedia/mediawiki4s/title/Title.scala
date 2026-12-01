@@ -8,6 +8,20 @@ final case class Title(
     interwiki: Option[String] = None
 )
 
+object Title:
+
+  /** For an API or XML title: when ns != 0 the text after the first ':'; underscores become spaces.
+    * A title of namespace 0 is kept whole, colons included; no namespace table is needed.
+    */
+  def fromPrefixed(ns: Int, prefixed: String): Title =
+    val text =
+      if ns == Namespace.Main then prefixed
+      else
+        prefixed.indexOf(':') match
+          case -1 => prefixed
+          case i  => prefixed.substring(i + 1)
+    Title(ns, text.replace('_', ' '))
+
 /** Why a string is no title. */
 enum TitleError:
   case Empty

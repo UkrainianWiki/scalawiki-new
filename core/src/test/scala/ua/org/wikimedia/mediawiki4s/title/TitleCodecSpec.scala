@@ -194,3 +194,22 @@ class TitleCodecSpec extends AnyFlatSpec with Matchers:
     c.parse("w:Example") shouldBe Right(Title(0, "Example", None, Some("w")))
     c.parse("w:example").map(_.text) shouldBe Right("example")
   }
+
+  "Title.fromPrefixed" should "cut the namespace prefix of an API title" in {
+    Title.fromPrefixed(4, "Project:Example page") shouldBe Title(4, "Example page")
+    Title.fromPrefixed(0, "Example: with a colon") shouldBe Title(0, "Example: with a colon")
+    Title.fromPrefixed(6, "File:Example_image.png") shouldBe Title(6, "Example image.png")
+  }
+
+  "TitleCodec" should "be buildable from namespaces alone" in {
+    TitleCodec(
+      Vector(
+        Namespace(0, "", None, Namespace.Case.FirstLetter),
+        Namespace(6, "File", Some("File"), Namespace.Case.FirstLetter)
+      )
+    ).normalize("file:example_image.png") shouldBe Right("File:Example image.png")
+  }
+
+  it should "upper-case the first letter in a namespace the parts do not list" in {
+    TitleCodec(Vector.empty).parse("example") shouldBe Right(Title(0, "Example"))
+  }

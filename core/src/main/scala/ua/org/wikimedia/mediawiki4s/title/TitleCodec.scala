@@ -3,10 +3,10 @@ package ua.org.wikimedia.mediawiki4s.title
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 
-/** Parses and formats titles for one wiki. A pure value built from [[SiteInfo]]. The server stays
-  * the authority on normalisation: relative paths, percent sequences, tilde runs and the 512-byte
-  * allowance of `Special:` are left to it. A title of a namespace the site does not list is
-  * formatted without a prefix.
+/** Parses and formats titles for one wiki. A pure value built from [[SiteInfo]] or from its
+  * namespaces, aliases and interwiki prefixes. The server stays the authority on normalisation:
+  * relative paths, percent sequences, tilde runs and the 512-byte allowance of `Special:` are left
+  * to it. A title of a namespace the site does not list is formatted without a prefix.
   */
 final class TitleCodec private (
     byId: Map[Int, Namespace],
@@ -78,19 +78,39 @@ object TitleCodec:
   /** The allowance of a `Special:` title. */
   val MaxSpecialBytes: Int = 512
 
+  /** The site's namespaces, aliases and interwiki prefixes; a namespace the site does not list
+    * takes the site's general case rule.
+    */
   def apply(site: SiteInfo): TitleCodec =
-    val named = site.namespaces.filter(_.id != Namespace.Main).sortBy(_.id)
+    build(site.namespaces, site.namespaceAliases, site.interwikiMap, site.general.caseRule)
+
+  /** From the parts of a site, without its general facts: a namespace the parts do not list takes
+    * the `first-letter` case rule.
+    */
+  def apply(
+      namespaces: Vector[Namespace],
+      aliases: Vector[SiteInfo.NamespaceAlias] = Vector.empty,
+      interwiki: Vector[SiteInfo.Interwiki] = Vector.empty
+  ): TitleCodec =
+    build(namespaces, aliases, interwiki, Namespace.Case.FirstLetter)
+
+  private def build(
+      namespaces: Vector[Namespace],
+      aliases: Vector[SiteInfo.NamespaceAlias],
+      interwiki: Vector[SiteInfo.Interwiki],
+      defaultCase: Namespace.Case
+  ): TitleCodec =
+    val named = namespaces.filter(_.id != Namespace.Main).sortBy(_.id)
     val canonical = named.flatMap(n => n.canonical.map(key(_) -> n.id))
-    val aliases =
-      site.namespaceAliases.filter(_.id != Namespace.Main).map(a => key(a.alias) -> a.id)
+    val aliasNames = aliases.filter(_.id != Namespace.Main).map(a => key(a.alias) -> a.id)
     val local = named.map(n => key(n.name) -> n.id)
     // MediaWiki's precedence: canonical names, then aliases, then local names; the first wins.
-    val names = (canonical ++ aliases ++ local).filter(_._1.nonEmpty).reverse.toMap
+    val names = (canonical ++ aliasNames ++ local).filter(_._1.nonEmpty).reverse.toMap
     new TitleCodec(
-      site.namespaces.map(n => n.id -> n).toMap,
+      namespaces.map(n => n.id -> n).toMap,
       names,
-      site.interwikiMap.map(w => key(w.prefix)).toSet,
-      site.general.caseRule
+      interwiki.map(w => key(w.prefix)).toSet,
+      defaultCase
     )
 
   /** The comparison form of a namespace name or an interwiki prefix. This is the one case-folding

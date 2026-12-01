@@ -5,6 +5,8 @@ import ua.org.wikimedia.mediawiki4s.api.ParamValue.Multi
 import ua.org.wikimedia.mediawiki4s.model.Protection
 import ua.org.wikimedia.mediawiki4s.query.{Fields, Gate, PropModule, RowOf}
 import ua.org.wikimedia.mediawiki4s.query.Fields.{flag, optional, optionalId}
+import ua.org.wikimedia.mediawiki4s.record.PageRecord
+import ua.org.wikimedia.mediawiki4s.title.Title
 
 import java.time.Instant
 
@@ -65,6 +67,21 @@ object Info:
 
   val displaytitle: Fields["displaytitle" *: EmptyTuple, Option[String] *: EmptyTuple] =
     optional[String]("displaytitle")
+
+  /** The record of a page from its `pageid`, `ns` and `title` (prefixed, as the API gives it) and
+    * its [[default]] row. The API tells no redirect target: `redirectTarget` is `None`.
+    */
+  def toRecord(pageId: Long, ns: Int, title: String, info: default.Row): PageRecord =
+    PageRecord(
+      pageId = pageId,
+      title = Title.fromPrefixed(ns, title),
+      redirect = Some(info.redirect),
+      redirectTarget = None,
+      latestRevId = info.lastrevid,
+      length = info.length.map(_.toLong),
+      contentModel = info.contentmodel,
+      touched = info.touched
+    )
 
   def apply(): PropModule["info", default.Row] = Prop(default, InfoParams())
 
