@@ -26,12 +26,11 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
 
   private def at(s: String) = Some(Instant.parse(s))
 
-  private def first[N <: Tuple, V <: Tuple](fields: Fields[N, V]): RowOf[N, V] =
+  private def first[N <: Tuple, V <: Tuple](fields: Fields[N, V], iiprop: String): RowOf[N, V] =
     val title = "File:Albert_Einstein_Head.jpg"
-    val backend = ScriptedBackend.sync(
-      ii(title, "iiprop" -> fields.values.toSeq.sorted.mkString("|"))(fixture("basic"))
-    )
+    val backend = ScriptedBackend.sync(ii(title, "iiprop" -> iiprop)(fixture("basic")))
     val found = wiki(backend).query.titles(Seq(title)).prop(ImageInfo(fields)).pages.all
+    backend.assertExhausted()
     found.collectFirst { case Found(_, _, _, p, _) => p.imageinfo.head }.get
 
   "ImageInfo" should "merge a file's versions across iicontinue and report a missing file" in {
@@ -93,7 +92,7 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "send sorted iiprop and no iilimit by default" in {
-    first(ImageInfo.url ++ ImageInfo.sha1)
+    first(ImageInfo.url ++ ImageInfo.sha1, "sha1|url")
   }
 
   it should "send the params' own limit, limitMax, and iiprop from the fields only" in {
@@ -117,7 +116,7 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
   }
 
   "ImageInfo" should "type the selected fields" in {
-    val i = first(ImageInfo.url ++ ImageInfo.user ++ ImageInfo.timestamp)
+    val i = first(ImageInfo.url ++ ImageInfo.user ++ ImageInfo.timestamp, "timestamp|url|user")
     val u: Option[String] = i.user
     (u, i.timestamp) shouldBe (Some("ExampleUploader"), at("2014-06-17T00:42:23Z"))
     i.url.get should include("Albert_Einstein_Head.jpg")
@@ -126,7 +125,7 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "read numeric fields" in {
-    val i = first(ImageInfo.userid ++ ImageInfo.bitdepth ++ ImageInfo.size)
+    val i = first(ImageInfo.userid ++ ImageInfo.bitdepth ++ ImageInfo.size, "bitdepth|size|userid")
     (i.userid, i.bitdepth, i.bytes, i.width, i.height) shouldBe
       (Some(54321L), Some(8), Some(46928L), Some(255), Some(320))
   }
@@ -145,7 +144,7 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "read metadata with numeric and nested values" in {
-    val md = first(ImageInfo.metadata).metadata.get
+    val md = first(ImageInfo.metadata, "metadata").metadata.get
     md should have size 3
     md.head.name shouldBe "Make"
     md.find(_.name == "MEDIAWIKI_EXIF_VERSION").get.value shouldBe ujson.Num(2)
@@ -153,7 +152,7 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "read extmetadata and its hidden flag" in {
-    val em = first(ImageInfo.extmetadata).extmetadata.get
+    val em = first(ImageInfo.extmetadata, "extmetadata").extmetadata.get
     (em("Artist").hidden, em("DateTime").hidden) shouldBe (true, false)
     em("DateTime").value shouldBe Some("2014-06-17 00:42:23")
     em("DateTime").source shouldBe Some("mediawiki-metadata")
@@ -169,7 +168,7 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "give None, never a sentinel, for what the server leaves out" in {
-    val i = first(ImageInfo.archivename ++ ImageInfo.uploadwarning)
+    val i = first(ImageInfo.archivename ++ ImageInfo.uploadwarning, "archivename|uploadwarning")
     i.archivename shouldBe None
     i.uploadwarning shouldBe Some("")
     val r = ImageInfo.all.decode(ujson.Obj("timestamp" -> "2024-03-01T00:00:00Z"))
@@ -251,10 +250,10 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "not compile for a field that was not selected" in {
-    val errors = typeCheckErrors("first(ImageInfo.url).user")
+    val errors = typeCheckErrors("""first(ImageInfo.url, "url").user""")
     errors should not be empty
     errors.head.message should include("value user is not a member of")
-    typeCheckErrors("first(ImageInfo.url).descriptionurl") shouldBe empty
+    typeCheckErrors("""first(ImageInfo.url, "url").descriptionurl""") shouldBe empty
   }
 
   it should "not compile for a prop selected twice" in {

@@ -143,7 +143,7 @@ object Revisions:
         throw IllegalArgumentException("rvlimit pages one page's history: use Revisions.history")
       wire(fields, options)
 
-    def decode(page: ujson.Obj): Vector[RowOf[N, V]] = revisionsOf(fields, page)
+    def decode(page: ujson.Obj): Vector[RowOf[N, V]] = fields.decodeArray(page, "revisions")
 
     def merge(earlier: Vector[RowOf[N, V]], later: Vector[RowOf[N, V]]): Vector[RowOf[N, V]] =
       earlier ++ later
@@ -163,7 +163,7 @@ object Revisions:
       response.body.obj
         .get("query")
         .flatMap(_.obj.get("pages"))
-        .fold(Vector.empty)(_.arr.toVector.flatMap(page => revisionsOf(fields, asObj(page))))
+        .fold(Vector.empty)(_.arr.toVector.flatMap(page => fields.decodeArray(page, "revisions")))
     }
 
   /** `rvprop` from the fields, and `rvslots=main` for content unless the params name the slots; the
@@ -176,17 +176,6 @@ object Revisions:
       Option.when(values("content") && !params.has("rvslots"))("rvslots" -> Multi(Seq("main")))
     prop.toVector ++ params.toParams.filterNot(_._1 == "rvprop") ++ slots
 
-  /** The page's `revisions`; absent is none, as for a missing page. */
-  private def revisionsOf[N <: Tuple, V <: Tuple](
-      fields: Fields[N, V],
-      page: ujson.Obj
-  ): Vector[RowOf[N, V]] =
-    page.value.get("revisions") match
-      case None | Some(ujson.Null) => Vector.empty
-      case Some(ujson.Arr(items)) => items.iterator.map(item => fields.decode(asObj(item))).toVector
-      case Some(other)            =>
-        throw IllegalArgumentException(s"revisions is not an array: ${other.toString.take(200)}")
-
   private def slotsOf(revision: ujson.Obj): Map[String, RevisionSlot] =
     revision.value.get("slots") match
       case None | Some(ujson.Null) => Map.empty
@@ -194,7 +183,3 @@ object Revisions:
         slots.obj.iterator
           .map((role, slot) => role -> upickle.default.read[RevisionSlot](slot))
           .toMap
-
-  private def asObj(value: ujson.Value): ujson.Obj = value match
-    case obj: ujson.Obj => obj
-    case other => throw IllegalArgumentException(s"not an object: ${other.toString.take(200)}")

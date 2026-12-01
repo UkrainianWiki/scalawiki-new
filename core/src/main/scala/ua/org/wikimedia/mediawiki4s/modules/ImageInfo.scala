@@ -142,17 +142,7 @@ object ImageInfo:
         options.toParams.filterNot(_._1 == "iiprop")
 
     /** The page's `imageinfo`; absent is none, as for a missing page. */
-    def decode(page: ujson.Obj): Vector[RowOf[N, V]] =
-      page.value.get("imageinfo") match
-        case None | Some(ujson.Null) => Vector.empty
-        case Some(ujson.Arr(items))  =>
-          items.iterator.map(item => fields.decode(asObj(item))).toVector
-        case Some(other) =>
-          throw IllegalArgumentException(s"imageinfo is not an array: ${other.toString.take(200)}")
+    def decode(page: ujson.Obj): Vector[RowOf[N, V]] = fields.decodeArray(page, "imageinfo")
 
     def merge(earlier: Vector[RowOf[N, V]], later: Vector[RowOf[N, V]]): Vector[RowOf[N, V]] =
       earlier ++ later
-
-  private def asObj(value: ujson.Value): ujson.Obj = value match
-    case obj: ujson.Obj => obj
-    case other => throw IllegalArgumentException(s"not an object: ${other.toString.take(200)}")

@@ -35,6 +35,22 @@ class FieldsSpec extends AnyFlatSpec with Matchers:
     f.decode(o("minor" -> false)).minor shouldBe false
   }
 
+  "decodeArray" should "read an absent or null key as empty and an array item by item" in {
+    user.decodeArray(o(), "items") shouldBe empty
+    user.decodeArray(o("items" -> ujson.Null), "items") shouldBe empty
+    user
+      .decodeArray(o("items" -> ujson.Arr(o("user" -> "A"), o())), "items")
+      .map(_.user) shouldBe Vector(Some("A"), None)
+  }
+
+  it should "fail naming the key for a value that is not an array or an item that is not an object" in {
+    intercept[IllegalArgumentException](user.decodeArray(o("items" -> "x"), "items")).getMessage
+      .should(include("items"))
+    intercept[IllegalArgumentException](
+      user.decodeArray(o("items" -> ujson.Arr("x")), "items")
+    ).getMessage should include("items")
+  }
+
   "optionalId" should "read an absent, a null and a 0 id as None, and a positive id as Some" in {
     val parent = Fields.optionalId("parentid", Gate.anyOf("ids"))
     val id: Fields["parentid" *: EmptyTuple, Option[Long] *: EmptyTuple] = parent

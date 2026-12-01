@@ -61,6 +61,21 @@ final class Fields[N <: Tuple, V <: Tuple] private[mediawiki4s] (
   def decode(obj: ujson.Obj): Row =
     RowOf.build[N, V](labels, specs.iterator.map(_.read(obj).asInstanceOf[Object]).toArray)
 
+  /** Decodes the array under `key` of `holder` item by item: an absent or `null` key is empty; a
+    * value that is not an array, or an item that is not an object, fails naming the key.
+    */
+  def decodeArray(holder: ujson.Value, key: String): Vector[Row] =
+    holder.obj.get(key) match
+      case None | Some(ujson.Null) => Vector.empty
+      case Some(ujson.Arr(items))  =>
+        items.iterator.map {
+          case item: ujson.Obj => decode(item)
+          case other => throw IllegalArgumentException(s"$key: not an object: ${show(other)}")
+        }.toVector
+      case Some(other) => throw IllegalArgumentException(s"$key is not an array: ${show(other)}")
+
+  private def show(value: ujson.Value): String = value.toString.take(200)
+
   /** Joins two fragments of the same row, field by field. */
   def merge(earlier: Row, later: Row): Row =
     val cells = Array.tabulate[Object](specs.size) { index =>
