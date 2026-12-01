@@ -1,6 +1,11 @@
 package ua.org.wikimedia.mediawiki4s
 
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
+import javax.imageio.ImageIO
 import scala.concurrent.duration.Duration
+import scala.util.Random
 import sttp.client4.{Backend, DefaultSyncBackend}
 import sttp.model.Uri
 import sttp.shared.Identity
@@ -84,3 +89,20 @@ object ContainerWiki:
 
   /** A page title no earlier run has used. */
   def uniqueTitle(prefix: String): String = s"$prefix ${System.nanoTime}"
+
+  /** A PNG of `side` x `side` random RGB pixels, built in memory: about 12 kB for the default side,
+    * and different on every call.
+    */
+  def randomPng(side: Int = 64): Array[Byte] =
+    val image = BufferedImage(side, side, BufferedImage.TYPE_INT_RGB)
+    for x <- 0 until side; y <- 0 until side do image.setRGB(x, y, Random.nextInt(0x1000000))
+    val out = ByteArrayOutputStream()
+    if !ImageIO.write(image, "png", out) then throw IllegalStateException("no PNG writer")
+    out.toByteArray
+
+  /** A file name no earlier run has used, which MediaWiki keeps as it is. */
+  def name(): String = s"Example${System.nanoTime}.png"
+
+  /** The lower-case hex SHA-1 of `bytes`, as `action=upload` reports it. */
+  def sha1(bytes: Array[Byte]): String =
+    MessageDigest.getInstance("SHA-1").digest(bytes).map(b => f"${b & 0xff}%02x").mkString

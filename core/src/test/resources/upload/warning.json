@@ -1,0 +1,1 @@
+{"upload":{"result":"Warning","warnings":{"exists":"Example.png","duplicate":["Other.png","Third.png"],"was-deleted":"Example.png","badfilename":"Example_file.png","nochange":{"timestamp":"2026-01-01T00:00:00Z"},"large-file":[100,200]},"filekey":"1example.abc.42.png","sessionkey":"1example.abc.42.png"}}
