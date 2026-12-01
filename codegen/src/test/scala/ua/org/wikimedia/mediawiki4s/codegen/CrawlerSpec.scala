@@ -10,7 +10,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import sttp.client4.*
 import sttp.client4.testing.{ResponseStub, StubBody, SyncBackendStub}
-import sttp.model.{Method, StatusCode}
+import sttp.model.{Header, Method, StatusCode}
 
 import scala.collection.mutable.ArrayBuffer
 import scala.jdk.CollectionConverters.*
@@ -188,6 +188,22 @@ class CrawlerSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll:
       include("main")
   }
 
+  it should "not follow a redirect, naming the status and only the host it points to" in {
+    val fake = FakeWiki { _ =>
+      ResponseStub.adjust(
+        "",
+        StatusCode.Found,
+        Seq(Header.location("https://example.org/w/api.php?secret=x"))
+      )
+    }
+    val message = intercept[CrawlError](Crawler.crawl(Endpoint, Agent, fake.backend)).getMessage
+    message should (include("302") and include("example.org"))
+    message should not include ("/w/api.php")
+    message should not include ("secret")
+    fake.requests.size shouldBe 1
+    fake.requests.map(_.options.followRedirects) shouldBe Seq(false)
+  }
+
   it should "fail when siteinfo names no MediaWiki version" in {
     val fake = wiki("SomethingElse 1.0", twoModules)
     intercept[CrawlError](Crawler.crawl(Endpoint, Agent, fake.backend)).getMessage should
@@ -242,6 +258,10 @@ class CrawlerSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll:
 
     val newer = wiki("MediaWiki 1.44.0", twoModules)
     intercept[CrawlError](snapshot(root, None, Enabled, newer)).getMessage should include("1.43")
+    val longer = wiki("MediaWiki 1.430.0", twoModules)
+    intercept[CrawlError](snapshot(root, None, Enabled, longer)).getMessage should include(
+      "1.430.0"
+    )
     Files.exists(root.resolve("snapshots/core/manifest.json")) shouldBe false
     Files.exists(root.resolve("snapshots/core/modules")) shouldBe false
   }
@@ -260,6 +280,16 @@ class CrawlerSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll:
         idle
       )
     ).getMessage should include("loopback")
+    Seq(
+      "http://localhost.example.org/api.php",
+      "http://127.0.0.1.example.org/api.php",
+      "http://localhost@example.org/api.php"
+    ).foreach { endpoint =>
+      withClue(endpoint) {
+        intercept[CrawlError](snapshot(root, Some(endpoint), Enabled, idle)).getMessage should
+          include("loopback")
+      }
+    }
     idle.requests shouldBe empty
   }
 

@@ -28,6 +28,7 @@ object Crawler:
           basicRequest
             .get(uri)
             .header("User-Agent", userAgent)
+            .followRedirects(false)
             .response(asStringAlways)
             .send(backend)
         catch
@@ -36,6 +37,13 @@ object Crawler:
               s"${c.getClass.getSimpleName}: ${c.getMessage}"
             )
             throw CrawlError(s"$what: cannot reach $endpoint: $reason")
+      if response.code.isRedirect then
+        // only the host: a redirect's path or query may carry anything
+        val target = response.header("Location").flatMap(Uri.parse(_).toOption).flatMap(_.host)
+        throw CrawlError(
+          s"$what: HTTP ${response.code.code}, a redirect" +
+            target.fold("")(host => s" to host $host") + " (not followed)"
+        )
       if !response.code.isSuccess then throw CrawlError(s"$what: HTTP ${response.code.code}")
       val json =
         try ujson.read(response.body)
