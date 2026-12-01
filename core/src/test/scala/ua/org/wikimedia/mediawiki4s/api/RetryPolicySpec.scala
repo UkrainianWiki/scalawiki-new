@@ -10,3 +10,8 @@ class RetryPolicySpec extends AnyFlatSpec with Matchers:
     (1 to 7).map(RetryPolicy().backoff) shouldBe Seq(5, 10, 20, 40, 80, 120, 120).map(_.seconds)
     RetryPolicy().backoff(1000) shouldBe 120.seconds
   }
+
+  "RetryPolicy" should "require at least one attempt" in {
+    an[IllegalArgumentException] should be thrownBy RetryPolicy(maxAttempts = 0)
+    RetryPolicy(maxAttempts = 1).maxAttempts shouldBe 1
+  }

@@ -41,7 +41,7 @@ object ParamInfo:
       generator = flag("generator"),
       deprecated = flag("deprecated"),
       internal = flag("internal"),
-      // any value other than false (absent included) counts as the flag's absence
+      // the flag is set when the key is present with any value other than false or null
       dynamicparameters = o.get("dynamicparameters").exists {
         case Bool(false) | Null => false
         case _                  => true
