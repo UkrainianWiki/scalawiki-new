@@ -160,26 +160,59 @@ private[mediawiki4s] object PipelineTesting:
         lock.wait((left / 1000000).max(1))
     }
 
-  /** A `Future` runtime that can hold a permit once it is given: the effect run under the
-    * `grant`-th permit (from 1) that the limiter numbered `limiter` gives starts only once the
-    * promise returned by `hold(limiter, grant)` is completed, so that the caller keeps the permit
-    * meanwhile and does nothing. Limiters are numbered from 1 in the order they are created, as
+  /** A `Future` runtime that can hold a permit once it is given, and a change of a cell before it
+    * is made.
+    *
+    * The effect run under the `grant`-th permit (from 1) that the limiter numbered `limiter` gives
+    * starts only once the promise returned by `hold(limiter, grant)` is completed, so that the
+    * caller keeps the permit meanwhile and does nothing; `reached(limiter, grant)` completes when
+    * that permit is given. Limiters are numbered from 1 in the order they are created, as
     * [[CountingLimiters]] numbers them when it is the underlying runtime (a caller held here is
     * then not counted as waiting). `granted` lists the number of the limiter of each permit given
-    * so far, in order, so that a spec can tell which limiter a session action used. Nothing waits
-    * on wall-clock time. Everything else is `underlying`'s.
+    * so far, in order, so that a spec can tell which limiter a session action used.
+    *
+    * `holdChange(matches)` holds the first later change of any cell from a value to one that
+    * `matches` (the change is computed from the value the cell holds when `modify` is called): the
+    * change is made only once its gate is completed, and its `reached` completes when it is asked
+    * for. Nothing waits on wall-clock time. Everything else is `underlying`'s.
     */
   final class HeldGrants(underlying: ApiRuntime[Future])(using ExecutionContext)
       extends ApiRuntime[Future]:
     private val created = new AtomicInteger(0)
     private val holds = new AtomicReference(Map.empty[(Int, Int), Promise[Unit]])
+    private val reachedAt = new AtomicReference(Map.empty[(Int, Int), Promise[Unit]])
     private val log = new AtomicReference(Vector.empty[Int])
+    private val changes = new AtomicReference(Vector.empty[HeldChange])
+
+    /** A held change: `reached` completes when it is asked for, `gate` lets it be made. */
+    final class HeldChange private[HeldGrants] (val matches: (Any, Any) => Boolean):
+      private[HeldGrants] val taken = new java.util.concurrent.atomic.AtomicBoolean(false)
+      private[HeldGrants] val asked = Promise[Unit]()
+      val gate: Promise[Unit] = Promise[Unit]()
+      def reached: Future[Unit] = asked.future
 
     def sleep(duration: FiniteDuration): Future[Unit] = underlying.sleep(duration)
     def monotonic: Future[FiniteDuration] = underlying.monotonic
-    def unsafeCell[A](initial: A): Cell[Future, A] = underlying.unsafeCell(initial)
     def loop[S, B](initial: S)(step: S => Future[Either[S, B]]): Future[B] =
       underlying.loop(initial)(step)
+
+    def unsafeCell[A](initial: A): Cell[Future, A] =
+      val cell = underlying.unsafeCell(initial)
+      new Cell[Future, A]:
+        def get: Future[A] = cell.get
+        def modify[B](f: A => (A, B)): Future[B] =
+          if changes.get.forall(_.taken.get) then cell.modify(f)
+          else
+            cell.get.flatMap { current =>
+              val next = f(current)._1
+              changes.get.find(c =>
+                c.matches(current, next) && c.taken.compareAndSet(false, true)
+              ) match
+                case Some(change) =>
+                  change.asked.success(())
+                  change.gate.future.flatMap(_ => cell.modify(f))
+                case None => cell.modify(f)
+            }
 
     /** The gate of the `grant`-th permit of the limiter numbered `limiter`. */
     def hold(limiter: Int, grant: Int): Promise[Unit] =
@@ -187,8 +220,22 @@ private[mediawiki4s] object PipelineTesting:
       holds.updateAndGet(_ + ((limiter, grant) -> gate))
       gate
 
+    /** Completes when the `grant`-th permit of the limiter numbered `limiter` is given. */
+    def reached(limiter: Int, grant: Int): Future[Unit] = signal(limiter, grant).future
+
+    /** Holds the first later change of a cell from `a` to `b` with `matches(a, b)`. */
+    def holdChange(matches: (Any, Any) => Boolean): HeldChange =
+      val change = new HeldChange(matches)
+      changes.updateAndGet(_ :+ change)
+      change
+
     /** The number of the limiter of each permit given so far, in order. */
     def granted: Vector[Int] = log.get
+
+    private def signal(limiter: Int, grant: Int): Promise[Unit] =
+      reachedAt.updateAndGet(m =>
+        if m.contains((limiter, grant)) then m else m + ((limiter, grant) -> Promise[Unit]())
+      )(limiter -> grant)
 
     def unsafeLimiter(permits: Int): Limiter[Future] =
       val index = created.incrementAndGet()
@@ -199,6 +246,7 @@ private[mediawiki4s] object PipelineTesting:
           limiter.withPermit {
             val grant = grants.incrementAndGet()
             log.updateAndGet(_ :+ index)
+            signal(index, grant).trySuccess(())
             holds.get.get((index, grant)).fold(fa)(gate => gate.future.flatMap(_ => fa))
           }
 

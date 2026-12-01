@@ -223,18 +223,20 @@ private[mediawiki4s] final class SessionCore[F[_]](
     *
     * Once the token is resolved, from the cache or by a fetch, and just before the send, the state
     * is read again: if its generation is no longer the snapshot's, nothing is sent and the result
-    * is [[Moved]]. A token that passes this check was obtained in the snapshot's generation, or is
-    * one the wiki will refuse: a login and a logout clear the wallet when they move the generation;
-    * a fetch the wallet runs for this attempt declines to run when the generation moved while the
-    * attempt waited for the wallet's permit (not while the fetch waits for a pipeline permit, so
-    * the fetch, a read, may still go out after a switch); and a fetch that another caller started
-    * in an earlier generation and that ends after the clear caches (or, when shared, hands over)
-    * that generation's token, which the wiki refuses with `badtoken`, a refusal that is repaired.
-    * Write safety rests on this check, on the token and on `assertuser`, not on the token fetch
-    * staying unsent: after the last check, the token ties a write to its session, and `assertuser`
-    * ties any request whose snapshot stored a user (a read, a write without a token) to that
-    * account. A request whose snapshot stored no user has no such tie: it may be answered in the
-    * session of an account that logged in before it was sent.
+    * is [[Moved]]. A token that passes this check was fetched in the snapshot's generation: the
+    * wallet gives a token only to callers of the generation it was fetched in, so a fetch that
+    * another caller started in an earlier generation and that ends after the clear caches that
+    * generation's token for no caller of a later one; a fetch the wallet runs for this attempt
+    * declines to run when the generation moved while the attempt waited for the wallet's permit
+    * (not while the fetch waits for a pipeline permit, so the fetch, a read, may still go out after
+    * a switch, and its token then reaches only callers of the generation it was issued in, whose
+    * attempts this check stops). A token fetched in the generation before its login stored the user
+    * may still be one the wiki refuses with `badtoken`, a refusal that is repaired. Write safety
+    * rests on this check, on the token and on `assertuser`, not on the token fetch staying unsent:
+    * after the last check, the token ties a write to its session, and `assertuser` ties any request
+    * whose snapshot stored a user (a read, a write without a token) to that account. A request
+    * whose snapshot stored no user has no such tie: it may be answered in the session of an account
+    * that logged in before it was sent.
     *
     * A write (not a session action) whose snapshot holds no credentials fails with
     * [[NoLoginMessage]] before its token is resolved, unless `config.anonymousWrites` allows it.
@@ -340,16 +342,21 @@ private[mediawiki4s] final class SessionCore[F[_]](
       case NonFatal(failure)       => monad.unit(Left(Failed(failure, token)))
     }
 
-  /** The cached token of the type, else one fetch shared with concurrent callers: a read with the
-    * `assert` of `snapshot` and no repair, so that no login runs while the wallet's permit is held;
-    * the caller repairs a failed assertion. Once it holds the wallet's permit, the fetch declines
-    * to run (`TokenWallet.Declined`) when the generation is no longer the snapshot's. That covers a
-    * switch during the wait for the wallet's permit only: a switch while the fetch waits for a
-    * pipeline permit lets it go out. It is a read, and [[attempt]]'s check before the send, not
-    * this one, keeps a write from going out after a switch.
+  /** The token of the type cached for the snapshot's generation, else one fetch shared with
+    * concurrent callers of the same scope (generation, and whether a user is stored): a read with
+    * the `assert` of `snapshot` and no repair, so that no login runs while the wallet's permit is
+    * held; the caller repairs a failed assertion. The wallet gives a token only to callers of the
+    * generation it was fetched in, and a failure only to callers of the scope it was fetched in, so
+    * the failure of a fetch of an earlier session (or of the re-login's generation before its user
+    * was stored) never uses up a request's login repair or marks a newer session uncured. Once it
+    * holds the wallet's permit, the fetch declines to run (`TokenWallet.Declined`) when the
+    * generation is no longer the snapshot's. That covers a switch during the wait for the wallet's
+    * permit only: a switch while the fetch waits for a pipeline permit lets it go out. It is a
+    * read, and [[attempt]]'s check before the send, not this one, keeps a write from going out
+    * after a switch.
     */
   private def walletToken(tokenType: String, snapshot: State): F[String] =
-    wallet.get(tokenType) {
+    wallet.get(tokenType, TokenWallet.Scope(snapshot.generation, snapshot.user.isDefined)) {
       monad.flatMap(state.get) { now =>
         if now.generation != snapshot.generation then monad.error(new TokenWallet.Declined)
         else
