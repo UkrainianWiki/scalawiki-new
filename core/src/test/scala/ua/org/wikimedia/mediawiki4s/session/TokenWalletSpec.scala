@@ -1,14 +1,16 @@
 package ua.org.wikimedia.mediawiki4s.session
 
+import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import java.util.concurrent.atomic.AtomicInteger
 import scala.concurrent.{Await, ExecutionContext, Future, Promise}
 import scala.concurrent.duration.*
+import scala.util.Failure
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import sttp.monad.{FutureMonad, IdentityMonad}
 import sttp.shared.Identity
 import ua.org.wikimedia.mediawiki4s.ApiError
-import ua.org.wikimedia.mediawiki4s.api.ApiRuntime
+import ua.org.wikimedia.mediawiki4s.api.{ApiRuntime, Cell, Limiter}
 
 class TokenWalletSpec extends AnyFlatSpec with Matchers:
 
@@ -84,24 +86,23 @@ class TokenWalletSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "serve concurrent callers with one fetch" in {
-    given ExecutionContext = ExecutionContext.global
-    val fetchCount = new AtomicInteger(0)
-    val started = Promise[Unit]()
+    // `parasitic` runs every step on the calling thread, so all eight callers are queued on the
+    // permit while the first one's fetch is pending, whatever the scheduling.
+    given ExecutionContext = ExecutionContext.parasitic
+    var fetchCount = 0
     val token = Promise[String]()
     val wallet = futureWallet { _ =>
-      fetchCount.incrementAndGet()
-      started.trySuccess(())
+      fetchCount += 1
       token.future
     }
     val results = Vector.fill(8)(wallet.get("csrf"))
-    Await.ready(started.future, 10.seconds)
-    fetchCount.get shouldBe 1
+    fetchCount shouldBe 1
     results.exists(_.isCompleted) shouldBe false
     token.success("csrf-1+\\")
     Await.result(Future.sequence(results), 10.seconds) shouldBe Vector.fill(8)("csrf-1+\\")
-    fetchCount.get shouldBe 1
+    fetchCount shouldBe 1
     Await.result(wallet.get("csrf"), 10.seconds) shouldBe "csrf-1+\\"
-    fetchCount.get shouldBe 1
+    fetchCount shouldBe 1
   }
 
   it should "give a failed fetch to every caller waiting for it, and fetch again afterwards" in {
@@ -125,6 +126,46 @@ class TokenWalletSpec extends AnyFlatSpec with Matchers:
     fetchCount shouldBe 1
     Await.result(wallet.get("csrf"), 10.seconds) shouldBe "csrf-2+\\"
     fetchCount shouldBe 2
+  }
+
+  it should "give a failed fetch to every waiting caller on Identity too" in {
+    // Each caller reads the cell before it asks for the permit; the fetch fails only once all of
+    // them have asked, so every caller saw the token absent before the failure was recorded.
+    val callers = 3
+    val asked = new CountDownLatch(callers)
+    val runtime = new ApiRuntime[Identity]:
+      private val underlying = ApiRuntime.identityRuntime
+      def sleep(duration: FiniteDuration): Identity[Unit] = underlying.sleep(duration)
+      def monotonic: Identity[FiniteDuration] = underlying.monotonic
+      def unsafeCell[A](initial: A): Cell[Identity, A] = underlying.unsafeCell(initial)
+      def loop[S, B](initial: S)(step: S => Identity[Either[S, B]]): Identity[B] =
+        underlying.loop(initial)(step)
+      def unsafeLimiter(permits: Int): Limiter[Identity] =
+        val limiter = underlying.unsafeLimiter(permits)
+        new Limiter[Identity]:
+          def withPermit[A](fa: => Identity[A]): Identity[A] =
+            asked.countDown()
+            limiter.withPermit(fa)
+    val boom = ApiError("readapidenied", "x")
+    val fetchCount = new AtomicInteger(0)
+    val wallet = new TokenWallet[Identity](
+      _ => {
+        fetchCount.incrementAndGet()
+        if !asked.await(10, TimeUnit.SECONDS) then fail("the callers never asked for the permit")
+        throw boom
+      },
+      runtime,
+      IdentityMonad
+    )
+    val pool = Executors.newFixedThreadPool(callers)
+    try
+      given ExecutionContext = ExecutionContext.fromExecutor(pool)
+      val results = Vector.fill(callers)(Future(wallet.get("csrf")))
+      results.foreach { result =>
+        Await.ready(result, 10.seconds).value shouldBe Some(Failure(boom))
+      }
+      fetchCount.get shouldBe 1
+    finally pool.shutdownNow()
   }
 
   "clear and invalidate" should "return at once when called from inside a fetch" in {

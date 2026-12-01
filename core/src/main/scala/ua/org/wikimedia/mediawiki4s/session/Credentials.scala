@@ -18,9 +18,9 @@ enum Credentials:
 
 object Credentials:
 
-  val BotUserVariable = "MEDIAWIKI4S_BOT_USER"
-  val BotPasswordVariable = "MEDIAWIKI4S_BOT_PASSWORD"
-  val OAuth2TokenVariable = "MEDIAWIKI4S_OAUTH2_TOKEN"
+  private[mediawiki4s] val BotUserVariable = "MEDIAWIKI4S_BOT_USER"
+  private[mediawiki4s] val BotPasswordVariable = "MEDIAWIKI4S_BOT_PASSWORD"
+  private[mediawiki4s] val OAuth2TokenVariable = "MEDIAWIKI4S_OAUTH2_TOKEN"
 
   /** `MEDIAWIKI4S_BOT_USER` with `MEDIAWIKI4S_BOT_PASSWORD`, else `MEDIAWIKI4S_OAUTH2_TOKEN`, else
     * `None`. A variable that is absent or blank is unset, so a bot user without a password falls

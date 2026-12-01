@@ -25,6 +25,10 @@ private[mediawiki4s] final class TokenWallet[F[_]](
   private val cell: Cell[F, State] = runtime.unsafeCell(State.empty)
   private val permit: Limiter[F] = runtime.unsafeLimiter(1)
 
+  /** The cached token, else one fetch shared by the callers that find it absent. A fetch that was
+    * already running when [[clear]] was called still caches its result, which may belong to the
+    * previous session; the `badtoken` repair replaces it at the cost of one round trip.
+    */
   def get(tokenType: String): F[String] =
     monad.flatMap(cell.get) { seen =>
       seen.tokens.get(tokenType) match
@@ -42,7 +46,10 @@ private[mediawiki4s] final class TokenWallet[F[_]](
       else (state, ())
     }
 
-  /** Forgets every token, and the failure of a fetch, so the next `get` of any type fetches. */
+  /** Forgets every token, and the failure of a fetch, so the next `get` of any type fetches. A
+    * fetch already running is not cancelled: its token is cached when it ends, also when it was
+    * issued before this call (and may belong to the previous session).
+    */
   def clear: F[Unit] =
     cell.modify(state => (state.copy(tokens = Map.empty, failures = Map.empty), ()))
 
@@ -57,7 +64,8 @@ private[mediawiki4s] final class TokenWallet[F[_]](
           state.failures.get(tokenType) match
             case Some((round, failure)) if round > seenRound => monad.error(failure)
             case _                                           =>
-              val fetched = monad.flatMap(monad.suspend(fetch(tokenType))) { token =>
+              // By name, so that a fetch failing at once (as on `Identity`) is handled too.
+              def fetched = monad.flatMap(monad.suspend(fetch(tokenType))) { token =>
                 cell.modify(s => (s.succeeded(tokenType, token), token))
               }
               monad.handleError(fetched) { case NonFatal(failure) =>
