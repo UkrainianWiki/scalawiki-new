@@ -1,0 +1,41 @@
+{
+  "batchcomplete": true,
+  "continue": {
+    "gcmcontinue": "file|EXAMPLE-D|1004",
+    "continue": "gcmcontinue||"
+  },
+  "query": {
+    "pages": [
+      {
+        "pageid": 1001,
+        "ns": 6,
+        "title": "File:Example A.jpg"
+      },
+      {
+        "pageid": 1002,
+        "ns": 6,
+        "title": "File:Example B.jpg"
+      },
+      {
+        "pageid": 1003,
+        "ns": 6,
+        "title": "File:Example C.jpg",
+        "revisions": [
+          {
+            "revid": 2003,
+            "parentid": 0,
+            "user": "ExampleUser",
+            "timestamp": "2026-01-03T00:00:00Z",
+            "slots": {
+              "main": {
+                "contentmodel": "wikitext",
+                "contentformat": "text/x-wiki",
+                "content": "Example description C"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

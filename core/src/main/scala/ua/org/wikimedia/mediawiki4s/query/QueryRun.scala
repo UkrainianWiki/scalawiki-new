@@ -28,7 +28,9 @@ private[mediawiki4s] object QueryRun:
   val ChunkKey = "mediawiki4s-batch"
 
   /** The request of one step: `size` values from `offset` of `total` (all 0 for a generator). */
-  private final case class Chunk(request: ApiRequest, offset: Int, size: Int, total: Int)
+  private final case class Chunk(request: ApiRequest, offset: Int, size: Int, total: Int):
+    /** Part of an explicit page set; a generator's chunk holds no values. */
+    def explicit: Boolean = size > 0
 
   /** Where a page is merged: its id, else its title; a page with neither stands alone. */
   private enum Key:
@@ -112,7 +114,7 @@ private[mediawiki4s] final class QueryRun[F[_], R](
       prepared(continuation) {
         case (None, _)             => monad.unit(Batch(Vector.empty, None, Nil))
         case (Some(chunk), server) =>
-          monad.flatMap(send(chunk.request, server)) { response =>
+          monad.flatMap(send(chunk, server)) { response =>
             guarded {
               response.continuation.filter(server.contains).foreach(c => throw stuck(c))
               val acc = add(emptyAcc, response)
@@ -130,7 +132,7 @@ private[mediawiki4s] final class QueryRun[F[_], R](
         type State = (Option[Continuation], Acc, Set[Continuation])
         wiki.runtime.loop[State, Batch[QueryBatch[R]]]((server, emptyAcc, server.toSet)) {
           case (current, acc, seen) =>
-            monad.flatMap(send(chunk.request, current)) { response =>
+            monad.flatMap(send(chunk, current)) { response =>
               guarded {
                 val updated = add(acc, response)
                 response.continuation.filter(seen).foreach(c => throw stuck(c))
@@ -187,8 +189,40 @@ private[mediawiki4s] final class QueryRun[F[_], R](
           Chunk(request(values.slice(offset, offset + size)), offset, size, values.size)
         )
 
-  private def send(request: ApiRequest, server: Option[Continuation]): F[ApiResponse] =
-    monad.suspend(wiki.request(server.fold(request)(request.continued)))
+  /** Sends the chunk's request from `server`; every pager reads the response through [[declined]].
+    */
+  private def send(chunk: Chunk, server: Option[Continuation]): F[ApiResponse] =
+    val sent = monad.suspend(wiki.request(server.fold(chunk.request)(chunk.request.continued)))
+    monad.flatMap(sent)(response => guarded(declined(response, chunk.explicit)))
+
+  /** The response without the continuation keys that its prop modules decline: their keys are
+    * dropped and the declining modules join the finished list after `||` in `continue`, so the
+    * server skips them for the rest of the batch. An explicit chunk with nothing else to continue
+    * ends its batch there; otherwise the rewritten object is the continuation and the response
+    * keeps its `batchcomplete`.
+    */
+  private def declined(response: ApiResponse, explicit: Boolean): ApiResponse =
+    response.continuation.fold(response) { continuation =>
+      val params = continuation.params
+      val declining = props.filter(_.declinedContinuation.exists(params.contains))
+      if declining.isEmpty then response
+      else
+        val names = declining.map(m => m.name: String)
+        def fail(what: String) = throw DecodeError(
+          s"prop ${names.mkString("|")} declined its continuation, but $what",
+          new IllegalStateException(s"continue=$params")
+        )
+        val value = params.getOrElse("continue", fail("the response has no continue"))
+        val at = value.indexOf("||")
+        if at < 0 then fail(s"continue=$value has no list of finished modules")
+        val finished = value.drop(at + 2).split('|').toVector.filter(_.nonEmpty)
+        val all = finished ++ names.filterNot(finished.contains)
+        val rewritten = params -- declining.flatMap(_.declinedContinuation) +
+          ("continue" -> s"${value.take(at)}||${all.mkString("|")}")
+        if explicit && rewritten.keySet == Set("continue") then
+          response.copy(continuation = None, batchComplete = true)
+        else response.copy(continuation = Some(Continuation(rewritten)))
+    }
 
   /** With a server continuation, the same chunk; else the offset after it, unless that is the end.
     */

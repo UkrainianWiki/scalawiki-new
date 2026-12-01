@@ -1,13 +1,18 @@
 package ua.org.wikimedia.mediawiki4s.modules
 
+import java.time.Instant
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
+import scala.compiletime.testing.typeCheckErrors
+import sttp.shared.Identity
 import ua.org.wikimedia.mediawiki4s.Wiki
+import ua.org.wikimedia.mediawiki4s.api.PagedCall
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Multi, Single}
-import ua.org.wikimedia.mediawiki4s.model.imageinfo.*
+import ua.org.wikimedia.mediawiki4s.model.imageinfo.{ExtMetadataValue, MetadataItem}
+import ua.org.wikimedia.mediawiki4s.query.{Fields, PropModule, QueryTestKit, RowOf}
+import ua.org.wikimedia.mediawiki4s.query.PageResult.*
 import ua.org.wikimedia.mediawiki4s.testkit.*
-
-import scala.NamedTuple.AnyNamedTuple
+import upickle.default.read
 
 class ImageInfoSpec extends AnyFlatSpec with Matchers:
 
@@ -18,38 +23,37 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
 
   private def fixture(name: String) = Reply.fixture("/imageinfo", name)
 
-  private def wiki(backend: ScriptedBackend[sttp.shared.Identity]) =
-    Wiki(TestWiki.config, backend)
+  private def wiki(backend: ScriptedBackend[Identity]) = Wiki(TestWiki.config, backend)
 
-  private def firstInfo[I <: AnyNamedTuple](props: Props[I]): I =
-    val backend = ScriptedBackend.sync(
-      ii("File:Albert_Einstein_Head.jpg", "iiprop" -> props.iipropStr, "iilimit" -> "1")(
-        fixture("basic")
-      )
-    )
-    wiki(backend)
-      .pager(ImageInfo(Seq("File:Albert_Einstein_Head.jpg"), props))
-      .all
-      .head
-      .infos
-      .head
+  private def at(s: String) = Some(Instant.parse(s))
 
-  "ImageInfo" should "give results per file, merge across iicontinue and mark missing files" in {
+  private def first[N <: Tuple, V <: Tuple](fields: Fields[N, V], iiprop: String): RowOf[N, V] =
+    val title = "File:Albert_Einstein_Head.jpg"
+    val backend = ScriptedBackend.sync(ii(title, "iiprop" -> iiprop)(fixture("basic")))
+    val found = wiki(backend).query.titles(Seq(title)).prop(ImageInfo(fields)).pages.all
+    backend.assertExhausted()
+    found.collectFirst { case Found(_, _, _, p, _) => p.imageinfo.head }.get
+
+  "ImageInfo" should "merge a file's versions across iicontinue and report a missing file" in {
     val titles = "File:A.jpg|File:Missing.jpg"
     val first = Seq("iiprop" -> "timestamp", "iilimit" -> "3")
     val backend = ScriptedBackend.sync(
       ii(titles, first*)(fixture("multi_page1")),
       ii(titles, first ++ cont*)(fixture("multi_page2"))
     )
-    val result = ImageInfo.merge(
-      wiki(backend)
-        .pager(ImageInfo(Seq("File:A.jpg", "File:Missing.jpg"), Props.timestamp, limit = 3))
-        .all
-    )
-    result.map(_.title) shouldBe Vector("File:A.jpg", "File:Missing.jpg")
-    result(0).infos.map(_.timestamp) shouldBe
-      List("2024-03-01T00:00:00Z", "2024-02-01T00:00:00Z", "2024-01-01T00:00:00Z")
-    (result(0).missing, result(1).missing, result(1).infos) shouldBe (false, true, Nil)
+    val module = ImageInfo(ImageInfo.timestamp, ImageInfoParams().limit(3))
+    val result =
+      wiki(backend).query.titles(Seq("File:A.jpg", "File:Missing.jpg")).prop(module).pages.all
+    result should have size 2
+    result(0) match
+      case Found(1001L, 6, "File:A.jpg", p, _) =>
+        p.imageinfo.map(_.timestamp) shouldBe Vector(
+          at("2024-03-01T00:00:00Z"),
+          at("2024-02-01T00:00:00Z"),
+          at("2024-01-01T00:00:00Z")
+        )
+      case other => fail(s"not the found file: $other")
+    result(1) shouldBe Missing(Some("File:Missing.jpg"), None)
     backend.assertExhausted()
   }
 
@@ -60,91 +64,49 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
       ii(titles, first*)(fixture("multi_page1")),
       ii(titles, first ++ cont*)(fixture("late_page2"))
     )
-    val result = ImageInfo.merge(
-      wiki(backend)
-        .pager(
-          ImageInfo(Seq("File:A.jpg", "File:Missing.jpg", "File:B.jpg"), Props.timestamp, 3)
-        )
-        .all
-    )
-    result.map(_.title) shouldBe Vector("File:A.jpg", "File:Missing.jpg", "File:B.jpg")
-    result.map(_.infos.size) shouldBe Vector(3, 0, 1)
-    backend.assertExhausted()
-  }
-
-  it should "not mark a file from a shared repository as missing" in {
-    val backend = ScriptedBackend.sync(
-      ii("File:Shared.jpg", "iiprop" -> "user", "iilimit" -> "1")(fixture("shared"))
-    )
-    val result = wiki(backend).pager(ImageInfo(Seq("File:Shared.jpg"), Props.user)).all
-    result.map(_.title) shouldBe Vector("File:Shared.jpg")
-    result.head.missing shouldBe false
-    result.head.infos.map(_.user) shouldBe List("ExampleUploader")
-  }
-
-  it should "send sorted iiprop and iilimit=1 by default" in {
-    val backend = ScriptedBackend.sync(
-      ii("File:Albert_Einstein_Head.jpg", "iiprop" -> "sha1|url", "iilimit" -> "1")(
-        fixture("basic")
-      )
-    )
-    wiki(backend)
-      .pager(ImageInfo(Seq("File:Albert_Einstein_Head.jpg"), Props.url ++ Props.sha1))
+    val module = ImageInfo(ImageInfo.timestamp, ImageInfoParams().limit(3))
+    val result = wiki(backend).query
+      .titles(Seq("File:A.jpg", "File:Missing.jpg", "File:B.jpg"))
+      .prop(module)
+      .pages
       .all
+    result.map {
+      case Found(_, _, title, p, _) => title -> Some(p.imageinfo.size)
+      case Missing(title, _)        => title.get -> None
+      case other                    => fail(s"unexpected: $other")
+    } shouldBe Vector("File:A.jpg" -> Some(3), "File:Missing.jpg" -> None, "File:B.jpg" -> Some(1))
     backend.assertExhausted()
   }
 
-  it should "fail inside the pager for no title and for more than 50" in {
-    val backend = ScriptedBackend.sync()
-    val w = wiki(backend)
-    val none = w.pager(ImageInfo(Nil, Props.timestamp))
-    an[IllegalArgumentException] should be thrownBy none.all
-    an[IllegalArgumentException] should be thrownBy
-      w.pager(ImageInfo((1 to 51).map(i => s"File:$i.jpg"), Props.timestamp)).all
-    backend.sent shouldBe empty
+  it should "report a file from a shared repository as Known with its info" in {
+    val backend = ScriptedBackend.sync(ii("File:Shared.jpg", "iiprop" -> "user")(fixture("shared")))
+    wiki(backend).query
+      .titles(Seq("File:Shared.jpg"))
+      .prop(ImageInfo(ImageInfo.user))
+      .pages
+      .all
+      .match
+        case Vector(Known(6, "File:Shared.jpg", p, _)) =>
+          p.imageinfo.map(_.user) shouldBe Vector(Some("ExampleUploader"))
+        case other => fail(s"not one known file: $other")
+    backend.assertExhausted()
   }
 
-  it should "expose requested fields via named tuple" in {
-    val info = firstInfo(Props.url ++ Props.user ++ Props.timestamp)
-    val u: String = info.user
-    u shouldBe "ExampleUploader"
-    val ts: String = info.timestamp
-    ts shouldBe "2014-06-17T00:42:23Z"
-    val url: UrlInfo = info.urlInfo
-    url.url should include("Albert_Einstein_Head.jpg")
+  it should "send sorted iiprop and no iilimit by default" in {
+    first(ImageInfo.url ++ ImageInfo.sha1, "sha1|url")
   }
 
-  it should "support combined props with numeric types" in {
-    val info = firstInfo(Props.userid ++ Props.bitdepth ++ Props.size)
-    val uid: Long = info.userid
-    uid shouldBe 54321L
-    val bd: Int = info.bitDepth
-    bd shouldBe 8
-    val sz: SizeInfo = info.sizeInfo
-    sz.width shouldBe 255
-  }
-
-  it should "parse metadata list" in {
-    val md: List[MetadataItem] = firstInfo(Props.metadata).metadata
-    md should have size 3
-    md.head.name shouldBe "Make"
-  }
-
-  it should "parse numeric and nested metadata values" in {
-    val md: List[MetadataItem] = firstInfo(Props.metadata).metadata
-    md should have size 3
-    md.find(_.name == "MEDIAWIKI_EXIF_VERSION").get.value shouldBe ujson.Num(2)
-    md.find(_.name == "Nested").get.value(0)("value") shouldBe ujson.Str("b")
-  }
-
-  it should "parse extmetadata hidden flag" in {
-    val em = firstInfo(Props.extmetadata).extMetadata
-    em("Artist").hidden shouldBe true
-    em("DateTime").hidden shouldBe false
-  }
-
-  "Props.++" should "reject duplicate props" in {
-    an[IllegalArgumentException] should be thrownBy (Props.url ++ Props.url)
+  it should "send the params' own limit, limitMax, and iiprop from the fields only" in {
+    ImageInfo(ImageInfo.sha1, ImageInfoParams().limit(3)).params shouldBe
+      Vector("iiprop" -> Multi(Seq("sha1")), "iilimit" -> Single("3"))
+    ImageInfo(ImageInfo.sha1, ImageInfoParams().limitMax).params shouldBe
+      Vector("iiprop" -> Multi(Seq("sha1")), "iilimit" -> Single("max"))
+    ImageInfo(ImageInfo.url, ImageInfoParams().prop("sha1", "mime")).params shouldBe
+      Vector("iiprop" -> Multi(Seq("url")))
+    ImageInfo(ImageInfo.url ++ ImageInfo.size).params shouldBe
+      Vector("iiprop" -> Multi(Seq("size", "url")))
+    ImageInfo(ImageInfo.userhidden ++ ImageInfo.commenthidden).params shouldBe
+      Vector("iiprop" -> Multi(Seq("comment", "user")))
   }
 
   "ImageInfoParams" should "yield prefixed wire names" in {
@@ -152,4 +114,279 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
       "iiprop" -> Multi(Seq("url", "sha1")),
       "iilimit" -> Single("3")
     )
+  }
+
+  "ImageInfo" should "type the selected fields" in {
+    val i = first(ImageInfo.url ++ ImageInfo.user ++ ImageInfo.timestamp, "timestamp|url|user")
+    val u: Option[String] = i.user
+    (u, i.timestamp) shouldBe (Some("ExampleUploader"), at("2014-06-17T00:42:23Z"))
+    i.url.get should include("Albert_Einstein_Head.jpg")
+    i.descriptionshorturl.get should endWith("curid=289")
+    i.descriptionurl.get should startWith("https://")
+  }
+
+  it should "read numeric fields" in {
+    val i = first(ImageInfo.userid ++ ImageInfo.bitdepth ++ ImageInfo.size, "bitdepth|size|userid")
+    (i.userid, i.bitdepth, i.bytes, i.width, i.height) shouldBe
+      (Some(54321L), Some(8), Some(46928L), Some(255), Some(320))
+  }
+
+  it should "read an anonymous uploader's userid 0 as None" in {
+    val backend = ScriptedBackend.sync(
+      ii("File:Anon.jpg", "iiprop" -> "user|userid")(fixture("anonymous"))
+    )
+    val module = ImageInfo(ImageInfo.user ++ ImageInfo.userid)
+    wiki(backend).query.titles(Seq("File:Anon.jpg")).prop(module).pages.all match
+      case Vector(Found(_, _, _, p, _)) =>
+        p.imageinfo.map(i => (i.user, i.userid)) shouldBe
+          Vector((Some("192.0.2.1"), None), (Some("ExampleUploader"), Some(54321L)))
+      case other => fail(s"not one found file: $other")
+    backend.assertExhausted()
+  }
+
+  it should "read metadata with numeric and nested values" in {
+    val md = first(ImageInfo.metadata, "metadata").metadata.get
+    md should have size 3
+    md.head.name shouldBe "Make"
+    md.find(_.name == "MEDIAWIKI_EXIF_VERSION").get.value shouldBe ujson.Num(2)
+    md.find(_.name == "Nested").get.value(0)("value") shouldBe ujson.Str("b")
+  }
+
+  it should "read extmetadata and its hidden flag" in {
+    val em = first(ImageInfo.extmetadata, "extmetadata").extmetadata.get
+    (em("Artist").hidden, em("DateTime").hidden) shouldBe (true, false)
+    em("DateTime").value shouldBe Some("2014-06-17 00:42:23")
+    em("DateTime").source shouldBe Some("mediawiki-metadata")
+  }
+
+  it should "read an extmetadata value that is not a string as its JSON text, and null as None" in {
+    val read1 = read[ExtMetadataValue](ujson.read("""{"value": 3, "source": "s"}"""))
+    read1 shouldBe ExtMetadataValue(Some("3"), Some("s"))
+    read[ExtMetadataValue](ujson.read("""{"value": null, "hidden": ""}""")) shouldBe
+      ExtMetadataValue(None, None, hidden = true)
+    read[ExtMetadataValue](ujson.read("{}")) shouldBe ExtMetadataValue(None, None)
+    read[MetadataItem](ujson.read("""{"name": "n"}""")) shouldBe MetadataItem("n", ujson.Null)
+  }
+
+  it should "give None, never a sentinel, for what the server leaves out" in {
+    val i = first(ImageInfo.archivename ++ ImageInfo.uploadwarning, "archivename|uploadwarning")
+    i.archivename shouldBe None
+    i.uploadwarning shouldBe Some("")
+    val r = ImageInfo.all.decode(ujson.Obj("timestamp" -> "2024-03-01T00:00:00Z"))
+    (r.sha1, r.bitdepth, r.metadata, r.bytes) shouldBe (None, None, None, None)
+  }
+
+  it should "cover the eighteen props" in {
+    ImageInfo.all.values should have size 18
+    ImageInfo.all.labels should have size 22
+  }
+
+  it should "read pages that have no imageinfo as empty, one Missing per title" in {
+    val generated = Seq("generator" -> "links", "gpllimit" -> "max")
+    val base = Seq("action" -> "query", "prop" -> "imageinfo", "iiprop" -> "timestamp")
+    val backend = ScriptedBackend.sync(
+      Step.api(base ++ generated*)(Reply.fixture("/query", "all_missing1")),
+      Step.api(
+        base ++ generated ++ Seq("gplcontinue" -> "1|0|Example_C", "continue" -> "gplcontinue||")*
+      )(Reply.fixture("/query", "all_missing2"))
+    )
+    wiki(backend).query
+      .generator(QueryTestKit.links)
+      .prop(ImageInfo(ImageInfo.timestamp))
+      .pages
+      .all shouldBe Vector(
+      Missing(Some("Example A"), None),
+      Missing(Some("Example B"), None),
+      Missing(Some("Example C"), None)
+    )
+    backend.assertExhausted()
+    ImageInfo(ImageInfo.timestamp).decode(ujson.Obj("title" -> "File:A.jpg")) shouldBe empty
+  }
+
+  it should "join a file's versions with merge" in {
+    val module = ImageInfo(ImageInfo.timestamp)
+    val older = module.decode(
+      ujson.read("""{"imageinfo": [{"timestamp": "2024-02-01T00:00:00Z"}]}""").obj
+    )
+    val newer = module.decode(
+      ujson.read("""{"imageinfo": [{"timestamp": "2024-01-01T00:00:00Z"}]}""").obj
+    )
+    module.merge(older, newer).map(_.timestamp) shouldBe
+      Vector(at("2024-02-01T00:00:00Z"), at("2024-01-01T00:00:00Z"))
+  }
+
+  it should "give each selection exactly its row type" in {
+    val every = ImageInfo.all ++ ImageInfo.userhidden ++ ImageInfo.commenthidden
+    summon[
+      every.Row =:= (
+          timestamp: Option[Instant],
+          user: Option[String],
+          userid: Option[Long],
+          comment: Option[String],
+          parsedcomment: Option[String],
+          canonicaltitle: Option[String],
+          url: Option[String],
+          descriptionurl: Option[String],
+          descriptionshorturl: Option[String],
+          bytes: Option[Long],
+          width: Option[Int],
+          height: Option[Int],
+          sha1: Option[String],
+          mime: Option[String],
+          thumbmime: Option[String],
+          mediatype: Option[String],
+          metadata: Option[Vector[MetadataItem]],
+          commonmetadata: Option[Vector[MetadataItem]],
+          extmetadata: Option[Map[String, ExtMetadataValue]],
+          archivename: Option[String],
+          bitdepth: Option[Int],
+          uploadwarning: Option[String],
+          userhidden: Boolean,
+          commenthidden: Boolean
+      )
+    ]
+    val module: PropModule["imageinfo", Vector[(timestamp: Option[Instant])]] =
+      ImageInfo(ImageInfo.timestamp)
+    module.name shouldBe "imageinfo"
+  }
+
+  it should "not compile for a field that was not selected" in {
+    val errors = typeCheckErrors("""first(ImageInfo.url, "url").user""")
+    errors should not be empty
+    errors.head.message should include("value user is not a member of")
+    typeCheckErrors("""first(ImageInfo.url, "url").descriptionurl""") shouldBe empty
+  }
+
+  it should "not compile for a prop selected twice" in {
+    typeCheckErrors("ImageInfo.url ++ ImageInfo.url").map(_.message) shouldBe
+      List("selected twice: url. A field or prop may be selected once.")
+  }
+
+  /** A response for File:A.jpg with one version at `stamp`, after `head`. */
+  private def versionOf(head: String, stamp: String): Reply =
+    Reply.json(
+      s"""{$head"query":{"pages":[{"pageid":1001,"ns":6,"title":"File:A.jpg",""" +
+        s""""imageinfo":[{"timestamp":"$stamp"}]}]}}"""
+    )
+
+  private val olderHead = """"continue":{"iistart":"2024-02-01T00:00:00Z","continue":"||"},"""
+  private val complete = """"batchcomplete":true,"""
+
+  it should "return at most iilimit versions of a single file" in {
+    val backend = ScriptedBackend.sync(
+      ii("File:A.jpg", "iiprop" -> "timestamp")(versionOf(olderHead, "2024-03-01T00:00:00Z"))
+    )
+    wiki(backend).query
+      .titles(Seq("File:A.jpg"))
+      .prop(ImageInfo(ImageInfo.timestamp))
+      .pages
+      .all
+      .match
+        case Vector(Found(_, _, _, p, _)) =>
+          p.imageinfo.map(_.timestamp) shouldBe Vector(at("2024-03-01T00:00:00Z"))
+        case other => fail(s"not one found file: $other")
+    backend.assertExhausted()
+    ImageInfo(ImageInfo.timestamp).declinedContinuation shouldBe Set("iistart")
+  }
+
+  "ImageInfo.history" should "page through a file's versions" in {
+    val first = Seq("iiprop" -> "timestamp", "iilimit" -> "max")
+    val backend = ScriptedBackend.sync(
+      ii("File:A.jpg", first*)(versionOf(olderHead, "2024-03-01T00:00:00Z")),
+      ii("File:A.jpg", first ++ Seq("iistart" -> "2024-02-01T00:00:00Z", "continue" -> "||")*)(
+        versionOf(complete, "2024-02-01T00:00:00Z")
+      )
+    )
+    val history: PagedCall[(timestamp: Option[Instant])] =
+      ImageInfo.history("File:A.jpg", ImageInfo.timestamp)
+    wiki(backend).pager(history).all.map(_.timestamp) shouldBe
+      Vector(at("2024-03-01T00:00:00Z"), at("2024-02-01T00:00:00Z"))
+    backend.assertExhausted()
+  }
+
+  it should "send the limit the params set" in {
+    val backend = ScriptedBackend.sync(
+      ii("File:A.jpg", "iiprop" -> "timestamp", "iilimit" -> "2")(
+        versionOf(complete, "2024-03-01T00:00:00Z")
+      )
+    )
+    val history = ImageInfo.history("File:A.jpg", ImageInfo.timestamp, ImageInfoParams().limit(2))
+    wiki(backend).pager(history).all should have size 1
+    backend.assertExhausted()
+  }
+
+  it should "give no items for a missing file, a page without imageinfo or no query" in {
+    val ask = ii("File:A.jpg", "iiprop" -> "timestamp", "iilimit" -> "max")
+    val backend = ScriptedBackend.sync(
+      ask(
+        Reply.json(
+          """{"batchcomplete":true,"query":{"pages":""" +
+            """[{"ns":6,"title":"File:A.jpg","missing":true}]}}"""
+        )
+      ),
+      ask(
+        Reply.json(
+          """{"batchcomplete":true,"query":{"pages":""" +
+            """[{"pageid":1001,"ns":6,"title":"File:A.jpg"}]}}"""
+        )
+      ),
+      ask(Reply.json("""{"batchcomplete":true}"""))
+    )
+    val history = ImageInfo.history("File:A.jpg", ImageInfo.timestamp)
+    for _ <- 1 to 3 do wiki(backend).pager(history).all shouldBe empty
+    backend.assertExhausted()
+  }
+
+  "ImageInfo.thumb" should "ask for a width and read the thumbnail" in {
+    val module = ImageInfo(ImageInfo.url ++ ImageInfo.thumb, ImageInfoParams().urlwidth(320))
+    module.params should contain("iiurlwidth" -> Single("320"))
+    module.params should contain("iiprop" -> Multi(Seq("url")))
+    val row = (ImageInfo.url ++ ImageInfo.thumb).decode(
+      ujson
+        .read(
+          """{"url":"https://example.org/Example.png",""" +
+            """"thumburl":"https://example.org/thumb/Example.png/320px-Example.png",""" +
+            """"thumbwidth":320,"thumbheight":240}"""
+        )
+        .obj
+    )
+    row.thumburl shouldBe Some("https://example.org/thumb/Example.png/320px-Example.png")
+    row.thumbwidth shouldBe Some(320)
+    row.thumbheight shouldBe Some(240)
+  }
+
+  it should "leave the thumbnail empty when none was asked for" in {
+    val row = (ImageInfo.url ++ ImageInfo.thumb).decode(
+      ujson.read("""{"url":"https://example.org/Example.png"}""").obj
+    )
+    row.thumburl shouldBe None
+    row.thumbwidth shouldBe None
+    row.thumbheight shouldBe None
+  }
+
+  it should "run through a query with the width and height asked for" in {
+    val title = "File:Example.png"
+    val backend = ScriptedBackend.sync(
+      ii(title, "iiprop" -> "url", "iiurlwidth" -> "320", "iiurlheight" -> "200")(
+        Reply.json(
+          """{"batchcomplete":true,"query":{"pages":[{"pageid":7,"ns":6,"title":"File:Example.png",""" +
+            """"imageinfo":[{"url":"https://example.org/Example.png",""" +
+            """"thumburl":"https://example.org/thumb/Example.png/320px-Example.png",""" +
+            """"thumbwidth":320,"thumbheight":200}]}]}}"""
+        )
+      )
+    )
+    val module =
+      ImageInfo(ImageInfo.thumb, ImageInfoParams().urlwidth(320).urlheight(200))
+    val found = wiki(backend).query.titles(Seq(title)).prop(module).pages.all
+    found.collectFirst { case Found(_, _, _, p, _) => p.imageinfo.map(_.thumburl) } shouldBe
+      Some(Vector(Some("https://example.org/thumb/Example.png/320px-Example.png")))
+    backend.assertExhausted()
+  }
+
+  it should "reject a width or height below 1" in {
+    the[IllegalArgumentException] thrownBy ImageInfoParams().urlwidth(0) should
+      have message "requirement failed: iiurlwidth must be at least 1: 0"
+    the[IllegalArgumentException] thrownBy ImageInfoParams().urlheight(-1) should
+      have message "requirement failed: iiurlheight must be at least 1: -1"
   }

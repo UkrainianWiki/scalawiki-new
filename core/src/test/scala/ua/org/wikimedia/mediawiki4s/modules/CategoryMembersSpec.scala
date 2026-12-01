@@ -4,6 +4,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import ua.org.wikimedia.mediawiki4s.{ApiError, Wiki}
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Multi, Single}
+import ua.org.wikimedia.mediawiki4s.query.QueryTestKit
 import ua.org.wikimedia.mediawiki4s.testkit.*
 
 class CategoryMembersSpec extends AnyFlatSpec with Matchers:
@@ -49,6 +50,68 @@ class CategoryMembersSpec extends AnyFlatSpec with Matchers:
     )
     error.code shouldBe "invalidcategory"
     error.info should include("not valid")
+  }
+
+  it should "give its parameters a g prefix as a generator" in {
+    CategoryMembers(
+      CategoryMembersParams("Category:Example").namespace(6).limitMax
+    ).generatorParams.toMap shouldBe Map(
+      "generator" -> Single("categorymembers"),
+      "gcmtitle" -> Single("Category:Example"),
+      "gcmnamespace" -> Multi(Seq("6")),
+      "gcmlimit" -> Single("max")
+    )
+  }
+
+  it should "generate the page set of a query" in {
+    val backend = ScriptedBackend.sync(
+      Step.api(
+        "action" -> "query",
+        "generator" -> "categorymembers",
+        "gcmtitle" -> "Category:Example",
+        "gcmlimit" -> "max"
+      )(Reply.json(QueryTestKit.pagesJson(Seq("Article One"))))
+    )
+    Wiki(TestWiki.config, backend).query
+      .generator(CategoryMembers("Category:Example"))
+      .pages
+      .all
+      .map(_.title) shouldBe Vector(Some("Article One"))
+    backend.assertExhausted()
+  }
+
+  it should "compose with a real prop module and follow the generator continuation" in {
+    val gen = Seq(
+      "action" -> "query",
+      "generator" -> "categorymembers",
+      "gcmtitle" -> "Category:Example",
+      "gcmlimit" -> "max",
+      "prop" -> "info"
+    )
+    def info(id: Int, title: String) =
+      ujson.Obj("pageid" -> id, "ns" -> 0, "title" -> title, "contentmodel" -> "wikitext")
+    def body(pages: ujson.Obj*)(extra: (String, ujson.Value)*) = Reply.json(
+      ujson.write(
+        ujson.Obj.from(extra :+ ("query" -> ujson.Obj("pages" -> pages.toSeq)))
+      )
+    )
+    val backend = ScriptedBackend.sync(
+      Step.api(gen*)(
+        body(info(1, "Article One"))(
+          "continue" -> ujson.Obj("gcmcontinue" -> "page|X|2", "continue" -> "gcmcontinue||")
+        )
+      ),
+      Step.api(gen ++ Seq("gcmcontinue" -> "page|X|2", "continue" -> "gcmcontinue||")*)(
+        body(info(2, "Article Two"))("batchcomplete" -> true)
+      )
+    )
+    val result = Wiki(TestWiki.config, backend).query
+      .generator(CategoryMembers("Category:Example"))
+      .prop(Info())
+      .pages
+      .all
+    result.map(_.title) shouldBe Vector(Some("Article One"), Some("Article Two"))
+    backend.assertExhausted()
   }
 
   "CategoryMembersParams" should "yield prefixed wire names" in {

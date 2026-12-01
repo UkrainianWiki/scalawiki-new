@@ -12,3 +12,9 @@ trait PropModule[Name <: String & Singleton, R]:
   /** Most pages one request should carry for this module; None leaves it to the multi-value limit.
     */
   def pageLimit: Option[Int] = None
+
+  /** Continuation keys of this module that the engine does not follow: when a response's `continue`
+    * holds one, the engine drops the module's keys and marks the module finished for the rest of
+    * the batch. Empty for a module whose continuation completes its pages.
+    */
+  def declinedContinuation: Set[String] = Set.empty

@@ -401,3 +401,144 @@ class QueryRunSpec extends AnyFlatSpec with Matchers:
       Vector(Missing(Some("Example C"), None))
     backend.assertExhausted()
   }
+
+  private def alphaDecliner = decliner("alpha", Set("alphastart"))
+  private val linksAlpha =
+    Seq("generator" -> "links", "gpllimit" -> "max", "prop" -> "alpha", "alphax" -> "1")
+
+  /** A page object with an id, a title and, when given, an `alpha` value. */
+  private def page(id: Int, title: String, alpha: Option[Int] = None): String =
+    s"""{"pageid":$id,"ns":0,"title":"$title"${alpha.fold("")(a => s""","alpha":[$a]""")}}"""
+
+  /** A response with `head` (such as a continue object) before `query.pages`. */
+  private def reply(head: String, pages: String*): Reply =
+    Reply.json(s"""{$head"query":{"pages":[${pages.mkString(",")}]}}""")
+
+  private val declinedHead = """"continue":{"alphastart":"x","continue":"||"},"""
+
+  "A declined continuation" should "end an explicit one-title chunk without another request" in {
+    val (backend, wiki) = setup(
+      q(alphaParams :+ ("titles" -> "Example A")*)(
+        reply(declinedHead, page(1, "Example A", Some(1)))
+      )
+    )
+    wiki.query.titles(Seq("Example A")).prop(alphaDecliner).pages.all match
+      case Vector(Found(1L, 0, "Example A", p, _)) => p.alpha shouldBe Vector(1)
+      case other                                   => fail(s"not one found page: $other")
+    backend.assertExhausted()
+  }
+
+  it should "not fetch more for the last title of 51" in {
+    val (backend, wiki) = setup(
+      q(alphaParams :+ ("titles" -> numbered.take(50).mkString("|"))*)(
+        numberedJson(numbered.take(50))
+      ),
+      q(alphaParams :+ ("titles" -> "T51")*)(
+        numberedJson(
+          Seq("T51"),
+          Some(ujson.Obj("alphastart" -> "x", "continue" -> "||")),
+          Map("T51" -> 51)
+        )
+      )
+    )
+    val r = wiki.query.titles(numbered.take(51)).prop(alphaDecliner).pages.all
+    r.flatMap(_.title) shouldBe numbered.take(51)
+    backend.sent should have size 2
+    backend.assertExhausted()
+  }
+
+  it should "mark the module finished and ask once more for a generator batch" in {
+    val (backend, wiki) = setup(
+      q(linksAlpha*)(reply(declinedHead, page(1, "P1", Some(1)))),
+      q(linksAlpha :+ ("continue" -> "||alpha")*)(
+        reply(
+          """"batchcomplete":true,""" +
+            """"continue":{"gcmcontinue":"page|4142|7","continue":"gcmcontinue||"},""",
+          page(1, "P1")
+        )
+      ),
+      q(linksAlpha ++ Seq("gcmcontinue" -> "page|4142|7", "continue" -> "gcmcontinue||")*)(
+        reply(""""batchcomplete":true,""", page(2, "P2", Some(2)))
+      )
+    )
+    wiki.query.generator(links).prop(alphaDecliner).pages.all.map {
+      case Found(id, _, title, p, _) => (id, title, p.alpha)
+      case other                     => fail(s"not a found page: $other")
+    } shouldBe Vector((1L, "P1", Vector(1)), (2L, "P2", Vector(2)))
+    backend.assertExhausted()
+  }
+
+  it should "keep the generator's current keys and the finished list" in {
+    val (backend, wiki) = setup(
+      q(linksAlpha*)(
+        reply(
+          """"continue":{"alphastart":"x","gcmcontinue":"page|1|1","continue":"gcmcontinue||info"},""",
+          page(1, "P1", Some(1))
+        )
+      ),
+      q(linksAlpha ++ Seq("gcmcontinue" -> "page|1|1", "continue" -> "gcmcontinue||info|alpha")*)(
+        reply(""""batchcomplete":true,""", page(1, "P1"))
+      )
+    )
+    wiki.query.generator(links).prop(alphaDecliner).pages.all.flatMap(_.title) shouldBe
+      Vector("P1")
+    backend.assertExhausted()
+  }
+
+  it should "go on while another prop module continues" in {
+    val base = ab :+ ("titles" -> "Example A")
+    val (backend, wiki) = setup(
+      q(base*)(
+        Reply.json(
+          """{"continue":{"alphastart":"x","betacontinue":"2","continue":"||"},"query":{"pages":""" +
+            """[{"pageid":1,"ns":0,"title":"Example A","alpha":[1],"beta":[10]}]}}"""
+        )
+      ),
+      q(base ++ Seq("betacontinue" -> "2", "continue" -> "||alpha")*)(
+        Reply.json(
+          """{"batchcomplete":true,"query":{"pages":""" +
+            """[{"pageid":1,"ns":0,"title":"Example A","beta":[11]}]}}"""
+        )
+      )
+    )
+    wiki.query.titles(Seq("Example A")).prop(alphaDecliner).prop(counter("beta")).pages.all match
+      case Vector(Found(1L, 0, "Example A", p, _)) =>
+        (p.alpha, p.beta) shouldBe (Vector(1), Vector(10, 11))
+      case other => fail(s"not one found page: $other")
+    backend.assertExhausted()
+  }
+
+  it should "fail with DecodeError when continue has no finished list" in {
+    val (backend, wiki) = setup(
+      q(alphaParams :+ ("titles" -> "Example A")*)(
+        reply(""""continue":{"alphastart":"x","continue":"odd"},""", page(1, "Example A"))
+      ),
+      q(alphaParams :+ ("titles" -> "Example A")*)(
+        reply(""""continue":{"alphastart":"x"},""", page(1, "Example A"))
+      )
+    )
+    def run = wiki.query.titles(Seq("Example A")).prop(alphaDecliner).pages.all
+    intercept[DecodeError](run).getMessage should (include("alpha") and include("odd"))
+    intercept[DecodeError](run).getMessage should (include("alpha") and include("no continue"))
+    backend.assertExhausted()
+  }
+
+  it should "hand fragments the rewritten continuation" in {
+    val (backend, wiki) = setup(q(linksAlpha*)(reply(declinedHead, page(1, "P1", Some(1)))))
+    val step = wiki.query.generator(links).prop(alphaDecliner).fragments.step(None)
+    step.next.map(_.params) shouldBe Some(Map("continue" -> "||alpha", Key -> "0"))
+    backend.assertExhausted()
+  }
+
+  it should "still fail when the rewritten continuation does not advance" in {
+    val (backend, wiki) = setup(
+      q(linksAlpha*)(reply(declinedHead, page(1, "P1", Some(1)))),
+      q(linksAlpha :+ ("continue" -> "||alpha")*)(
+        reply(""""continue":{"continue":"||alpha"},""", page(1, "P1"))
+      )
+    )
+    intercept[DecodeError](
+      wiki.query.generator(links).prop(alphaDecliner).pages.all
+    ).getMessage should include("did not advance")
+    backend.assertExhausted()
+  }

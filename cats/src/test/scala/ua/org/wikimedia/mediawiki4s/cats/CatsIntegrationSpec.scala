@@ -9,6 +9,7 @@ import sttp.client4.httpclient.cats.HttpClientCatsBackend
 import ua.org.wikimedia.mediawiki4s.{Integration, Wiki}
 import ua.org.wikimedia.mediawiki4s.cats.syntax.{*, given}
 import ua.org.wikimedia.mediawiki4s.modules.{CategoryMembers, Revisions}
+import ua.org.wikimedia.mediawiki4s.query.PageResult.Found
 
 @Slow
 class CatsIntegrationSpec extends AnyFlatSpec with Matchers:
@@ -36,8 +37,10 @@ class CatsIntegrationSpec extends AnyFlatSpec with Matchers:
       .resource[IO]()
       .use { backend =>
         val wiki = Wiki("test.wikipedia.org", backend)
-        wiki
-          .pager(Revisions.byTitles(Seq(title), Revisions.metadata.limit(2)))
+        wiki.query
+          .titles(Seq(title))
+          .prop(Revisions(Revisions.ids ++ Revisions.timestamp))
+          .pages
           .stream
           .take(1)
           .compile
@@ -45,7 +48,7 @@ class CatsIntegrationSpec extends AnyFlatSpec with Matchers:
       }
       .unsafeRunSync()
 
-    pages should have size 1
-    pages.head.title shouldBe title
-    pages.head.revisions should not be empty
+    pages match
+      case List(Found(_, _, `title`, p, _)) => p.revisions should have size 1
+      case other                            => fail(s"not one found page: $other")
   }

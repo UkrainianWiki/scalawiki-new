@@ -80,7 +80,7 @@ abstract class PagerAdapterBehaviours[F[_]] extends AnyFlatSpec with Matchers:
 
   it should "fail the stream, not its construction, when the request cannot be built" in {
     val backend = script()
-    val stream = adapt(wiki(backend).pager(Revisions.byTitles(Nil)))
+    val stream = adapt(wiki(backend).query.prop(Revisions(Revisions.ids)).pages)
     an[IllegalArgumentException] should be thrownBy collect(stream)
     backend.sent shouldBe empty
 

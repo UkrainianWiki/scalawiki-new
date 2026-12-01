@@ -1,0 +1,76 @@
+package ua.org.wikimedia.mediawiki4s.modules
+
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
+import ua.org.wikimedia.mediawiki4s.Wiki
+import ua.org.wikimedia.mediawiki4s.model
+import ua.org.wikimedia.mediawiki4s.query.PageResult.*
+import ua.org.wikimedia.mediawiki4s.query.QueryTestKit
+import ua.org.wikimedia.mediawiki4s.testkit.*
+
+class CategoryInfoSpec extends AnyFlatSpec with Matchers:
+
+  "CategoryInfo" should "read a category's counts and be None elsewhere" in {
+    val backend = ScriptedBackend.sync(
+      Step.api(
+        "action" -> "query",
+        "titles" -> "Main Page|Category:Example|NoSuchPageXyz123",
+        "prop" -> "info|categoryinfo"
+      )(Reply.fixture("/info", "pages"))
+    )
+    val results = Wiki(TestWiki.config, backend).query
+      .titles(Seq("Main Page", "Category:Example", "NoSuchPageXyz123"))
+      .prop(Info())
+      .prop(CategoryInfo())
+      .pages
+      .all
+    def of(title: String) = results.collectFirst { case Found(_, _, `title`, p, _) =>
+      p.categoryinfo
+    }
+    of("Category:Example") shouldBe Some(Some(model.CategoryInfo(3, 1, 1, 1)))
+    of("Main Page") shouldBe Some(None)
+    results.collect { case m: Missing => m } should have size 1
+    backend.assertExhausted()
+  }
+
+  it should "merge by keeping the first object and send no parameter" in {
+    val module = CategoryInfo()
+    module.params shouldBe empty
+    val a = Some(model.CategoryInfo(1, 1, 0, 0))
+    module.merge(None, a) shouldBe a
+    module.merge(a, Some(model.CategoryInfo(9, 9, 9, 9))) shouldBe a
+    module.decode(ujson.Obj("pageid" -> 1)) shouldBe None
+    module.decode(
+      ujson.Obj(
+        "categoryinfo" -> ujson.Obj(
+          "size" -> 2,
+          "pages" -> 1,
+          "files" -> 0,
+          "subcats" -> 1,
+          "hidden" -> true
+        )
+      )
+    ) shouldBe
+      Some(model.CategoryInfo(2, 1, 0, 1, true))
+  }
+
+  it should "give one Missing per title over the missing generator pages" in {
+    val generated = Seq("generator" -> "links", "gpllimit" -> "max")
+    val base = Seq("action" -> "query", "prop" -> "categoryinfo")
+    val backend = ScriptedBackend.sync(
+      Step.api(base ++ generated*)(Reply.fixture("/query", "all_missing1")),
+      Step.api(
+        base ++ generated ++ Seq("gplcontinue" -> "1|0|Example_C", "continue" -> "gplcontinue||")*
+      )(Reply.fixture("/query", "all_missing2"))
+    )
+    Wiki(TestWiki.config, backend).query
+      .generator(QueryTestKit.links)
+      .prop(CategoryInfo())
+      .pages
+      .all shouldBe Vector(
+      Missing(Some("Example A"), None),
+      Missing(Some("Example B"), None),
+      Missing(Some("Example C"), None)
+    )
+    backend.assertExhausted()
+  }

@@ -1,0 +1,78 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "pages": [
+      {
+        "ns": 0,
+        "title": "NoSuchPageXyz123",
+        "missing": true,
+        "contentmodel": "wikitext",
+        "pagelanguage": "en",
+        "pagelanguagehtmlcode": "en",
+        "pagelanguagedir": "ltr",
+        "protection": [],
+        "restrictiontypes": [
+          "create"
+        ],
+        "fullurl": "https://example.org/wiki/NoSuchPageXyz123",
+        "editurl": "https://example.org/w/index.php?title=NoSuchPageXyz123&action=edit",
+        "canonicalurl": "https://example.org/wiki/NoSuchPageXyz123"
+      },
+      {
+        "pageid": 101,
+        "ns": 0,
+        "title": "Main Page",
+        "contentmodel": "wikitext",
+        "pagelanguage": "en",
+        "pagelanguagehtmlcode": "en",
+        "pagelanguagedir": "ltr",
+        "touched": "2026-01-01T00:00:00Z",
+        "lastrevid": 201,
+        "length": 1234,
+        "protection": [
+          {
+            "type": "edit",
+            "level": "sysop",
+            "expiry": "infinity"
+          }
+        ],
+        "restrictiontypes": [
+          "edit",
+          "move"
+        ],
+        "talkid": 102,
+        "fullurl": "https://example.org/wiki/Main_Page",
+        "editurl": "https://example.org/w/index.php?title=Main_Page&action=edit",
+        "canonicalurl": "https://example.org/wiki/Main_Page"
+      },
+      {
+        "pageid": 103,
+        "ns": 14,
+        "title": "Category:Example",
+        "contentmodel": "wikitext",
+        "pagelanguage": "en",
+        "pagelanguagehtmlcode": "en",
+        "pagelanguagedir": "ltr",
+        "touched": "2026-01-01T00:00:00Z",
+        "lastrevid": 203,
+        "length": 56,
+        "protection": [],
+        "restrictiontypes": [
+          "edit",
+          "move"
+        ],
+        "talkid": 104,
+        "fullurl": "https://example.org/wiki/Category:Example",
+        "editurl": "https://example.org/w/index.php?title=Category:Example&action=edit",
+        "canonicalurl": "https://example.org/wiki/Category:Example",
+        "categoryinfo": {
+          "size": 3,
+          "pages": 1,
+          "files": 1,
+          "subcats": 1,
+          "hidden": false
+        }
+      }
+    ]
+  }
+}

@@ -1,11 +1,16 @@
 package ua.org.wikimedia.mediawiki4s.modules
 
+import java.time.Instant
 import ua.org.wikimedia.mediawiki4s.api.*
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Multi, Single}
-import ua.org.wikimedia.mediawiki4s.model.{Page, Revision}
-import upickle.default.reader
+import ua.org.wikimedia.mediawiki4s.model.RevisionSlot
+import ua.org.wikimedia.mediawiki4s.query.{Fields, Gate, PropModule, RowOf}
+import ua.org.wikimedia.mediawiki4s.query.Fields.{computed, flag, optional, optionalId, required}
 
-/** The parameters of `prop=revisions`. https://www.mediawiki.org/wiki/API:Revisions */
+/** The parameters of `prop=revisions`. https://www.mediawiki.org/wiki/API:Revisions
+  *
+  * `rvprop` comes from the selected fields: a `prop` set here is replaced by them.
+  */
 final class RevisionsParams private (private val entries: Vector[(String, ParamValue)]):
 
   private def set(name: String, value: ParamValue): RevisionsParams =
@@ -16,87 +21,165 @@ final class RevisionsParams private (private val entries: Vector[(String, ParamV
 
   def prop(values: String*): RevisionsParams = set("rvprop", Multi(values))
   def slots(values: String*): RevisionsParams = set("rvslots", Multi(values))
+
+  /** Revisions per request; only for [[Revisions.history]]. */
   def limit(n: Int): RevisionsParams = set("rvlimit", Single(n.toString))
 
-  private[modules] def limitMax: RevisionsParams = set("rvlimit", Single("max"))
+  /** The server's ceiling per request; only for [[Revisions.history]]. */
+  def limitMax: RevisionsParams = set("rvlimit", Single("max"))
+
+  /** `newer` (oldest first) or `older` (latest first, the default). */
+  def dir(value: String): RevisionsParams = set("rvdir", Single(value))
 
   def toParams: Vector[(String, ParamValue)] = entries
+
+  private[modules] def has(name: String): Boolean = entries.exists(_._1 == name)
 
 object RevisionsParams:
   def apply(): RevisionsParams = new RevisionsParams(Vector.empty)
 
-/** Response tier: fixed (`model.Page`, `model.Revision`). Replaced by a `PropModule` in Project 2.
+/** Response tier: selected. A row holds exactly the fields that were selected, combined with `++`:
+  * {{{
+  * val meta = Revisions.ids ++ Revisions.timestamp ++ Revisions.user
+  * wiki.query.titles(Seq("Main Page")).prop(Revisions(meta)).pages   // the latest revision
+  * wiki.pager(Revisions.history("Main Page", meta)).take(100)        // the 100 latest revisions
+  * }}}
+  * A history has three limits: `take(n)` on its pager is the total cap, `RevisionsParams.limit(n)`
+  * the size of one request, and `limitMax` (the default) the server's ceiling.
   */
 object Revisions:
-  private val MaxTargets = 50
-  private val pages = reader[List[Page]]
 
-  val MetadataProps: Seq[String] = Seq("ids", "timestamp", "user", "userid", "comment")
+  /** Most pages one request carries when revision content is selected. */
+  val ContentPageLimit: Int = 50
 
-  def metadata: RevisionsParams = RevisionsParams().prop(MetadataProps*)
+  // The fields. A label is the response key; `size` is labelled `bytes` (a reserved name), and
+  // `flags` reads the key `minor`. `parentid` and `userid` read 0 (a page creation, an anonymous
+  // edit) as None.
 
-  def withContent: RevisionsParams =
-    RevisionsParams().prop(MetadataProps :+ "content"*).slots("main")
+  val ids: Fields["revid" *: "parentid" *: EmptyTuple, Long *: Option[Long] *: EmptyTuple] =
+    required[Long]("revid", Gate.anyOf("ids")) ++ optionalId("parentid", Gate.anyOf("ids"))
 
-  /** One `Page` fragment per page per response; `merge` joins them. With a single title `limit`
-    * applies to its history; with several, the API returns the latest revision of each page and
-    * `rvlimit` is not sent.
+  val timestamp: Fields["timestamp" *: EmptyTuple, Instant *: EmptyTuple] =
+    required[Instant]("timestamp")
+
+  val user: Fields["user" *: EmptyTuple, Option[String] *: EmptyTuple] = optional[String]("user")
+
+  val userid: Fields["userid" *: EmptyTuple, Option[Long] *: EmptyTuple] =
+    optionalId("userid")
+
+  /** The user is suppressed: `user` and `userid` are then `None`. */
+  val userhidden: Fields["userhidden" *: EmptyTuple, Boolean *: EmptyTuple] =
+    flag("userhidden", Gate.anyOf("user", "userid"))
+
+  val anon: Fields["anon" *: EmptyTuple, Boolean *: EmptyTuple] =
+    flag("anon", Gate.anyOf("user", "userid"))
+
+  val comment: Fields["comment" *: EmptyTuple, Option[String] *: EmptyTuple] =
+    optional[String]("comment")
+
+  val parsedcomment: Fields["parsedcomment" *: EmptyTuple, Option[String] *: EmptyTuple] =
+    optional[String]("parsedcomment")
+
+  /** The comment is suppressed: `comment` and `parsedcomment` are then `None`. */
+  val commenthidden: Fields["commenthidden" *: EmptyTuple, Boolean *: EmptyTuple] =
+    flag("commenthidden", Gate.anyOf("comment", "parsedcomment"))
+
+  val sha1: Fields["sha1" *: EmptyTuple, Option[String] *: EmptyTuple] = optional[String]("sha1")
+
+  /** The size in bytes. */
+  val size: Fields["bytes" *: EmptyTuple, Option[Long] *: EmptyTuple] =
+    optional[Long]("bytes", Gate.anyOf("size"), "size")
+
+  /** Whether the edit is marked minor. */
+  val flags: Fields["minor" *: EmptyTuple, Boolean *: EmptyTuple] =
+    flag("minor", Gate.anyOf("flags"))
+
+  val tags: Fields["tags" *: EmptyTuple, Option[Vector[String]] *: EmptyTuple] =
+    optional[Vector[String]]("tags")
+
+  /** The content of the main slot; `None` when it is hidden or missing. */
+  val content: Fields["content" *: EmptyTuple, Option[String] *: EmptyTuple] =
+    computed("content", Gate.anyOf("content"))(slotsOf(_).get("main").flatMap(_.content))
+
+  /** Every slot that was sent, by role; empty when there are none. All roles need
+    * `RevisionsParams().slots("*")`; without `rvslots` only `main` is sent.
     */
-  def byTitles(titles: Seq[String], params: RevisionsParams = metadata): PagedCall[Page] =
-    fragments("titles", titles, params)
+  val slots: Fields["slots" *: EmptyTuple, Map[String, RevisionSlot] *: EmptyTuple] =
+    computed("slots", Gate.anyOf("content"))(slotsOf)
 
-  def byPageIds(pageIds: Seq[Long], params: RevisionsParams = metadata): PagedCall[Page] =
-    fragments("pageids", pageIds.map(_.toString), params)
-
-  /** The revisions of one page, latest first; `pager.take(n)` stops at `n` revisions. Without a
-    * `limit` in the params, `rvlimit=max` is sent: MediaWiki would otherwise return only the latest
-    * revision.
+  /** The latest revision of each page in a query: a page's row is `(revisions: Vector[row])`, empty
+    * for a page without revisions. A limit in `params` fails inside `F` when the query runs: it
+    * would page through the history of every page; use [[history]].
     */
-  def historyByTitle(title: String, params: RevisionsParams = metadata): PagedCall[Revision] =
-    revisionsOf(byTitles(Seq(title), wholeHistory(params)))
+  def apply[N <: Tuple, V <: Tuple](
+      fields: Fields[N, V],
+      params: RevisionsParams = RevisionsParams()
+  ): PropModule["revisions", Vector[RowOf[N, V]]] =
+    Prop(fields, params)
 
-  def historyByPageId(pageId: Long, params: RevisionsParams = metadata): PagedCall[Revision] =
-    revisionsOf(byPageIds(Seq(pageId), wholeHistory(params)))
-
-  /** Joins fragments keyed by page id, else by title, in first-seen order, concatenating
-    * `revisions`.
+  /** The revisions of one page, latest first unless `params` set `dir("newer")`; no page, or a
+    * missing one, gives no items. Without a limit in `params`, `rvlimit=max` is sent.
     */
-  def merge(fragments: Vector[Page]): Vector[Page] =
-    val key = (page: Page) => page.pageid.fold(s"title:${page.title}")(id => s"pageid:$id")
-    val order = fragments.map(key).distinct
-    val joined = fragments.groupBy(key).view.mapValues { group =>
-      group.head.copy(revisions = group.flatMap(_.revisions).toList)
-    }
-    order.map(joined)
+  def history[N <: Tuple, V <: Tuple](
+      title: String,
+      fields: Fields[N, V],
+      params: RevisionsParams = RevisionsParams()
+  ): PagedCall[RowOf[N, V]] =
+    historyOf("titles" -> Multi(Seq(title)), fields, params)
 
-  private def wholeHistory(params: RevisionsParams): RevisionsParams =
-    if params.toParams.exists(_._1 == "rvlimit") then params else params.limitMax
+  def historyById[N <: Tuple, V <: Tuple](
+      pageId: Long,
+      fields: Fields[N, V],
+      params: RevisionsParams = RevisionsParams()
+  ): PagedCall[RowOf[N, V]] =
+    historyOf("pageids" -> Multi(Seq(pageId.toString)), fields, params)
 
-  private def revisionsOf(call: PagedCall[Page]): PagedCall[Revision] =
-    PagedCall(call.request)(response => call.decodeBatch(response).flatMap(_.revisions))
+  private final class Prop[N <: Tuple, V <: Tuple](fields: Fields[N, V], options: RevisionsParams)
+      extends PropModule["revisions", Vector[RowOf[N, V]]]:
+    def name: "revisions" = "revisions"
 
-  private def fragments(
-      target: String,
-      values: Seq[String],
+    def params: Vector[(String, ParamValue)] =
+      if options.has("rvlimit") then
+        throw IllegalArgumentException("rvlimit pages one page's history: use Revisions.history")
+      wire(fields, options)
+
+    def decode(page: ujson.Obj): Vector[RowOf[N, V]] = fields.decodeArray(page, "revisions")
+
+    def merge(earlier: Vector[RowOf[N, V]], later: Vector[RowOf[N, V]]): Vector[RowOf[N, V]] =
+      earlier ++ later
+
+    override def pageLimit: Option[Int] = Option.when(fields.values("content"))(ContentPageLimit)
+
+  private def historyOf[N <: Tuple, V <: Tuple](
+      target: (String, ParamValue),
+      fields: Fields[N, V],
       params: RevisionsParams
-  ): PagedCall[Page] =
-    PagedCall(request(target, values, params)) { response =>
+  ): PagedCall[RowOf[N, V]] =
+    val sized = if params.has("rvlimit") then params else params.limitMax
+    PagedCall(
+      ApiRequest("query", Vector("prop" -> Single("revisions"), target) ++ wire(fields, sized))
+    ) { response =>
       // an absent "query" or "pages" means no pages
       response.body.obj
         .get("query")
         .flatMap(_.obj.get("pages"))
-        .fold(Vector.empty[Page])(_.transform(pages).toVector)
+        .fold(Vector.empty)(_.arr.toVector.flatMap(page => fields.decodeArray(page, "revisions")))
     }
 
-  private def request(target: String, values: Seq[String], params: RevisionsParams): ApiRequest =
-    require(values.nonEmpty, s"at least one of $target is required")
-    require(
-      values.size <= MaxTargets,
-      s"at most $MaxTargets $target per request, got ${values.size}"
-    )
-    val kept =
-      if values.size == 1 then params.toParams else params.toParams.filterNot(_._1 == "rvlimit")
-    ApiRequest(
-      "query",
-      Seq("prop" -> Single("revisions")) ++ kept ++ Seq(target -> Multi(values))*
-    )
+  /** `rvprop` from the fields, and `rvslots=main` for content unless the params name the slots; the
+    * other parameters are the params' own.
+    */
+  private def wire(fields: Fields[?, ?], params: RevisionsParams): Vector[(String, ParamValue)] =
+    val values = fields.values
+    val prop = Option.when(values.nonEmpty)("rvprop" -> Multi(values.toSeq.sorted))
+    val slots =
+      Option.when(values("content") && !params.has("rvslots"))("rvslots" -> Multi(Seq("main")))
+    prop.toVector ++ params.toParams.filterNot(_._1 == "rvprop") ++ slots
+
+  private def slotsOf(revision: ujson.Obj): Map[String, RevisionSlot] =
+    revision.value.get("slots") match
+      case None | Some(ujson.Null) => Map.empty
+      case Some(slots)             =>
+        slots.obj.iterator
+          .map((role, slot) => role -> upickle.default.read[RevisionSlot](slot))
+          .toMap

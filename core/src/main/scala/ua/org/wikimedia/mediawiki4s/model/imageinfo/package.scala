@@ -1,46 +1,27 @@
 package ua.org.wikimedia.mediawiki4s.model.imageinfo
 
-case class UrlInfo(url: String, descriptionUrl: String, descriptionShortUrl: String)
-object UrlInfo:
-  def fromValue(v: ujson.Value): UrlInfo =
-    UrlInfo(
-      url = v.obj.get("url").map(_.str).getOrElse(""),
-      descriptionUrl = v.obj.get("descriptionurl").map(_.str).getOrElse(""),
-      descriptionShortUrl = v.obj.get("descriptionshorturl").map(_.str).getOrElse("")
-    )
+import upickle.default.{reader, Reader}
 
-case class SizeInfo(size: Long, width: Int, height: Int)
-object SizeInfo:
-  def fromValue(v: ujson.Value): SizeInfo =
-    SizeInfo(
-      size = v.obj.get("size").map(_.num.toLong).getOrElse(0L),
-      width = v.obj.get("width").map(_.num.toInt).getOrElse(0),
-      height = v.obj.get("height").map(_.num.toInt).getOrElse(0)
-    )
-
+/** One entry of a file's `metadata` or `commonmetadata`; the value is any JSON. */
 case class MetadataItem(name: String, value: ujson.Value)
 object MetadataItem:
-  def listFromValue(v: ujson.Value): List[MetadataItem] =
-    v.arr.toList.map(m => MetadataItem(m("name").str, m.obj.getOrElse("value", ujson.Null)))
+  given Reader[MetadataItem] = reader[ujson.Value].map { item =>
+    MetadataItem(item("name").str, item.obj.getOrElse("value", ujson.Null))
+  }
 
-case class ExtMetadataValue(value: String, source: String, hidden: Boolean = false)
-object ExtMetadataValue:
-  def mapFromValue(v: ujson.Value): Map[String, ExtMetadataValue] =
-    v.obj.toMap.view
-      .mapValues(ev =>
-        ExtMetadataValue(
-          ev.obj.get("value") match
-            case Some(ujson.Str(s))      => s
-            case Some(ujson.Null) | None => ""
-            case Some(other)             => ujson.write(other),
-          ev.obj.get("source").collect { case ujson.Str(s) => s }.getOrElse(""),
-          ev.obj.contains("hidden")
-        )
-      )
-      .toMap
-
-/** One file's image info: `infos` holds its versions, latest first; empty when `missing`. A file
-  * served from a shared repository (such as Commons) is not `missing`.
+/** One entry of `extmetadata`. `value` is the string, the JSON text of a value that is not a
+  * string, or `None` for `null` or an absent value; `hidden` is true when the key is present.
   */
-type ImageInfoPage[I <: scala.NamedTuple.AnyNamedTuple] =
-  (title: String, missing: Boolean, infos: List[I])
+case class ExtMetadataValue(value: Option[String], source: Option[String], hidden: Boolean = false)
+object ExtMetadataValue:
+  given Reader[ExtMetadataValue] = reader[ujson.Value].map { entry =>
+    ExtMetadataValue(
+      entry.obj.get("value") match
+        case Some(ujson.Str(s))      => Some(s)
+        case Some(ujson.Null) | None => None
+        case Some(other)             => Some(ujson.write(other))
+      ,
+      entry.obj.get("source").collect { case ujson.Str(s) => s },
+      entry.obj.contains("hidden")
+    )
+  }

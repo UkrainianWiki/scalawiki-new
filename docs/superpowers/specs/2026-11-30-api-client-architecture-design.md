@@ -219,7 +219,12 @@ final case class ApiRequest(
 object ApiRequest:
   def apply(action: String, params: (String, ParamValue)*): ApiRequest
 
-/** Every key of the response's top-level `continue` object, fed back unchanged. */
+/** Every key of the response's top-level `continue` object, fed back unchanged.
+  *
+  * The query engine makes one exception: a prop module may decline its own continuation, and the
+  * engine then drops its keys and adds the module to the finished list of `continue`. `imageinfo`
+  * declines `iistart`, because the server continues a file's versions only when a request holds
+  * one file. */
 opaque type Continuation = Map[String, String]
 
 final case class ApiResponse(
@@ -400,6 +405,7 @@ trait PropModule[Name <: String & Singleton, R]:
   def decode(page: ujson.Obj): R
   def merge(earlier: R, later: R): R              // across continuation fragments
   def pageLimit: Option[Int] = None               // most pages per request for this module
+  def declinedContinuation: Set[String] = Set.empty  // own continuation keys not followed
 
 /** A `list=` module; usable alone as a `PagedCall`, or as a generator when it supports it. */
 trait ListModule[A] extends PagedCall[A]:

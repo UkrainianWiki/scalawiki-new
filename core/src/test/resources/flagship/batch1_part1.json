@@ -1,0 +1,115 @@
+{
+  "continue": {
+    "rvcontinue": "1003|2003",
+    "continue": "||info|imageinfo"
+  },
+  "query": {
+    "pages": [
+      {
+        "pageid": 1001,
+        "ns": 6,
+        "title": "File:Example A.jpg",
+        "contentmodel": "wikitext",
+        "pagelanguage": "en",
+        "pagelanguagehtmlcode": "en",
+        "pagelanguagedir": "ltr",
+        "touched": "2026-01-01T12:00:00Z",
+        "lastrevid": 2001,
+        "length": 21,
+        "revisions": [
+          {
+            "revid": 2001,
+            "parentid": 0,
+            "user": "ExampleUser",
+            "timestamp": "2026-01-01T00:00:00Z",
+            "slots": {
+              "main": {
+                "contentmodel": "wikitext",
+                "contentformat": "text/x-wiki",
+                "content": "Example description A"
+              }
+            }
+          }
+        ],
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "timestamp": "2025-12-01T00:00:00Z",
+            "user": "ExampleUploader",
+            "size": 1001,
+            "width": 640,
+            "height": 480,
+            "url": "https://example.org/files/Example_A.jpg",
+            "descriptionurl": "https://example.org/wiki/File:Example_A.jpg",
+            "descriptionshorturl": "https://example.org/w/index.php?curid=1001"
+          }
+        ]
+      },
+      {
+        "pageid": 1002,
+        "ns": 6,
+        "title": "File:Example B.jpg",
+        "contentmodel": "wikitext",
+        "pagelanguage": "en",
+        "pagelanguagehtmlcode": "en",
+        "pagelanguagedir": "ltr",
+        "touched": "2026-01-02T12:00:00Z",
+        "lastrevid": 2002,
+        "length": 21,
+        "revisions": [
+          {
+            "revid": 2002,
+            "parentid": 0,
+            "user": "ExampleUser",
+            "timestamp": "2026-01-02T00:00:00Z",
+            "slots": {
+              "main": {
+                "contentmodel": "wikitext",
+                "contentformat": "text/x-wiki",
+                "content": "Example description B"
+              }
+            }
+          }
+        ],
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "timestamp": "2025-12-02T00:00:00Z",
+            "user": "ExampleUploader",
+            "size": 1002,
+            "width": 640,
+            "height": 480,
+            "url": "https://example.org/files/Example_B.jpg",
+            "descriptionurl": "https://example.org/wiki/File:Example_B.jpg",
+            "descriptionshorturl": "https://example.org/w/index.php?curid=1002"
+          }
+        ]
+      },
+      {
+        "pageid": 1003,
+        "ns": 6,
+        "title": "File:Example C.jpg",
+        "contentmodel": "wikitext",
+        "pagelanguage": "en",
+        "pagelanguagehtmlcode": "en",
+        "pagelanguagedir": "ltr",
+        "touched": "2026-01-03T12:00:00Z",
+        "lastrevid": 2003,
+        "length": 21,
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "timestamp": "2025-12-03T00:00:00Z",
+            "user": "ExampleUploader",
+            "size": 1003,
+            "width": 640,
+            "height": 480,
+            "url": "https://example.org/files/Example_C.jpg",
+            "descriptionurl": "https://example.org/wiki/File:Example_C.jpg",
+            "descriptionshorturl": "https://example.org/w/index.php?curid=1003"
+          }
+        ]
+      }
+    ]
+  }
+}
