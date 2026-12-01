@@ -440,7 +440,52 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     otherScript.assertExhausted()
   }
 
-  "writers that share a token fetch failing its assertion" should "cause one new login" in {
+  /** A `Future` wiki over `backend` whose permits can be held, with the counts of the callers
+    * waiting for a permit, and the numbers of its login limiter and of its pipeline's main limiter,
+    * read from the permits its login takes (the login limiter's first, then one main permit per
+    * request).
+    */
+  private def gated(backend: Backend[Future])(using ExecutionContext): Gated =
+    val counting = PipelineTesting.CountingLimiters(VirtualTime[Future])
+    val gates = PipelineTesting.HeldGrants(counting)
+    val wiki = Wiki(TestWiki.config, backend)(using gates)
+    await(wiki.session.login(TestSession.credentials))
+    val loginLimiter = gates.granted.head
+    val main = gates.granted(1)
+    gates.granted shouldBe Vector(loginLimiter, main, main, main)
+    Gated(wiki, counting, gates, loginLimiter, main)
+
+  private final case class Gated(
+      wiki: Wiki[Future],
+      counting: PipelineTesting.CountingLimiters[Future],
+      gates: PipelineTesting.HeldGrants,
+      loginLimiter: Int,
+      main: Int
+  )
+
+  /** Whether the request is one of a bot-password login's own: the login token, `action=login` or
+    * the identity check.
+    */
+  private def ofLogin(r: SentRequest): Boolean =
+    r.params.get("type").contains("login") || r.params.get("action").contains("login") ||
+      r.params.get("meta").contains("userinfo")
+
+  /** What `n` writers whose shared csrf fetch failed its assertion may send after the first login:
+    * one re-login (`action=login` twice in all: the first login and the re-login), two csrf fetches
+    * (the failed one and one after the re-login), each writer's edit once, with the token fetched
+    * after the re-login, and `assert` on every request but the re-login's own.
+    */
+  private def oneRelogin(sent: Seq[SentRequest], n: Int): Unit =
+    val afterLogin = sent.drop(TestSession.login().size)
+    logins(sent) shouldBe 2
+    afterLogin.count(ofLogin) shouldBe TestSession.login().size
+    csrfFetches(sent) shouldBe 2
+    sent.filter(_.params.get("action").contains("edit")).map(_.params("token")) shouldBe
+      Seq.fill(n)("csrf-2+\\")
+    afterLogin.filterNot(ofLogin).map(_.params.get("assert")) shouldBe
+      Seq.fill(afterLogin.size - TestSession.login().size)(Some("user"))
+
+  "writers that share a token fetch failing its assertion" should "cause one new login when all of them take the failure" in {
     given ExecutionContext = ExecutionContext.global
     val n = 3
     val scripted = ScriptedBackend.future(
@@ -450,15 +495,77 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     val held = PipelineTesting.Held(scripted)
     val tokenSent = TestSession.login().size + 1
     val token = held.hold(tokenSent)
-    val (wiki, runtime) = counted(held)
-    await(wiki.session.login(TestSession.credentials))
-    val writes = Seq.fill(n)(wiki.request(e))
+    val g = gated(held)
+    val writes = Seq.fill(n)(g.wiki.request(e))
     while held.nextSend() != tokenSent do ()
-    runtime.awaitWaiting(n - 1)
+    // The login took four permits; the next is the first writer's, of the wallet.
+    val wallet = g.gates.granted(4)
+    g.counting.awaitWaitingAt(wallet, n - 1)
+    // The first writer's repair will hold the login limiter and not start its re-login yet.
+    val relogin = g.gates.hold(g.loginLimiter, 2)
     token.success(())
+    // The others have taken the recorded failure from the wallet and wait for the login limiter;
+    // only then does the re-login clear the wallet.
+    g.counting.awaitWaitingAt(g.loginLimiter, n - 1)
+    relogin.success(())
     await(Future.sequence(writes)).map(_.batchComplete) shouldBe Seq.fill(n)(true)
-    logins(scripted.sent) shouldBe 2
-    csrfFetches(scripted.sent) shouldBe 2
+    oneRelogin(scripted.sent, n)
+    scripted.assertExhausted()
+  }
+
+  it should "cause one new login when one of them reads the wallet only after the re-login cleared it" in {
+    given ExecutionContext = ExecutionContext.global
+    val n = 3
+    val Seq(loginToken, loginAction, identity) = TestSession.login()
+    // The late writer starts again in the re-login's generation before the user is stored: its
+    // token fetch and its edit carry `assert` without `assertuser`.
+    val scripted = ScriptedBackend.future(
+      (TestSession.login() ++ Seq(
+        csrfLost,
+        loginToken,
+        loginAction,
+        TestSession.csrf("csrf-2+\\").withoutUser,
+        identity,
+        eStep(ok, "csrf-2+\\").withoutUser
+      ) ++ Seq.fill(n - 1)(eStep(ok, "csrf-2+\\")))*
+    )
+    val held = PipelineTesting.Held(scripted)
+    val tokenSent = TestSession.login().size + 1
+    val token = held.hold(tokenSent)
+    val loginSent = tokenSent + 2
+    val loginAnswer = held.hold(loginSent)
+    val lateFetch = held.hold(loginSent + 1)
+    val identityAnswer = held.hold(loginSent + 2)
+    val g = gated(held)
+    val writes = Seq.fill(n)(g.wiki.request(e))
+    while held.nextSend() != tokenSent do ()
+    // The login took four permits; the next is the first writer's, of the wallet.
+    val wallet = g.gates.granted(4)
+    g.counting.awaitWaitingAt(wallet, n - 1)
+    val relogin = g.gates.hold(g.loginLimiter, 2)
+    // The last writer in the wallet's queue is given the permit and does nothing yet.
+    val late = g.gates.hold(wallet, n)
+    token.success(())
+    // The second writer has taken the failure and waits for the login limiter.
+    g.counting.awaitWaitingAt(g.loginLimiter, n - 2)
+    relogin.success(())
+    // The re-login has cleared the wallet, moved the generation and sent action=login.
+    while held.nextSend() != loginSent do ()
+    late.success(())
+    // The late writer finds no failure in the wallet; its fetch declines, it starts again with the
+    // new generation and fetches its token, which waits for the main permit action=login holds.
+    g.counting.awaitWaitingAt(g.main, 1)
+    loginAnswer.success(())
+    while held.nextSend() != loginSent + 1 do ()
+    // The identity check waits behind the late writer's token fetch.
+    g.counting.awaitWaitingAt(g.main, 1)
+    lateFetch.success(())
+    while held.nextSend() != loginSent + 2 do ()
+    // The late writer's edit waits behind the identity check.
+    g.counting.awaitWaitingAt(g.main, 1)
+    identityAnswer.success(())
+    await(Future.sequence(writes)).map(_.batchComplete) shouldBe Seq.fill(n)(true)
+    oneRelogin(scripted.sent, n)
     scripted.assertExhausted()
   }
 
@@ -625,7 +732,10 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     val wiki = Wiki(TestWiki.config.copy(maxConcurrent = n), held)(using VirtualTime[Future])
     await(wiki.session.login(TestSession.credentials))
     val reads = Seq.fill(n)(wiki.request(q))
-    while held.nextSend() != first + n - 1 do ()
+    // Held numbers a request when it is handed over and reports it once recorded, so the reads
+    // can be reported in any order: wait until all of them are.
+    var seen = Set.empty[Int]
+    while !(first until first + n).forall(seen) do seen += held.nextSend()
     gates.foreach(_.success(()))
     await(Future.sequence(reads)).map(_.batchComplete) shouldBe Seq.fill(n)(true)
     logins(scripted.sent) shouldBe 2

@@ -9,8 +9,12 @@ import ua.org.wikimedia.mediawiki4s.api.{ApiRuntime, Cell, Limiter}
   *
   * Callers that need the same token at once share one fetch: a cached token is returned without the
   * permit; otherwise the caller takes the wallet's one permit, looks again, and fetches only if the
-  * token is still absent. A failed fetch caches nothing; the callers that were already waiting for
-  * that fetch receive its failure, and a later `get` fetches again.
+  * token is still absent. A failed fetch caches nothing; its failure is kept until a fetch of that
+  * type succeeds or the wallet is cleared, and a caller whose turn comes while it is kept receives
+  * it when the fetch ended after the caller found the token absent (whichever caller's fetch it
+  * was, also one issued for an earlier session); a later `get` fetches again. A [[clear]] in
+  * between (a login or a logout) takes the kept failure away: a caller that was waiting for the
+  * failed fetch then runs its own fetch, which may decline.
   *
   * The fetch is given with each `get`, so that it can carry the caller's view of the session (its
   * `assert`); callers that share a fetch receive the token of the one that ran it. A fetch may
@@ -49,14 +53,15 @@ private[mediawiki4s] final class TokenWallet[F[_]](runtime: ApiRuntime[F], monad
     }
 
   /** Forgets every token, and the failure of a fetch, so the next `get` of any type fetches. A
-    * fetch already running is not cancelled: its token is cached when it ends, also when it was
-    * issued before this call (and may belong to the previous session).
+    * fetch already running is not cancelled: its token is cached, or its failure kept, when it
+    * ends, also when it was issued before this call (and may belong to the previous session).
     */
   def clear: F[Unit] =
     cell.modify(state => (state.copy(tokens = Map.empty, failures = Map.empty), ()))
 
   /** Runs inside the permit. `seenRound` is the number of fetches of this type that had ended when
-    * the caller found the token absent: a failure recorded after that is the caller's own.
+    * the caller found the token absent: a failure recorded after that ended a fetch the caller
+    * waited behind (not necessarily of the caller's session), and the caller receives it.
     */
   private def fetchOnce(tokenType: String, seenRound: Long, fetch: => F[String]): F[String] =
     monad.flatMap(cell.get) { state =>
