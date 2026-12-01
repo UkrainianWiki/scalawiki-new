@@ -1,0 +1,209 @@
+package ua.org.wikimedia.mediawiki4s.modules
+
+import java.util.Locale
+import ua.org.wikimedia.mediawiki4s.*
+import ua.org.wikimedia.mediawiki4s.api.*
+import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Flag, Multi, Single}
+import ua.org.wikimedia.mediawiki4s.model.{UploadResult, UploadWarning}
+
+/** The parameters of `action=upload`, in the order they were set. The token is the session's; the
+  * file or chunk travels as a file part of the request, not as a parameter.
+  * https://www.mediawiki.org/wiki/API:Upload
+  */
+final class UploadParams private (private val entries: Vector[(String, ParamValue)]):
+
+  private def set(name: String, value: ParamValue): UploadParams =
+    val at = entries.indexWhere(_._1 == name)
+    new UploadParams(
+      if at >= 0 then entries.updated(at, name -> value) else entries :+ (name -> value)
+    )
+
+  private def flag(name: String, on: Boolean): UploadParams =
+    if on then set(name, Flag) else new UploadParams(entries.filterNot(_._1 == name))
+
+  def comment(value: String): UploadParams = set("comment", Single(value))
+  def text(value: String): UploadParams = set("text", Single(value))
+  def tags(values: String*): UploadParams = set("tags", Multi(values))
+  def ignorewarnings(on: Boolean = true): UploadParams = flag("ignorewarnings", on)
+  def filekey(value: String): UploadParams = set("filekey", Single(value))
+  def stash(on: Boolean = true): UploadParams = flag("stash", on)
+  def filesize(bytes: Long): UploadParams = set("filesize", Single(bytes.toString))
+  def offset(bytes: Long): UploadParams = set("offset", Single(bytes.toString))
+
+  def toParams: Vector[(String, ParamValue)] = entries
+
+  /** The target file name, which also names the file part. */
+  private[modules] def filename: String =
+    entries.collectFirst { case ("filename", Single(name)) => name }.getOrElse("")
+
+object UploadParams:
+  def apply(filename: String): UploadParams =
+    new UploadParams(Vector("filename" -> Single(filename)))
+
+/** How `wiki.pages.upload` sends a file: its content type (`None`: by the file name's extension,
+  * [[Upload.contentType]]), whether the wiki's warnings are ignored, and the size above which the
+  * file goes in chunks of that size through the stash. A chunk size below [[Upload.MinChunkSize]]
+  * is refused with `IllegalArgumentException`.
+  */
+final case class UploadOptions(
+    contentType: Option[String] = None,
+    ignoreWarnings: Boolean = false,
+    chunkSize: Int = Upload.ChunkSize
+):
+  require(
+    chunkSize >= Upload.MinChunkSize,
+    s"chunkSize must be at least ${Upload.MinChunkSize} bytes, not $chunkSize"
+  )
+
+/** Response tier: fixed (`model.UploadResult`). Every request is a write with a csrf token: a whole
+  * file ([[file]]), one chunk of a file going to the stash ([[chunk]]), or the publication of a
+  * stashed file ([[publish]]). Warnings are values, never failures.
+  */
+object Upload:
+
+  /** The default chunk size, and the size above which `wiki.pages.upload` sends a file in chunks.
+    */
+  val ChunkSize: Int = 1048576
+
+  /** MediaWiki's default minimum size of a chunk that is not the last. */
+  val MinChunkSize: Int = 1024
+
+  /** The content type of each file extension the library knows, in lower case. */
+  val ContentTypes: Map[String, String] = Map(
+    "png" -> "image/png",
+    "jpg" -> "image/jpeg",
+    "jpeg" -> "image/jpeg",
+    "gif" -> "image/gif",
+    "webp" -> "image/webp",
+    "svg" -> "image/svg+xml",
+    "tif" -> "image/tiff",
+    "tiff" -> "image/tiff",
+    "pdf" -> "application/pdf",
+    "djvu" -> "image/vnd.djvu",
+    "ogg" -> "application/ogg",
+    "oga" -> "audio/ogg",
+    "opus" -> "audio/ogg",
+    "ogv" -> "video/ogg",
+    "webm" -> "video/webm",
+    "mp3" -> "audio/mpeg",
+    "wav" -> "audio/wav",
+    "flac" -> "audio/flac"
+  )
+
+  /** The content type of the text after the last `.` of `fileName`, in any case;
+    * `application/octet-stream` for anything else.
+    */
+  def contentType(fileName: String): String =
+    val at = fileName.lastIndexOf('.')
+    val extension = if at >= 0 then fileName.substring(at + 1).toLowerCase(Locale.ROOT) else ""
+    ContentTypes.getOrElse(extension, "application/octet-stream")
+
+  /** What the wiki answered to one chunk. */
+  enum ChunkResult:
+
+    /** The chunk was stashed; the next one starts at `offset` and names `fileKey`. */
+    case Continue(offset: Long, fileKey: String)
+
+    /** The last chunk was stashed and the file assembled under `fileKey`. */
+    case Stashed(fileKey: String)
+
+    /** The wiki raised warnings. What the request stashed is only a fragment, so no file key. */
+    case Warnings(warnings: List[UploadWarning])
+
+    /** `config.dryRun`: what would have been sent, with the token unresolved. */
+    case DryRun(request: ApiRequest)
+
+  /** Uploads `bytes` in one request, as the file part `file` of type `contentType`. */
+  def file(params: UploadParams, bytes: Array[Byte], contentType: String): ApiCall[UploadResult] =
+    published(params, Vector(FilePart("file", params.filename, contentType, bytes)))
+
+  /** Sends one chunk, the file part `chunk`; `params` carry `stash`, `filesize`, `offset` and,
+    * after the first chunk, the `filekey` of the previous answer.
+    */
+  def chunk(params: UploadParams, bytes: Array[Byte]): ApiCall[ChunkResult] =
+    new ApiCall[ChunkResult]:
+      def request: ApiRequest =
+        write(params, Vector(FilePart("chunk", params.filename, "application/octet-stream", bytes)))
+
+      def decode(response: ApiResponse): ChunkResult =
+        if Pipeline.isDryRun(response) then ChunkResult.DryRun(request)
+        else
+          val upload = answer(response)
+          result(upload) match
+            case "Continue" =>
+              ChunkResult.Continue(required(upload, "offset", _.numOpt).toLong, fileKey(upload))
+            case "Success" => ChunkResult.Stashed(fileKey(upload))
+            case "Warning" => ChunkResult.Warnings(warnings(upload))
+            case other     => unexpected(other)
+
+  /** Publishes the stashed file that `params`' `filekey` names; no file part. */
+  def publish(params: UploadParams): ApiCall[UploadResult] = published(params, Vector.empty)
+
+  private def published(params: UploadParams, files: Vector[FilePart]): ApiCall[UploadResult] =
+    new ApiCall[UploadResult]:
+      def request: ApiRequest = write(params, files)
+
+      def decode(response: ApiResponse): UploadResult =
+        if Pipeline.isDryRun(response) then UploadResult.DryRun(request)
+        else
+          val upload = answer(response)
+          result(upload) match
+            case "Success" =>
+              val info = upload.obj.get("imageinfo").flatMap(_.objOpt)
+              def address(key: String) = info.flatMap(_.get(key)).flatMap(_.strOpt)
+              UploadResult.Uploaded(
+                required(upload, "filename", _.strOpt),
+                address("url"),
+                address("descriptionurl"),
+                address("sha1"),
+                warnings(upload)
+              )
+            case "Warning" =>
+              UploadResult.Warnings(
+                warnings(upload),
+                upload.obj.get("filekey").flatMap(_.strOpt)
+              )
+            case other => unexpected(other)
+
+  private def write(params: UploadParams, files: Vector[FilePart]): ApiRequest =
+    ApiRequest("upload", params.toParams, files, write = true, token = Some("csrf"))
+
+  private def answer(response: ApiResponse): ujson.Value =
+    response.body.objOpt
+      .flatMap(_.get("upload"))
+      .filter(_.objOpt.isDefined)
+      .getOrElse(malformed("the answer has no upload object"))
+
+  private def result(upload: ujson.Value): String = required(upload, "result", _.strOpt)
+
+  private def fileKey(upload: ujson.Value): String = required(upload, "filekey", _.strOpt)
+
+  private def required[A](upload: ujson.Value, key: String, read: ujson.Value => Option[A]): A =
+    upload.obj.get(key).flatMap(read).getOrElse(malformed(s"the answer has no valid $key"))
+
+  private def unexpected(result: String): Nothing =
+    malformed(s"action=upload answered result=$result")
+
+  private def malformed(detail: String): Nothing =
+    throw DecodeError(detail, new IllegalStateException(detail))
+
+  /** The answer's warnings in their order. A listed code with a value of another shape, and every
+    * other code, is `Other` with the value as JSON text.
+    */
+  private def warnings(upload: ujson.Value): List[UploadWarning] =
+    upload.obj.get("warnings") match
+      case Some(ujson.Obj(items))                  => items.iterator.map(warning).toList
+      case Some(ujson.Arr(items)) if items.isEmpty => Nil
+      case Some(other) => List(UploadWarning.Other("warnings", ujson.write(other)))
+      case None        => Nil
+
+  private def warning(code: String, value: ujson.Value): UploadWarning =
+    (code, value) match
+      case ("exists", ujson.Str(name))            => UploadWarning.Exists(name)
+      case ("duplicate-archive", ujson.Str(name)) => UploadWarning.DuplicateArchive(name)
+      case ("was-deleted", ujson.Str(name))       => UploadWarning.WasDeleted(name)
+      case ("badfilename", ujson.Str(name))       => UploadWarning.BadFilename(name)
+      case ("duplicate", ujson.Arr(names)) if names.forall(_.strOpt.isDefined) =>
+        UploadWarning.Duplicate(names.map(_.str).toList)
+      case ("nochange", _) => UploadWarning.NoChange
+      case _               => UploadWarning.Other(code, ujson.write(value))

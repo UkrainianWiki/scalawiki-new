@@ -7,8 +7,11 @@ import ua.org.wikimedia.mediawiki4s.api.*
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Multi, Single}
 import ua.org.wikimedia.mediawiki4s.model
 import ua.org.wikimedia.mediawiki4s.model.ModuleInfo
+import ua.org.wikimedia.mediawiki4s.session.{SessionCore, UserInfo}
 import ua.org.wikimedia.mediawiki4s.testkit.*
 import upickle.default.read
+
+import java.time.Instant
 
 class BindingsOracleSpec extends AnyFlatSpec with Matchers:
 
@@ -287,4 +290,119 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
       "query",
       "embeddedin"
     ) should have size 1
+  }
+
+  private val fakeToken = "t+\\"
+
+  /** The request as the session sends it: `assert` (not for login and logout) and the token. */
+  private def asSent(request: ApiRequest): ApiRequest =
+    val asserted =
+      if Pipeline.SessionActions(request.action) then request
+      else request.param("assert", Single("user"))
+    if request.token.isDefined then asserted.param("token", Single(fakeToken)) else asserted
+
+  "the write and session requests" should "send only parameters and values that paraminfo lists" in {
+    val t = Instant.parse("2026-01-01T00:00:00Z")
+    val p = UploadParams("Example.png")
+    // `tags` is left out of these checks: a stock wiki defines no tag, so its enum is empty.
+    val edits = Seq(
+      Edit(
+        EditParams("A")
+          .text("x")
+          .summary("s")
+          .baserevid(1)
+          .basetimestamp(t)
+          .starttimestamp(t)
+          .createonly()
+          .nocreate()
+          .section("new")
+          .sectiontitle("H")
+          .appendtext("a")
+          .prependtext("p")
+          .minor()
+          .bot()
+          .md5("00")
+      ).request,
+      Edit(EditParams.byPageId(1).text("x")).request
+    )
+    edits.foreach(r => check(asSent(r), "edit") shouldBe empty)
+    val uploads = Seq(
+      Upload
+        .file(p.comment("c").text("t").ignorewarnings(), Array[Byte](1), "image/png")
+        .request,
+      Upload.chunk(p.stash().filesize(10).offset(0).filekey("k"), Array[Byte](1)).request,
+      Upload.publish(p.filekey("k").comment("c")).request
+    )
+    uploads.foreach(r => check(asSent(r), "upload") shouldBe empty)
+    Seq(SessionCore.loginTokenRequest, SessionCore.tokenRequest("csrf"), UserInfo.request)
+      .foreach(r => check(asSent(r), "query", "tokens", "userinfo") shouldBe empty)
+    check(
+      asSent(SessionCore.loginRequest("ExampleAdmin@ExampleBot", "not-a-real-password", fakeToken)),
+      "login"
+    ) shouldBe empty
+    check(asSent(SessionCore.logoutRequest(fakeToken)), "logout") shouldBe empty
+
+    // Every parameter the two bindings can send is in a request above.
+    val sent = (edits ++ uploads).flatMap(_.params.map(_._1)).toSet
+    sent should contain allOf (
+      "title",
+      "pageid",
+      "text",
+      "summary",
+      "baserevid",
+      "basetimestamp",
+      "starttimestamp",
+      "createonly",
+      "nocreate",
+      "section",
+      "sectiontitle",
+      "appendtext",
+      "prependtext",
+      "minor",
+      "bot",
+      "md5",
+      "filename",
+      "comment",
+      "ignorewarnings",
+      "stash",
+      "filesize",
+      "offset",
+      "filekey"
+    )
+    uploads.map(_.files.map(_.name)) shouldBe Seq(Vector("file"), Vector("chunk"), Vector.empty)
+  }
+
+  it should "know the tags parameter and report any tag, as a stock wiki lists none" in {
+    val tagged = Seq(
+      Edit(EditParams("A").tags("example")).request,
+      Upload.publish(UploadParams("Example.png").tags("example")).request
+    )
+    tagged.zip(Seq("edit", "upload")).foreach { (r, m) =>
+      val found = check(asSent(r), m)
+      found should have size 1
+      found.head should include("is not an option of 'tags'")
+    }
+  }
+
+  it should "report an unknown parameter, value or flag of each module family" in {
+    check(asSent(Edit(EditParams("A")).request.param("bogus", Single("x"))), "edit") should
+      have size 1
+    check(asSent(Edit(EditParams("A")).request.param("text", ParamValue.Flag)), "edit") should
+      have size 1
+    check(
+      asSent(Upload.publish(UploadParams("Example.png")).request.param("bogus", Single("x"))),
+      "upload"
+    ) should have size 1
+    check(asSent(SessionCore.tokenRequest("notatoken")), "query", "tokens") should have size 1
+    check(
+      asSent(UserInfo.request.param("uiprop", Multi(Seq("rights", "nonsense")))),
+      "query",
+      "userinfo"
+    ) should have size 1
+    check(
+      asSent(SessionCore.loginRequest("u", "p", fakeToken).param("lgbogus", Single("x"))),
+      "login"
+    ) should have size 1
+    check(asSent(SessionCore.logoutRequest(fakeToken).param("bogus", Single("x"))), "logout") should
+      have size 1
   }

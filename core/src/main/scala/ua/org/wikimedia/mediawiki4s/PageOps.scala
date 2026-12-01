@@ -4,8 +4,9 @@ import java.text.Normalizer
 import java.time.Instant
 import scala.util.control.NonFatal
 import ua.org.wikimedia.mediawiki4s.api.{Batch, Pager}
-import ua.org.wikimedia.mediawiki4s.model.EditResult
+import ua.org.wikimedia.mediawiki4s.model.{EditResult, UploadResult}
 import ua.org.wikimedia.mediawiki4s.modules.{Edit, EditError, EditParams, Revisions}
+import ua.org.wikimedia.mediawiki4s.modules.{Upload, UploadOptions, UploadParams}
 import ua.org.wikimedia.mediawiki4s.query.{GeneratorModule, PageResult}
 import ua.org.wikimedia.mediawiki4s.query.PageResult.*
 
@@ -22,7 +23,7 @@ final case class PageText(
 final case class PageRevision(pageId: Long, title: String, revId: Long, timestamp: Instant)
 
 /** Common page reads, each one query of [[Wiki.query]] with its results mapped, and the writes most
-  * bots need: a whole-page `save`, a guarded read-modify-write `edit`, and `addSection`.
+  * bots need: a whole-page `save`, a guarded read-modify-write `edit`, `addSection` and `upload`.
   */
 final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
 
@@ -157,6 +158,91 @@ final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
     wiki.call(
       Edit(EditParams(title).section("new").sectiontitle(heading).text(text).summary(summary))
     )
+
+  /** Uploads `bytes` as `File:{fileName}` with the description page `text` and the log `comment`,
+    * with the default [[UploadOptions]].
+    */
+  def upload(fileName: String, bytes: Array[Byte], text: String, comment: String): F[UploadResult] =
+    upload(fileName, bytes, text, comment, UploadOptions())
+
+  /** Uploads `bytes` as `File:{fileName}` with the description page `text` and the log `comment`,
+    * each omitted when empty. A file of at most `options.chunkSize` bytes goes in one request. A
+    * larger one goes in chunks of `options.chunkSize` bytes to the stash, each chunk starting at
+    * the offset the wiki returned for the previous one, and is then published by one more request;
+    * only that request is spaced by `config.writeInterval`, so an upload counts as one write. The
+    * content type (`options.contentType`, else by extension) is that of a direct upload; chunks are
+    * sent as `application/octet-stream` and the wiki detects the type of the assembled file.
+    *
+    * Warnings (an existing name, a duplicate, a bad name, …) are a value, `UploadResult.Warnings`,
+    * and `ignorewarnings` is sent only when `options.ignoreWarnings` is set. When the warnings
+    * answer a whole file, their `fileKey` names the stashed file, which
+    * `wiki.call(Upload.publish(UploadParams(fileName).filekey(key).ignorewarnings()))` publishes;
+    * when they answer a chunk, the upload stops there and offers no key, since the stash holds a
+    * fragment.
+    *
+    * Nothing is sent twice here: a chunk or a publication whose answer is lost (a timeout, a server
+    * error, an unreadable answer) fails the upload, as does an offset that is not the end of the
+    * chunk just sent, and the stash is published only after the last chunk was accepted. Each
+    * request goes through the session on its own, so the session's repairs and the pipeline's
+    * retries of an outright refusal still apply to it. A chunked upload that fails or stops leaves
+    * its partial stash entry on the wiki, which expires it.
+    *
+    * A chunked upload is several requests, each bound to the session it is issued under, not one
+    * request bound to the session it started in. If the session is logged out or switched to
+    * another account between chunks, the wiki refuses the next request, because a stash belongs to
+    * the account that made it, and the upload fails. Do not log out or switch accounts while an
+    * upload is running.
+    *
+    * Under `config.dryRun` nothing is sent and the result is `UploadResult.DryRun` with the first
+    * request, a direct upload or the first chunk.
+    */
+  def upload(
+      fileName: String,
+      bytes: Array[Byte],
+      text: String,
+      comment: String,
+      options: UploadOptions
+  ): F[UploadResult] =
+    val base = UploadParams(fileName).ignorewarnings(options.ignoreWarnings)
+    val commented = if comment.isEmpty then base else base.comment(comment)
+    val described = if text.isEmpty then commented else commented.text(text)
+    if bytes.length <= options.chunkSize then
+      val contentType = options.contentType.getOrElse(Upload.contentType(fileName))
+      wiki.call(Upload.file(described, bytes, contentType))
+    else monad.suspend(chunked(base, described, bytes, options.chunkSize))
+
+  /** The chunks of `bytes` from offset 0, each sent once, then the publication of the stash. */
+  private def chunked(
+      base: UploadParams,
+      described: UploadParams,
+      bytes: Array[Byte],
+      chunkSize: Int
+  ): F[UploadResult] =
+    val total = bytes.length
+    val stashing = base.stash().filesize(total.toLong)
+    wiki.runtime.loop[(Int, Option[String]), UploadResult]((0, None)) { (offset, key) =>
+      val end = math.min(offset.toLong + chunkSize, total.toLong).toInt
+      val params = key.fold(stashing.offset(offset.toLong))(stashing.offset(offset.toLong).filekey)
+      val slice = java.util.Arrays.copyOfRange(bytes, offset, end)
+      monad.flatMap(wiki.callUnpaced(Upload.chunk(params, slice))) {
+        case Upload.ChunkResult.Continue(next, nextKey) =>
+          if end < total && next == end.toLong then monad.unit(Left((end, Some(nextKey))))
+          else if end == total then
+            monad.error(chunkAnswer(s"asked for more at offset $next after the last chunk"))
+          else monad.error(chunkAnswer(s"continues at offset $next, not at $end"))
+        case Upload.ChunkResult.Stashed(stashKey) =>
+          if end == total then
+            monad.map(wiki.call(Upload.publish(described.filekey(stashKey))))(Right(_))
+          else monad.error(chunkAnswer(s"reported the file stashed after $end of $total bytes"))
+        case Upload.ChunkResult.Warnings(warnings) =>
+          monad.unit(Right(UploadResult.Warnings(warnings, None)))
+        case Upload.ChunkResult.DryRun(request) => monad.unit(Right(UploadResult.DryRun(request)))
+      }
+    }
+
+  private def chunkAnswer(what: String): DecodeError =
+    val detail = s"chunked upload: the wiki $what"
+    DecodeError(detail, new IllegalStateException(detail))
 
   /** The edit of `title` to `text` guarded by the read `page`. No `basetimestamp`: with it the wiki
     * lets an account's own intervening edit through. No `md5`: the wiki hashes the text after its

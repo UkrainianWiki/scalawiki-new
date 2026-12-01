@@ -24,10 +24,6 @@ class PageOpsWriteSpec extends AnyFlatSpec with Matchers:
 
   private def logged(steps: Step*): LoggedIn = TestSession.loggedIn(steps*)
 
-  private def exhausted[A](fx: LoggedIn)(body: => A): A =
-    try body
-    finally fx.backend.assertExhausted()
-
   private def err(code: String) =
     Reply.json(s"""{"errors":[{"code":"$code","text":"$code","module":"main"}]}""")
 

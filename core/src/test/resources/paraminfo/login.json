@@ -1,0 +1,56 @@
+{
+  "paraminfo": {
+    "helpformat": "none",
+    "modules": [
+      {
+        "name": "login",
+        "classname": "MediaWiki\\Api\\ApiLogin",
+        "path": "login",
+        "group": "action",
+        "prefix": "lg",
+        "source": "MediaWiki",
+        "sourcename": "MediaWiki",
+        "licensetag": "GPL-2.0-or-later",
+        "licenselink": "//example.org/wiki/Special:Version/License/MediaWiki",
+        "writerights": true,
+        "mustbeposted": true,
+        "helpurls": [
+          "https://www.mediawiki.org/wiki/Special:MyLanguage/API:Login"
+        ],
+        "parameters": [
+          {
+            "index": 1,
+            "name": "name",
+            "type": "string",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 2,
+            "name": "password",
+            "type": "password",
+            "required": false,
+            "sensitive": true,
+            "multi": false
+          },
+          {
+            "index": 3,
+            "name": "domain",
+            "type": "string",
+            "required": false,
+            "multi": false
+          },
+          {
+            "index": 4,
+            "name": "token",
+            "type": "string",
+            "required": false,
+            "sensitive": true,
+            "multi": false
+          }
+        ],
+        "templatedparameters": []
+      }
+    ]
+  }
+}

@@ -23,6 +23,26 @@ Two jobs run on every pull request and on every push to `main`:
 Tests that call a live wiki are tagged `Integration` and run only with `MEDIAWIKI4S_INTEGRATION=1`.
 No workflow sets it, so they never run in CI.
 
+## Tests that write
+
+No test contains credentials for a real wiki, and no test logs in to or writes to a real wiki. A test that needs a session is scripted (`TestSession`) or tagged `Container`.
+
+`Container` specs log in to and write to a disposable MediaWiki that runs in Docker on the loopback interface. They run only with `MEDIAWIKI4S_CONTAINER=1`, and CI's `build` job does not start the container, so they never run there. Locally:
+
+```bash
+scripts/mediawiki-container.sh up                # start the container and install the wiki once
+eval "$(scripts/mediawiki-container.sh env)"     # export the variables below
+sbt test
+scripts/mediawiki-container.sh down              # remove the container and its data
+```
+
+The output of `env` contains a generated password: do not print or save it. The container's passwords are generated when it starts and are never written to the repository.
+
+- `MEDIAWIKI4S_CONTAINER`: `1` runs the `Container` specs.
+- `MEDIAWIKI4S_CONTAINER_URL`: the API endpoint, by default `http://localhost:8080/api.php`; a host that is not a loopback host is refused. `MEDIAWIKI4S_CONTAINER_PORT` sets the port the script uses.
+- `MEDIAWIKI4S_CONTAINER_BOT_USER` and `MEDIAWIKI4S_CONTAINER_BOT_PASSWORD`: the bot password generated at install, which the container specs log in with.
+- `MEDIAWIKI4S_BOT_USER`, `MEDIAWIKI4S_BOT_PASSWORD` and `MEDIAWIKI4S_OAUTH2_TOKEN`: what `Credentials.fromEnv` reads for a program that uses the library. No test reads them from the environment.
+
 ## Private strings
 
 Commits must not carry personal data or local paths: names of people, account names, personal

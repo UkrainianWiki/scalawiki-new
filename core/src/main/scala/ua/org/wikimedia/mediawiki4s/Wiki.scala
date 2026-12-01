@@ -30,6 +30,11 @@ final class Wiki[F[_]] private (
     */
   def call[R](call: ApiCall[R]): F[R] = decoded(call, paced = true)
 
+  /** As [[call]], but a write takes no pacing wait and does not count as the last write: for the
+    * chunks of one upload, whose publication is the paced write.
+    */
+  private[mediawiki4s] def callUnpaced[R](call: ApiCall[R]): F[R] = decoded(call, paced = false)
+
   /** Every response of the request, following its continuation. */
   def pager(request: ApiRequest): Pager[F, ApiResponse] =
     Pager.fromStep(monad, runtime) { continuation =>
