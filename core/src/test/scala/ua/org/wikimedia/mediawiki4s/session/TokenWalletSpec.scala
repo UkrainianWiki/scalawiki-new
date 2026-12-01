@@ -14,6 +14,9 @@ import ua.org.wikimedia.mediawiki4s.api.{ApiRuntime, Cell, Limiter}
 
 class TokenWalletSpec extends AnyFlatSpec with Matchers:
 
+  /** The scope of every caller unless a case names another: generation 0, a user stored. */
+  private val Scope0 = TokenWallet.Scope(0, user = true)
+
   /** A wallet with one fetch for every `get`. */
   private final class Fetching[F[_]](
       fetch: String => F[String],
@@ -21,7 +24,8 @@ class TokenWalletSpec extends AnyFlatSpec with Matchers:
       monad: MonadError[F]
   ):
     val wallet: TokenWallet[F] = new TokenWallet[F](runtime, monad)
-    def get(tokenType: String): F[String] = wallet.get(tokenType)(fetch(tokenType))
+    def get(tokenType: String, scope: TokenWallet.Scope = Scope0): F[String] =
+      wallet.get(tokenType, scope)(fetch(tokenType))
     export wallet.{clear, invalidate}
 
   /** A wallet on `Identity` whose fetch records the types asked for and numbers the tokens. */
@@ -178,6 +182,43 @@ class TokenWalletSpec extends AnyFlatSpec with Matchers:
     finally pool.shutdownNow()
   }
 
+  "a failed fetch" should "be given only to the callers of the scope it was fetched in" in {
+    // `parasitic`: the three callers queue on the permit while the first fetch is pending.
+    given ExecutionContext = ExecutionContext.parasitic
+    val boom = ApiError("assertuserfailed", "x")
+    val failing = Promise[String]()
+    var fetches = Vector.empty[TokenWallet.Scope]
+    val wallet = new TokenWallet[Future](ApiRuntime.futureRuntime, new FutureMonad())
+    def get(scope: TokenWallet.Scope, result: => Future[String]) =
+      wallet.get("csrf", scope) {
+        fetches :+= scope
+        result
+      }
+    val earlier = TokenWallet.Scope(0, user = true)
+    val sameGenerationNoUser = TokenWallet.Scope(1, user = false)
+    val later = TokenWallet.Scope(1, user = true)
+    val first = get(earlier, failing.future)
+    val sameScope = get(earlier, Future.successful("unused+\\"))
+    val beforeUser = get(sameGenerationNoUser, Future.successful("csrf-1+\\"))
+    val other = get(later, Future.successful("csrf-2+\\"))
+    failing.failure(boom)
+    the[ApiError] thrownBy Await.result(first, 10.seconds) shouldBe boom
+    the[ApiError] thrownBy Await.result(sameScope, 10.seconds) shouldBe boom
+    Await.result(beforeUser, 10.seconds) shouldBe "csrf-1+\\"
+    // A token is the session's: the generation's caller with a user stored takes it.
+    Await.result(other, 10.seconds) shouldBe "csrf-1+\\"
+    fetches shouldBe Vector(earlier, sameGenerationNoUser)
+  }
+
+  "a cached token" should "be given only to callers of the generation it was fetched in" in {
+    val fx = Fixture()
+    fx.wallet.get("csrf", TokenWallet.Scope(0, user = true)) shouldBe "csrf-1+\\"
+    fx.wallet.get("csrf", TokenWallet.Scope(1, user = false)) shouldBe "csrf-2+\\"
+    fx.wallet.get("csrf", TokenWallet.Scope(1, user = true)) shouldBe "csrf-2+\\"
+    fx.wallet.get("csrf", TokenWallet.Scope(0, user = true)) shouldBe "csrf-3+\\"
+    fx.calls shouldBe Vector("csrf", "csrf", "csrf")
+  }
+
   "a declined fetch" should "fail its caller only, record nothing and let a waiting caller fetch" in {
     // `parasitic` runs every step on the calling thread, so the second caller waits for the permit
     // while the first one's fetch is pending.
@@ -185,8 +226,8 @@ class TokenWalletSpec extends AnyFlatSpec with Matchers:
     val wallet = new TokenWallet[Future](ApiRuntime.futureRuntime, new FutureMonad())
     val declining = Promise[String]()
     var fetchCount = 0
-    val first = wallet.get("csrf")(declining.future)
-    val second = wallet.get("csrf") {
+    val first = wallet.get("csrf", Scope0)(declining.future)
+    val second = wallet.get("csrf", Scope0) {
       fetchCount += 1
       Future.successful("csrf-2+\\")
     }
