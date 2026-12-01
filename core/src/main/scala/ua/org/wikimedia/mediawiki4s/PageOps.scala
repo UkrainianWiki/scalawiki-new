@@ -26,12 +26,14 @@ final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
 
   /** The text of `title`'s current revision; `None` when the page has no local text. A title that
     * names no local page (invalid, special or on another wiki) fails with
-    * `ApiError("invalidtitle")`.
+    * `ApiError("invalidtitle")`. No `redirects` is sent: a redirect page gives its own text
+    * (`#REDIRECT [[…]]`).
     */
   def text(title: String): F[Option[PageText]] =
     monad.flatMap(texts(Seq(title)).take(1)) { results =>
       results.headOption match
-        case Some(Found(_, _, _, text, _))                 => monad.unit(Some(text))
+        case Some(Found(_, _, _, text, _)) => monad.unit(Some(text))
+        // `texts` turns `Known` into `Missing`; the arm keeps the match exhaustive.
         case Some(Missing(_, _)) | Some(Known(_, _, _, _)) => monad.unit(None)
         case Some(Invalid(t, reason))                      =>
           monad.error(invalidTitle(t, s"Bad title \"$t\": $reason."))
@@ -46,16 +48,19 @@ final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
     }
 
   /** The text of each page's current revision, in response order, batch after batch. A page known
-    * without a local row is `Missing`; a found page without readable main-slot content fails with
-    * [[DecodeError]].
+    * without a local row is `Missing`; a found page without a revision, or whose current revision
+    * has no readable main-slot text (hidden or missing), fails with [[DecodeError]] naming the
+    * page. No `redirects` is sent: a redirect page gives its own text (`#REDIRECT [[…]]`).
     */
   def texts(titles: Seq[String]): Pager[F, PageResult[PageText]] =
     val fields = Revisions.ids ++ Revisions.timestamp ++ Revisions.content
     mapped(wiki.query.titles(titles).prop(Revisions(fields)).pages) {
       _.map {
         case Found(id, ns, title, props, raw) =>
-          val rev = props.revisions.headOption.getOrElse(malformed(title, "no revision"))
-          val content = rev.content.getOrElse(malformed(title, "no readable main-slot content"))
+          val rev = props.revisions.headOption.getOrElse(malformed(title, "it has no revision"))
+          val content = rev.content.getOrElse(
+            malformed(title, NoText)
+          )
           Found(id, ns, title, PageText(id, title, rev.revid, rev.timestamp, content), raw)
         case Known(_, title, _, _) => Missing(Some(title), None)
         case other @ (Missing(_, _) | Invalid(_, _) | Special(_) | Interwiki(_, _)) => other
@@ -85,7 +90,7 @@ final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
     val fields = Revisions.ids ++ Revisions.timestamp
     mapped(wiki.query.generator(generator).prop(Revisions(fields)).pages) {
       _.collect { case Found(id, _, title, props, _) =>
-        val rev = props.revisions.headOption.getOrElse(malformed(title, "no revision"))
+        val rev = props.revisions.headOption.getOrElse(malformed(title, "it has no revision"))
         PageRevision(id, title, rev.revid, rev.timestamp)
       }
     }
@@ -100,9 +105,12 @@ final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
       }
     }
 
+  private val NoText =
+    "the main slot of its current revision has no readable text (hidden or missing)"
+
   private def malformed(title: String, what: String): Nothing =
     throw DecodeError(
-      s"page \"$title\" has $what",
+      s"page \"$title\": $what",
       new NoSuchElementException(s"$what: \"$title\"")
     )
 

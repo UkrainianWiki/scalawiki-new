@@ -231,3 +231,112 @@ class PageOpsSpec extends AnyFlatSpec with Matchers:
       Vector(PageRevision(101L, "Example", 201L, at))
     backend.assertExhausted()
   }
+
+  private def revision(revid: Int, content: Option[String] = None): String =
+    val slots = content.fold("")(c =>
+      s""","slots":{"main":{"contentmodel":"wikitext","contentformat":"text/x-wiki","content":"$c"}}"""
+    )
+    s"""{"revid":$revid,"parentid":${revid - 1},"timestamp":"2026-01-01T00:00:00Z"$slots}"""
+
+  "text" should "give a redirect page's own text, since no redirects is sent" in {
+    val (backend, wiki) = sync(
+      text("Redirect")(
+        pages(
+          s"""{"pageid":102,"ns":0,"title":"Redirect","redirect":true,"revisions":[${revision(
+              202,
+              Some("#REDIRECT [[Example]]")
+            )}]}"""
+        )
+      )
+    )
+    wiki.pages.text("Redirect") shouldBe
+      Some(PageText(102L, "Redirect", 202L, at, "#REDIRECT [[Example]]"))
+    backend.assertExhausted()
+  }
+
+  it should "name the page when the current revision's text is hidden" in {
+    val hidden = one.replace(
+      """{"contentmodel":"wikitext","contentformat":"text/x-wiki","content":"Example text"}""",
+      """{"texthidden":true}"""
+    )
+    hidden should include("texthidden")
+    val (backend, wiki) = sync(text("Example")(Reply.json(hidden)))
+    val error = intercept[DecodeError](wiki.pages.text("Example"))
+    error.detail should include("\"Example\"")
+    error.detail should include("hidden or missing")
+    backend.assertExhausted()
+  }
+
+  it should "return the page a title normalises to" in {
+    val (backend, wiki) = sync(
+      text("main_Page")(
+        Reply.json(
+          s"""{"batchcomplete":true,"query":{"normalized":[{"fromencoded":false,"from":"main_Page","to":"Main Page"}],"pages":[{"pageid":101,"ns":0,"title":"Main Page","revisions":[${revision(
+              201,
+              Some("Main text")
+            )}]}]}}"""
+        )
+      )
+    )
+    wiki.pages.text("main_Page") shouldBe Some(PageText(101L, "Main Page", 201L, at, "Main text"))
+    backend.assertExhausted()
+  }
+
+  "texts" should "send nothing and give nothing for no titles" in {
+    val (backend, wiki) = sync()
+    wiki.pages.texts(Nil).all shouldBe empty
+    backend.sent shouldBe empty
+    backend.assertExhausted()
+  }
+
+  "exists" should "follow a converted title onto an existing page" in {
+    val (backend, wiki) = sync(
+      exists("Pryklad")(
+        Reply.json(
+          """{"batchcomplete":true,"query":{"converted":[{"from":"Pryklad","to":"Приклад"}],"pages":[{"pageid":103,"ns":0,"title":"Приклад"}]}}"""
+        )
+      )
+    )
+    wiki.pages.exists(Seq("Pryklad")) shouldBe Map("Pryklad" -> true)
+    backend.assertExhausted()
+  }
+
+  it should "key a normalised missing title by the input as given" in {
+    val (backend, wiki) = sync(
+      exists("no_such_page")(
+        Reply.json(
+          """{"batchcomplete":true,"query":{"normalized":[{"fromencoded":false,"from":"no_such_page","to":"No such page"}],"pages":[{"ns":0,"title":"No such page","missing":true}]}}"""
+        )
+      )
+    )
+    wiki.pages.exists(Seq("no_such_page")) shouldBe Map("no_such_page" -> false)
+    backend.assertExhausted()
+  }
+
+  "revisionIds" should "follow the generator's continuation" in {
+    val base = Seq(
+      "action" -> "query",
+      "generator" -> "embeddedin",
+      "geititle" -> "Template:Example",
+      "geilimit" -> "max",
+      "prop" -> "revisions",
+      "rvprop" -> "ids|timestamp"
+    )
+    val (backend, wiki) = sync(
+      Step.api(base*)(
+        Reply.json(
+          s"""{"batchcomplete":true,"continue":{"geicontinue":"0|102","continue":"geicontinue||"},"query":{"pages":[{"pageid":101,"ns":0,"title":"Example","revisions":[${revision(
+              201
+            )}]}]}}"""
+        )
+      ),
+      Step.api((base ++ Seq("geicontinue" -> "0|102", "continue" -> "geicontinue||"))*)(
+        pages(s"""{"pageid":102,"ns":0,"title":"Second","revisions":[${revision(202)}]}""")
+      )
+    )
+    wiki.pages.revisionIds(EmbeddedIn("Template:Example")).all shouldBe Vector(
+      PageRevision(101L, "Example", 201L, at),
+      PageRevision(102L, "Second", 202L, at)
+    )
+    backend.assertExhausted()
+  }

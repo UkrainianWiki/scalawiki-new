@@ -1,5 +1,6 @@
 package ua.org.wikimedia.mediawiki4s
 
+import java.util.concurrent.ExecutionException
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import scala.concurrent.{Await, ExecutionContext, Future}
@@ -41,9 +42,12 @@ class SiteOpsSpec extends AnyFlatSpec with Matchers:
 
     val backend = ScriptedBackend.future()
     val wiki = Wiki(TestWiki.config, backend)
-    val result = wiki.site.info
     backend.sent shouldBe empty
-    an[Throwable] should be thrownBy await(result)
+    // Calling `info` must not throw: the request past the end of the script fails the Future.
+    val result = wiki.site.info
+    val failure = intercept[ExecutionException](await(result))
+    failure.getCause shouldBe a[ScriptMismatch]
+    backend.sent should have size 1
   }
 
   it should "fetch again after a failed fetch" in {
