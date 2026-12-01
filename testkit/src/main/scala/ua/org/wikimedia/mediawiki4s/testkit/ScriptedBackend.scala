@@ -11,11 +11,16 @@ import sttp.client4.testing.{BackendStub, ResponseStub, StubBody}
 import sttp.model.{Header, MediaType, Part, StatusCode}
 import sttp.monad.{FutureMonad, IdentityMonad, MonadError}
 import sttp.shared.Identity
+import ua.org.wikimedia.mediawiki4s.api.ApiRequest
 
 /** A file part of a multipart request. `size` is -1 for an input stream, which is not read. */
 final case class SentFile(name: String, fileName: String, contentType: String, size: Int)
 
-/** A request as the scripted backend received it. */
+/** A request as the scripted backend received it. Its `toString` shows the value of a parameter
+  * that can hold a secret (a name that contains `token` or `password`, or is `retype`), in `params`
+  * and in the query of `uri`, and the `cookie` and `authorization` headers as `<redacted>`; the
+  * fields themselves hold the values as sent.
+  */
 final case class SentRequest(
     method: String, // "GET" or "POST"
     uri: String, // as sent, percent-encoded
@@ -23,7 +28,44 @@ final case class SentRequest(
     headers: Map[String, String], // names in lower case
     files: Vector[SentFile],
     followRedirects: Boolean = true // the request's own option; this backend follows nothing
-)
+):
+  override def toString: String =
+    import Redaction.*
+    s"SentRequest($method,${redactedUri(uri)},${redactedParams(params)}," +
+      s"${redactedHeaders(headers)},$files,$followRedirects)"
+
+/** How the kit shows a value that may be a secret: a real password or token must never reach a test
+  * report, also when the code under test reads `Credentials.fromEnv` in a CI job.
+  */
+private[testkit] object Redaction:
+  val Redacted: String = "<redacted>"
+
+  /** The headers whose values are a session: `cookie`, `authorization`, `set-cookie`. */
+  private val SecretHeaders = Set("cookie", "authorization", "set-cookie")
+
+  def isSecret(name: String): Boolean = ApiRequest.isSecret(name)
+
+  def value(name: String, value: String): String = if isSecret(name) then Redacted else value
+
+  def redactedParams(params: Map[String, String]): Map[String, String] =
+    params.map((name, v) => name -> value(name, v))
+
+  def redactedHeaders(headers: Map[String, String]): Map[String, String] =
+    headers.map((name, v) =>
+      name -> (if SecretHeaders(name.toLowerCase(Locale.ROOT)) then Redacted else v)
+    )
+
+  /** `uri` with the value of every secret query parameter replaced. */
+  def redactedUri(uri: String): String =
+    uri.indexOf('?') match
+      case -1 => uri
+      case at =>
+        val query = uri.drop(at + 1).split('&').map { pair =>
+          val name = pair.takeWhile(_ != '=')
+          val decoded = URLDecoder.decode(name, java.nio.charset.StandardCharsets.UTF_8)
+          if pair.contains('=') && isSecret(decoded) then s"$name=$Redacted" else pair
+        }
+        uri.take(at + 1) + query.mkString("&")
 
 object SentRequest:
 
@@ -143,6 +185,10 @@ final class ScriptMismatch(message: String) extends AssertionError(message)
   * map; a difference, or a request past the end, fails the send in `F` with [[ScriptMismatch]].
   * Every request is recorded in `sent`, a mismatched one too, and the first mismatch is kept, so
   * that `assertExhausted()` reports it even when the code under test swallowed it.
+  *
+  * No message of it shows the value of a parameter that can hold a secret (a name that contains
+  * `token` or `password`, or is `retype`): such a value is `<redacted>` on the expected and the
+  * sent side and in a URL, and a secret that differs is reported as `differs (redacted)`.
   */
 final class ScriptedBackend[F[_]] private (val monad: MonadError[F], steps: Vector[Step])
     extends Backend[F]:
@@ -169,7 +215,9 @@ final class ScriptedBackend[F[_]] private (val monad: MonadError[F], steps: Vect
     if used < steps.size then
       throw new ScriptMismatch(
         s"${steps.size - used} of ${steps.size} steps not used; step ${used + 1} expects " +
-          steps(used).expected.toVector.sorted.map((k, v) => s"$k=$v").mkString("&")
+          steps(used).expected.toVector.sorted
+            .map((k, v) => s"$k=${Redaction.value(k, v)}")
+            .mkString("&")
       )
 
   def send[T](request: GenericRequest[T, Any & Effect[F]]): F[Response[T]] = stub.send(request)
@@ -184,7 +232,8 @@ final class ScriptedBackend[F[_]] private (val monad: MonadError[F], steps: Vect
         fail(
           new ScriptMismatch(
             s"request ${index + 1} is past the end of the script (${steps.size} steps): " +
-              s"${record.method} ${record.uri} ${record.params}"
+              s"${record.method} ${Redaction.redactedUri(record.uri)} " +
+              s"${Redaction.redactedParams(record.params)}"
           )
         )
       case Some(step) if step.expected != record.params =>
@@ -208,13 +257,17 @@ final class ScriptedBackend[F[_]] private (val monad: MonadError[F], steps: Vect
     val expected = step.expected
     val actual = record.params
     val keys = (expected.keySet ++ actual.keySet).filter(k => expected.get(k) != actual.get(k))
-    def show(value: Option[String]) = value.fold("absent")(v => s"\"$v\"")
+    def show(k: String, value: Option[String]) =
+      value.fold("absent")(v => if Redaction.isSecret(k) then Redaction.Redacted else s"\"$v\"")
     val lines = keys.toVector.sorted.map { k =>
-      s"  $k: expected ${show(expected.get(k))}, sent ${show(actual.get(k))}"
+      val line = s"  $k: expected ${show(k, expected.get(k))}, sent ${show(k, actual.get(k))}"
+      if Redaction.isSecret(k) && expected.contains(k) && actual.contains(k) then
+        s"$line; differs (redacted)"
+      else line
     }
     new ScriptMismatch(
       (s"step $number: the parameters differ at ${keys.toVector.sorted.mkString(", ")}" +:
-        lines :+ s"  request: ${record.method} ${record.uri}").mkString("\n")
+        lines :+ s"  request: ${record.method} ${Redaction.redactedUri(record.uri)}").mkString("\n")
     )
 
 object ScriptedBackend:
