@@ -1,0 +1,32 @@
+{
+  "paraminfo": {
+    "helpformat": "none",
+    "modules": [
+      {
+        "name": "categoryinfo",
+        "classname": "MediaWiki\\Api\\ApiQueryCategoryInfo",
+        "path": "query+categoryinfo",
+        "group": "prop",
+        "prefix": "ci",
+        "source": "MediaWiki",
+        "sourcename": "MediaWiki",
+        "licensetag": "GPL-2.0-or-later",
+        "licenselink": "//test.wikipedia.org/wiki/Special:Version/License/MediaWiki",
+        "readrights": true,
+        "helpurls": [
+          "https://www.mediawiki.org/wiki/Special:MyLanguage/API:Categoryinfo"
+        ],
+        "parameters": [
+          {
+            "index": 1,
+            "name": "continue",
+            "type": "string",
+            "required": false,
+            "multi": false
+          }
+        ],
+        "templatedparameters": []
+      }
+    ]
+  }
+}
