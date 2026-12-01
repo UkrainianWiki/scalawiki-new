@@ -15,7 +15,10 @@ final case class FileSummary(
 object FileSummary:
 
   /** From every version of one file, in any order; None for an empty list. `first` and `latest` are
-    * chosen among the versions that have a timestamp, and are `None` when none has.
+    * chosen among the versions that have a timestamp, and are `None` when none has. On equal
+    * timestamps `latest` prefers the version without an archive name (the current one) and `first`
+    * one with an archive name; after that `latest` takes the earlier and `first` the later in the
+    * list, as the API lists versions latest first.
     */
   def fromVersions(
       file: Title,
@@ -23,7 +26,13 @@ object FileSummary:
       pageId: Option[Long] = None
   ): Option[FileSummary] =
     Option.when(versions.nonEmpty) {
-      val dated = versions.flatMap(v => v.timestamp.map(_ -> v))
+      // (timestamp, 0 when archived else 1, minus the position): the smallest is `first`, the
+      // largest `latest`.
+      val dated = versions.zipWithIndex.flatMap { (version, position) =>
+        version.timestamp.map(t =>
+          ((t, if version.archiveName.isDefined then 0 else 1, -position), version)
+        )
+      }
       FileSummary(
         file,
         pageId = pageId,

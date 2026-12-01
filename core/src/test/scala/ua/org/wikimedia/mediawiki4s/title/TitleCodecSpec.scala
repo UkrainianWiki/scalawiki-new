@@ -199,6 +199,7 @@ class TitleCodecSpec extends AnyFlatSpec with Matchers:
     Title.fromPrefixed(4, "Project:Example page") shouldBe Title(4, "Example page")
     Title.fromPrefixed(0, "Example: with a colon") shouldBe Title(0, "Example: with a colon")
     Title.fromPrefixed(6, "File:Example_image.png") shouldBe Title(6, "Example image.png")
+    Title.fromPrefixed(4, "No_prefix") shouldBe Title(4, "No prefix")
   }
 
   "TitleCodec" should "be buildable from namespaces alone" in {

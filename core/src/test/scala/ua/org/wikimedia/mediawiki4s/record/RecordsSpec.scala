@@ -3,8 +3,11 @@ package ua.org.wikimedia.mediawiki4s.record
 import java.time.Instant
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
+import ua.org.wikimedia.mediawiki4s.Wiki
 import ua.org.wikimedia.mediawiki4s.modules.{ImageInfo, Info, Revisions}
+import ua.org.wikimedia.mediawiki4s.query.PageResult.Found
 import ua.org.wikimedia.mediawiki4s.record.Contributor.from
+import ua.org.wikimedia.mediawiki4s.testkit.*
 import ua.org.wikimedia.mediawiki4s.title.Title
 
 class RecordsSpec extends AnyFlatSpec with Matchers:
@@ -216,12 +219,76 @@ class RecordsSpec extends AnyFlatSpec with Matchers:
     summary.map(s => (s.first, s.latest, s.versions)) shouldBe Some((None, None, Some(2)))
   }
 
+  it should "break a timestamp tie by the archive name, then by the API's latest-first order" in {
+    val file = Title(6, "Example.png")
+    def at(comment: String, archive: Option[String]) =
+      FileVersionRecord(
+        file,
+        Some(ts),
+        None,
+        Some(comment),
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        archive
+      )
+    val current = at("current", None)
+    val archived = at("archived", Some("20260102030405!Example.png"))
+    for versions <- Seq(Seq(current, archived), Seq(archived, current)) do
+      val summary = FileSummary.fromVersions(file, versions)
+      summary.flatMap(_.latest) shouldBe Some(current)
+      summary.flatMap(_.first) shouldBe Some(archived)
+
+    val newer = at("listed first", None)
+    val older = at("listed second", None)
+    val summary = FileSummary.fromVersions(file, Seq(newer, older))
+    summary.flatMap(_.latest) shouldBe Some(newer)
+    summary.flatMap(_.first) shouldBe Some(older)
+  }
+
   "A record selection" should "request exactly what its record needs" in {
     Revisions.recordFields.values shouldBe
       Set("ids", "timestamp", "user", "userid", "comment", "size", "sha1", "flags")
     Revisions.recordFieldsWithContent.values shouldBe Revisions.recordFields.values + "content"
     ImageInfo.recordFields.values shouldBe
       Set("timestamp", "user", "userid", "comment", "size", "sha1", "mime", "url", "archivename")
+  }
+
+  "Revisions.recordFields" should "run through the query engine and convert the found row" in {
+    val backend = ScriptedBackend.sync(
+      Step.api(
+        "action" -> "query",
+        "prop" -> "revisions",
+        "rvprop" -> "comment|flags|ids|sha1|size|timestamp|user|userid",
+        "titles" -> "Example"
+      )(
+        Reply.json(
+          s"""{"batchcomplete":true,"query":{"pages":[{"pageid":7,"ns":0,"title":"Example","revisions":[${metadata}}]}]}}"""
+        )
+      )
+    )
+    val wiki = Wiki(TestWiki.config, backend)
+    wiki.query.titles(Seq("Example")).prop(Revisions(Revisions.recordFields)).pages.all match
+      case Vector(Found(pageId, 0, "Example", page, _)) =>
+        Revisions.toRecord(page.revisions.head, pageId = Some(pageId)) shouldBe RevisionRecord(
+          501L,
+          Some(7L),
+          Some(500L),
+          ts,
+          Some(Contributor.Named(1001L, "ExampleUser")),
+          Some("fix"),
+          Some(true),
+          Some(42L),
+          Sha1.fromHex(hex),
+          None,
+          None,
+          Visibility()
+        )
+      case other => fail(s"not one found page: $other")
+    backend.assertExhausted()
   }
 
   "unregistered" should "be true exactly when the server reports user id 0" in {

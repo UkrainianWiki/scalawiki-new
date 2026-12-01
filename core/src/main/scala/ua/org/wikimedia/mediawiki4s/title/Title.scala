@@ -11,7 +11,8 @@ final case class Title(
 object Title:
 
   /** For an API or XML title: when ns != 0 the text after the first ':'; underscores become spaces.
-    * A title of namespace 0 is kept whole, colons included; no namespace table is needed.
+    * A title of namespace 0 is kept whole, colons included, and so is one of another namespace that
+    * has no ':'; no namespace table is needed.
     */
   def fromPrefixed(ns: Int, prefixed: String): Title =
     val text =
