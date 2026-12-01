@@ -12,16 +12,48 @@ The hooks need `python3` (or `python`) 3.8+ on the `PATH`; see [Private strings]
 
 ## CI
 
-Two jobs run on every pull request and on every push to `main`:
+Three jobs run on every pull request and on every push to `main`:
 
 - `private-strings` refuses personal data and local paths; see [Private strings](#private-strings).
 - `build` runs the commands a contributor runs locally, one step each, so the failing stage is
   visible: `sbt scalafmtCheckAll scalafmtSbtCheck` (sources and build files), `sbt Test/compile`,
   `sbt test`. It uses no secrets, so it also runs for a pull request from a fork. A newer push to a
   pull request replaces its run; every push to `main` is verified.
+- `generated` regenerates the request classes with `sbt generateModules` and fails on any modified,
+  added or deleted file; see [Generated code](#generated-code). It needs no container and no secret.
 
 Tests that call a live wiki are tagged `Integration` and run only with `MEDIAWIKI4S_INTEGRATION=1`.
 No workflow sets it, so they never run in CI.
+
+## Generated code
+
+The request classes under `core/src/main/scala/ua/org/wikimedia/mediawiki4s/modules/generated` and
+their examples under `core/src/test/scala/ua/org/wikimedia/mediawiki4s/modules/generated` are
+generated from the snapshots in `snapshots/`. A generated file is never edited by hand: change the
+snapshot or the generator, run `sbt generateModules`, and commit the generated files on their own,
+apart from the hand-written change.
+
+The `generated` job of the `Build` workflow runs `sbt generateModules` on the pull request and fails
+when `git status` then shows any modified or untracked file. It uses the same Java (Temurin 21) as the
+`build` job, because the generator escapes characters by the JDK's Unicode tables. The job name
+`generated` is stable, so a branch ruleset can require it.
+
+The snapshot is refreshed by the `Snapshot refresh` workflow, which a maintainer starts by hand from
+the Actions page, on `main`. It starts the stock container, records `paraminfo`, regenerates, and
+when anything changed pushes the branch `snapshot-refresh`, opens or updates a pull request and
+starts `Build` and `Private strings` on that branch. It stages only `snapshots/` and the generated
+directories named by each `snapshots/*/set.json`, and fails if anything else is modified.
+
+The repository owner has to enable "Allow GitHub Actions to create and approve pull requests"
+(Settings, Actions, General, Workflow permissions) before the workflow can open its pull request;
+until then a run pushes the branch and fails at that step. To run it weekly, once the setting is on,
+add this under `on:` in `.github/workflows/snapshot-refresh.yml` (it is left out so that no scheduled
+run fails before the setting exists):
+
+```yaml
+  schedule:
+    - cron: "17 4 * * 1"
+```
 
 ## Tests that write
 

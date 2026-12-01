@@ -1,0 +1,136 @@
+# Refreshes the paraminfo snapshot from the stock MediaWiki container (scripts/mediawiki-container.sh),
+# regenerates the request classes and, when anything changed, pushes the branch snapshot-refresh and
+# opens (or updates) a pull request for it. It is started by hand from the Actions page, on main.
+#
+# The commit identity is a made-up one on example.org, and the commit message and the pull-request
+# text are fixed strings, a version number (checked against a pattern) and file statistics, so
+# nothing personal can enter them. Only snapshots/ and the generated directories named by each
+# snapshots/*/set.json are staged; the job fails if anything else is modified, so a refresh cannot
+# commit hand-written code, and it never touches .github/. A failed compile after regeneration is
+# reported in the pull request, where a person fixes the hand-written side.
+#
+# A pull request opened with the default token starts no pull_request workflow, which is why the job
+# dispatches Build and Private strings on the branch itself. Private strings then checks the whole
+# tree with the list that only it can read.
+#
+# Repository owner, once: enable "Allow GitHub Actions to create and approve pull requests" under
+# Settings, Actions, General, Workflow permissions. Until then a run started by hand pushes the
+# branch but fails to open the pull request. A weekly run is then enabled by adding these lines
+# under "on:" (no schedule is written here, so no run can fail every week before the setting exists):
+#
+#   schedule:
+#     - cron: "17 4 * * 1"
+name: Snapshot refresh
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: snapshot-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: refresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      # A manual run from another branch would publish that branch's content as a refresh.
+      - name: Only on main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::Snapshot refresh runs on main only (started on $REF)."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          # credentials stay: this is the one workflow that pushes
+          persist-credentials: true
+      # The same Java distribution and major version as the build job, and as local generation:
+      # the generator escapes characters by the JDK's Unicode tables, so another JDK major could
+      # render a different file.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: sbt
+      - uses: sbt/setup-sbt@20cf087132cf939c160f0e53f87ba33634003e3e # v1.5.16
+      - name: Start the container
+        run: scripts/mediawiki-container.sh up
+      - name: Record the snapshot
+        run: MEDIAWIKI4S_CONTAINER=1 MEDIAWIKI4S_CONTAINER_URL="$(scripts/mediawiki-container.sh url)" sbt -Dsbt.color=false "snapshotParamInfo core"
+      - name: Stop the container
+        if: always()
+        run: scripts/mediawiki-container.sh down
+      - name: Regenerate
+        run: sbt -Dsbt.color=false generateModules
+      - name: Anything changed
+        id: changes
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing changed: no branch, no pull request."
+          fi
+      - name: Compile after regeneration
+        id: compile
+        if: steps.changes.outputs.changed == 'true'
+        continue-on-error: true
+        run: sbt -Dsbt.color=false Test/compile
+      - name: Commit, push and open the pull request
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPILE_OUTCOME: ${{ steps.compile.outcome }}
+        run: |
+          set -euo pipefail
+          git config user.name "mediawiki4s-snapshot-refresh"
+          git config user.email "snapshot-refresh@example.org"
+          git checkout -B snapshot-refresh
+          # data and generated code only: snapshots/ and the directories each set.json names
+          python3 - <<'PY' > "$RUNNER_TEMP/paths.txt"
+          import glob, json
+          print("snapshots")
+          for f in sorted(glob.glob("snapshots/*/set.json")):
+              s = json.load(open(f))
+              print(s["output"])
+              print(s["testOutput"])
+          PY
+          xargs -a "$RUNNER_TEMP/paths.txt" git add --
+          # anything still modified or untracked is hand-written code: refuse to commit it
+          if git status --porcelain | grep -v '^[MADR]  '; then
+            echo "::error::The refresh modified files outside the snapshots and the generated directories."
+            exit 1
+          fi
+          git commit -m "chore: refresh the paraminfo snapshot and regenerate"
+          git push --force origin snapshot-refresh
+          VERSION="$(python3 -c 'import json; print(json.load(open("snapshots/core/manifest.json"))["mediawiki"])')"
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::The recorded MediaWiki version is not a plain version number."
+            exit 1
+          fi
+          {
+            echo "MediaWiki $VERSION from the stock container."
+            echo
+            echo "Compile after regeneration: ${COMPILE_OUTCOME}."
+            echo
+            echo '~~~'
+            git show --stat --format= HEAD
+            echo '~~~'
+          } > "$RUNNER_TEMP/body.md"
+          if gh pr view snapshot-refresh --json number >/dev/null 2>&1; then
+            gh pr edit snapshot-refresh --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --base main --head snapshot-refresh --title "Refresh the paraminfo snapshot" --body-file "$RUNNER_TEMP/body.md"
+          fi
+          gh workflow run build.yml --ref snapshot-refresh
+          gh workflow run private-strings.yml --ref snapshot-refresh
