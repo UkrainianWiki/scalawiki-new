@@ -113,11 +113,23 @@ class EditSpec extends AnyFlatSpec with Matchers:
       val e = failed(code)
       withClue(code)(isCase(e) shouldBe true)
       withClue(code)(e.getCause should matchPattern { case ApiError(`code`, _, _, _, _) => })
+    failed("missingtitle") shouldBe EditError.Missing("Sandbox")
     failed("protectedpage") shouldBe EditError.Protected("protectedpage", cascade = false)
     failed("cascadeprotected") shouldBe EditError.Protected("cascadeprotected", cascade = true)
     failed("permissiondenied") should matchPattern {
       case EditError.Other(ApiError("permissiondenied", _, _, _, _)) =>
     }
+  }
+
+  it should "keep missingtitle as EditError.Other for an edit by page id, which has no title" in {
+    val fx = TestSession.loggedIn(
+      TestSession.csrf(),
+      Step.write("action" -> "edit", "pageid" -> "7", "text" -> "new")(err("missingtitle"))
+    )
+    val e =
+      try intercept[EditError.Other](fx.wiki.call(Edit(EditParams.byPageId(7).text("new"))))
+      finally fx.backend.assertExhausted()
+    e.error should matchPattern { case ApiError("missingtitle", _, _, _, _) => }
   }
 
   it should "read the matches of the spam blacklist and the filter of an abuse filter" in {

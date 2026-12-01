@@ -140,7 +140,7 @@ class PageOpsWriteSpec extends AnyFlatSpec with Matchers:
   it should "surface any failure but a conflict at once, reading and sending nothing more" in {
     val failures = Seq[(Reply, Throwable => Boolean)](
       err("protectedpage") -> (_.isInstanceOf[EditError.Protected]),
-      err("missingtitle") -> (_.isInstanceOf[EditError.Missing]),
+      err("missingtitle") -> (_ == EditError.Missing("Sandbox")),
       Reply.status(503, "unavailable") -> (_.isInstanceOf[HttpError]),
       Reply.json("not json") -> (_.isInstanceOf[DecodeError])
     )
@@ -150,6 +150,40 @@ class PageOpsWriteSpec extends AnyFlatSpec with Matchers:
       withClue(e.toString)(expected(e) shouldBe true)
       edits(fx) shouldBe 1
       fx.sent should have size 3
+  }
+
+  it should "return Unchanged, sending nothing more, when the read after a conflict has the change" in {
+    val fx = logged(read(10, "old"), csrf, write(10, "old!")(conflict), read(11, "old!"))
+    val result = exhausted(fx) {
+      fx.wiki.pages.edit("Sandbox", "s")(text => if text.endsWith("!") then text else text + "!")
+    }
+    result shouldBe EditResult.Unchanged(7, "Sandbox")
+    edits(fx) shouldBe 1
+  }
+
+  it should "read again and save after a conflict on Future too" in {
+    given ExecutionContext = ExecutionContext.global
+    def anonymous(step: Step) = step.copy(expected = step.expected - "assert")
+    val backend = ScriptedBackend.future(
+      Seq(
+        read(10, "old"),
+        csrf,
+        write(10, "old!")(conflict),
+        read(11, "other"),
+        write(11, "other!")(saved)
+      ).map(anonymous)*
+    )
+    val time = VirtualTime[Future]
+    val wiki = Wiki(TestWiki.config, backend)(using time)
+    val seen = ListBuffer.empty[String]
+    val result = wiki.pages.edit("Sandbox", "s") { text =>
+      synchronized(seen += text)
+      text + "!"
+    }
+    Await.result(result, 10.seconds) shouldBe a[EditResult.Saved]
+    synchronized(seen.toList) shouldBe List("old", "other")
+    Await.result(time.slept, 10.seconds) shouldBe Vector(10.seconds)
+    backend.assertExhausted()
   }
 
   it should "fail with EditError.Missing when the page is gone at the read after a conflict" in {
@@ -245,4 +279,20 @@ class PageOpsWriteSpec extends AnyFlatSpec with Matchers:
     )
     calls.toList shouldBe List("old")
     edits(fx) shouldBe 0
+  }
+
+  it should "send nothing for addSection and return the would-be request" in {
+    val seen = ListBuffer.empty[ApiRequest]
+    val fx = TestSession.loggedIn(TestWiki.config.copy(dryRun = true, onDryRun = seen += _))()
+    val result = exhausted(fx)(fx.wiki.pages.addSection("Talk:Sandbox", "Heading", "body", "s"))
+    val r = result match
+      case EditResult.DryRun(request) => request
+      case other                      => fail(s"not a dry run: $other")
+    r.params should contain allOf (
+      "title" -> Single("Talk:Sandbox"),
+      "section" -> Single("new"),
+      "sectiontitle" -> Single("Heading")
+    )
+    seen.toList shouldBe List(r)
+    fx.sent shouldBe empty
   }

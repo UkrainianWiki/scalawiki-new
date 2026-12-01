@@ -62,7 +62,11 @@ object Edit:
         if Pipeline.isDryRun(response) then EditResult.DryRun(request)
         else read(response.body("edit"))
 
-      override def mapError(error: WikiError): WikiError = EditError.from(error)
+      override def mapError(error: WikiError): WikiError = EditError.from(error, title)
+
+      /** The page's title when the edit is addressed by title; `None` for a page id. */
+      private def title: Option[String] =
+        params.toParams.collectFirst { case ("title", Single(t)) => t }
 
   private def read(edit: ujson.Value): EditResult =
     edit("result").str match
@@ -97,9 +101,11 @@ object EditError:
   final case class Conflict(info: String) extends EditError(s"edit conflict: $info")
   final case class AlreadyExists(info: String) extends EditError(s"page exists: $info")
 
-  /** An edit by title of a page that must exist (`nocreate`). An edit by page id of a page that
-    * does not exist answers `nosuchpageid`, which stays [[Other]]: do not rely on `Missing` for a
-    * page id.
+  /** An edit by title of a page that must exist (`nocreate`). `info` is the page's title, both when
+    * the wiki answers `missingtitle` (its own text stays reachable through `getCause`) and when
+    * `wiki.pages.edit` finds no page to read. An edit by page id of a page that does not exist
+    * answers `nosuchpageid`, and any `missingtitle` answer to it stays [[Other]] too, since there
+    * is no title to give: do not rely on `Missing` for a page id.
     */
   final case class Missing(info: String) extends EditError(s"page missing: $info")
   final case class Protected(info: String, cascade: Boolean) extends EditError(s"protected: $info")
@@ -123,11 +129,12 @@ object EditError:
   )
 
   /** `Edit`'s `mapError`: the typed error for an API failure of `action=edit`; other failures stay
-    * as they are. A mapped error keeps the original as its cause.
+    * as they are. A mapped error keeps the original as its cause. `title` is the edited page's
+    * title, `None` for an edit by page id.
     */
-  private[mediawiki4s] def from(error: WikiError): WikiError =
+  private[mediawiki4s] def from(error: WikiError, title: Option[String]): WikiError =
     val mapped: Option[EditError] = error match
-      case api: ApiError                                            => Some(fromApi(api))
+      case api: ApiError                                            => Some(fromApi(api, title))
       case RetriesExhausted(n, ApiError("ratelimited", _, _, _, _)) => Some(RateLimited(n))
       case RetriesExhausted(n, ApiError("readonly", _, _, _, _))    => Some(ReadOnly(n))
       case _                                                        => None
@@ -136,12 +143,12 @@ object EditError:
       typed
     }
 
-  private def fromApi(error: ApiError): EditError =
+  private def fromApi(error: ApiError, title: Option[String]): EditError =
     val info = error.info
     error.code match
       case "editconflict" | "pagedeleted" => Conflict(info)
       case "articleexists"                => AlreadyExists(info)
-      case "missingtitle"                 => Missing(info)
+      case "missingtitle"                 => title.fold(Other(error))(Missing(_))
       case code if protections(code)      => Protected(info, cascade = code == "cascadeprotected")
       case "spamblacklist"                =>
         val matches = error.data.objOpt
