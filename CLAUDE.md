@@ -31,7 +31,7 @@ sbt scalafmtCheckAll scalafmtSbtCheck  # Check formatting (must pass; CI's build
 
 ### Modules
 
-- `core`: `Wiki`, `WikiConfig`, the request pipeline, the module bindings and the models. Effect-polymorphic in `F[_]` via the sttp `Backend[F]` and an `ApiRuntime[F]`. Depends only on sttp client4 and upickle.
+- `core`: `Wiki`, `WikiConfig`, the request pipeline, the query engine, the module bindings and the models. Effect-polymorphic in `F[_]` via the sttp `Backend[F]` and an `ApiRuntime[F]`. Depends only on sttp client4 and upickle.
 - `testkit`: published test support, depending only on `core`: `ScriptedBackend`, `VirtualTime`, `TestWiki`, `ParamInfoOracle` and `Fixtures`. `core`'s own tests compile its source directory (`testkit/src/main/scala`) directly, because sbt rejects `core(test) -> testkit -> core` as a cycle; `cats`, `zio` and `pekko` get the kit through `core % "test->test"`.
 - `cats`: `import ua.org.wikimedia.mediawiki4s.cats.syntax.{*, given}` brings in the `ApiRuntime` for any `cats.effect.Async` and `pager.stream`, an fs2 `Stream`; the stream method needs only `cats.Functor[F]`.
 - `zio`: the same for `Task` (`ua.org.wikimedia.mediawiki4s.zio.syntax.{*, given}`) with `pager.zstream`.
@@ -47,25 +47,50 @@ Scala 3 wildcard imports skip givens, so the cats and zio imports need `{*, give
 
 3. **Pager** (`api/Pager.scala`): `Pager[F, A]` follows `continue` objects: `step`, `all`, `take`, `foldLeft`, `map`. It is stack-safe for every `F`. Continuation holds the whole `continue` object of a response, and the next request is the first request with those keys set (`ApiRequest.continued`); a `continue` that does not advance fails with `DecodeError`.
 
-4. **Wiki** (`Wiki.scala`, `WikiConfig.scala`, `WikiError.scala`): `Wiki[F]` is a closed final class; its methods are `config`, `request` (raw `ApiResponse`), `call` (runs an `ApiCall[R]`) and two `pager` overloads (an `ApiRequest`, or a `PagedCall[A]`). Construct it with `Wiki(host)` (a `Wiki[Identity]` on `DefaultSyncBackend`), `Wiki(host, backend)` or `Wiki(config, backend)`; constructing sends nothing. Errors are the `WikiError` hierarchy (`ApiError`, `DecodeError`, `RetriesExhausted`, ...).
+4. **Wiki** (`Wiki.scala`, `WikiConfig.scala`, `WikiError.scala`): `Wiki[F]` is a closed final class; its methods are `config`, `request` (raw `ApiResponse`), `call` (runs an `ApiCall[R]`), two `pager` overloads (an `ApiRequest`, or a `PagedCall[A]`), `query` (the engine), `site` and `pages` (conveniences). Construct it with `Wiki(host)` (a `Wiki[Identity]` on `DefaultSyncBackend`), `Wiki(host, backend)` or `Wiki(config, backend)`; constructing sends nothing. Errors are the `WikiError` hierarchy (`ApiError`, `DecodeError`, `RetriesExhausted`, ...).
 
-5. **Bindings** (`modules/`): one file per API module, each with a `{Module}Params` class (private constructor, one fluent method per optional parameter, `toParams`) and an object named after the module that builds an `ApiCall` or `PagedCall`: `ParamInfo`, `CategoryMembers`, `Revisions`, `ImageInfo`. Required parameters go to the `Params` companion `apply` or, for a page set, to the module object's method (`Revisions.byTitles`, `ImageInfo.apply`). Usage: `wiki.call(ParamInfo(...))`, `wiki.pager(CategoryMembers("Category:Example")).all`. `Revisions` and `ImageInfo` emit one page fragment per page per response and offer a pure `merge`: `Revisions.merge` joins fragments by page id, and by title when there is no id; `ImageInfo.merge` joins them by title.
+5. **Bindings** (`modules/`): one file per API module, each with a `{Module}Params` class (private constructor, one fluent method per optional parameter, `toParams`) and an object named after the module. Required parameters go to the `Params` companion `apply`. `ParamInfo` and `SiteInfo` build an `ApiCall`. `CategoryMembers` and `EmbeddedIn` are `list=` modules (`ListModule`) and also generators (`GeneratorModule`), so one value serves `wiki.pager(...)` and `wiki.query.generator(...)`. `Revisions`, `ImageInfo`, `Info` and `CategoryInfo` are `prop=` modules (`PropModule`) for `.prop(...)`. `Revisions.history`, `Revisions.historyById` and `ImageInfo.history` page through the versions of one page or file; `ImageInfo.thumb` asks for `urlwidth` and `urlheight`.
 
-6. **Models** (`model/`): upickle readers used as the deserialization target for API responses. `model/imageinfo/` holds the named-tuple `Props` design (see `docs/superpowers/specs/2026-04-18-imageinfo-props-design.md`): props combine with `++` and duplicates are rejected; `ImageInfo(titles, props, limit)` returns a `PagedCall[ImageInfoPage[I]]`.
+6. **Query engine** (`query/`): `wiki.query` returns a `QueryBuilder`. Choose a page set (`titles`, `pageIds`, `revIds` or `generator`), append modules with `.prop(module)` (each adds `(name: R)` to the row type; the same module twice does not compile) and optionally `.redirects()`. Then read:
+   - `pages`: complete pages, each emitted once at `batchcomplete`, as `PageResult` (`Found`, `Known`, `Missing`, `Invalid`, `Special`, `Interwiki`);
+   - `fragments`: what each response holds, unmerged;
+   - `batches`: one `QueryBatch` per complete batch, with its `TitleMap`; `titleMap` is the map alone.
+
+   Explicit page sets are split by the multi-value limit (50) and by a module's `pageLimit`. A continuation these pagers hand out is a complete resume token: the server keys plus the reserved key `mediawiki4s-batch` (an offset into the page set, never sent), so a stored `continuation.params` resumes in a fresh pager, also on another `Wiki`. A prop module may decline its own continuation (`PropModule.declinedContinuation`); `imageinfo` declines `iistart`, so a page's `imageinfo` holds at most `iilimit` versions per file, and `ImageInfo.history(title, fields)` returns one file's full upload history. The flagship call, as it compiles:
+
+   ```scala
+   wiki.query
+     .generator(CategoryMembers(CategoryMembersParams("Category:Example").namespace(6).limit(20)))
+     .prop(Info())
+     .prop(Revisions(Revisions.ids ++ Revisions.timestamp ++ Revisions.content))
+     .prop(ImageInfo(ImageInfo.timestamp ++ ImageInfo.url ++ ImageInfo.size))
+     .pages
+   ```
+
+   Rows are named tuples read by field name (`props.revisions.head.content`); a field not selected does not compile. A selection is a `Fields` value: `Fields.required`, `optional`, `optionalId` (an id for which the server sends 0 to mean none reads as `None`), `flag` and `computed`, each with a `Gate` (`Gate.Always` for fields sent by default, `Gate.anyOf` for a field that either of several props brings); selections combine with `++` and a duplicate does not compile. Absent data is `Option` or `false`, never `""` or `0`.
+
+7. **Convenience** (`SiteOps.scala`, `PageOps.scala`): `wiki.site.info` and `wiki.site.titleCodec` fetch `siteinfo` once per `Wiki` (a failed fetch is not cached). `wiki.pages` offers `text`, `texts`, `exists` and `revisionIds`.
+
+8. **Shared model** (`title/`, `record/`): `title` holds `Namespace`, `SiteInfo`, `Title` and `TitleCodec`; `record` holds `Sha1`, `Contributor`, `Visibility`, `PageRecord`, `RevisionRecord`, `FileVersionRecord`, `FileSummary` and `AccountRecord`. They import nothing from the API layers (`SharedModelPuritySpec` enforces it), so a dump reader or a database module can produce them too. `Revisions`, `Info` and `ImageInfo` each offer a `recordFields` selection and a pure `toRecord`.
+
+9. **Models** (`model/`): upickle readers for the response items of `ParamInfo`, `CategoryMembers`, `EmbeddedIn` and `CategoryInfo` and the small shared pieces (`Protection`, `RevisionSlot`, the file metadata types). Page-level data of the engine is read through `Fields`, not here.
 
 ### Adding a New API Action
 
-- Add `modules/{Module}.scala` with a `{Module}Params` class and an object `{Module}` that builds the `ApiCall` or `PagedCall` (follow `CategoryMembers.scala`). Parameter names carry the module prefix. Do not name a continuation key; the pager follows the whole `continue` object.
-- Add a model in `model/` with upickle readers when the response needs one.
+- A `prop=` module: `modules/{Module}.scala` with a `{Module}Params` class (follow `Info.scala`) and an object with one `Fields` value per prop value. The label is the response key; an id for which the server sends 0 for none uses `optionalId`; `Gate.Always` marks fields sent by default and `Gate.anyOf` a field that several props bring. `apply` returns a `PropModule["{name}", ...]`. Its `decode` must tolerate a page without the module's keys, because the engine decodes every fragment, also of pages that end up missing; use `fields.decodeArray(page, key)` when the data is an array of rows. A module whose server-side continuation depends on how many pages a request holds declares `declinedContinuation`. Set `pageLimit` when the module allows fewer pages per request than the multi-value limit (`Revisions` with content: 50).
+- A `list=` module: `ListModule.apply`, or `ListModule.generator` when `paraminfo` marks the module as a generator. Parameter names carry the module prefix. Do not name a continuation key; the pager follows the whole `continue` object.
+- A call-style module (`ApiCall` or `PagedCall`): follow `CategoryMembers.scala` or `SiteInfo.scala`.
+- Add a model in `model/` with upickle readers when the response needs one. A model that other sources can produce gets a `recordFields` selection and a `toRecord`.
 - Add fixtures under `core/src/test/resources/{module}/`, and a spec in `core/src/test/scala/ua/org/wikimedia/mediawiki4s/modules/` scripted with `ScriptedBackend` and `Step.api` (see `CategoryMembersSpec`).
-- Record the module's `paraminfo` under `core/src/test/resources/paraminfo/` and add a line to `BindingsOracleSpec`, which checks every binding's parameters and enum values against the recorded paraminfo.
-- No change to `Wiki`, and no stream code.
+- Record the module's `paraminfo` under `core/src/test/resources/paraminfo/` and add a line to `BindingsOracleSpec`, which checks every binding's parameters and enum values, generator forms included, with `ParamInfoOracle.violations` and `generatorViolations`.
+- No change to `Wiki` or `QueryBuilder`, and no stream code.
 
 ### Testing
 
 - `scalatest` (FlatSpec style). Offline tests load fixtures from `core/src/test/resources/{module}/` with `Fixtures.load` (the kit) or `TestFixtures.loadFixture`.
-- Offline specs script the exact parameter map of each request with `ScriptedBackend` (`Step.api` adds the fixed parameters, `Step.exact` does not) and run on `ScriptedBackend.sync` or `ScriptedBackend.future`. `VirtualTime` stands in for sleeps and the clock, so retry waits are asserted without waiting. `TestWiki.config` is the neutral configuration (`example.org`, a User-Agent with a contact, no `maxlag`, warnings ignored).
-- Live tests are tagged `Integration` and run only with `MEDIAWIKI4S_INTEGRATION=1`.
+- Offline specs script the exact parameter map of each request with `ScriptedBackend` (`Step.api` adds the fixed parameters, `Step.exact` does not) and run on `ScriptedBackend.sync` or `ScriptedBackend.future`. `VirtualTime` stands in for sleeps and the clock, so retry waits are asserted without waiting. `TestWiki.config` is the neutral configuration (`example.org`, a User-Agent with a contact, no `maxlag`, warnings ignored). End a scripted spec with `assertExhausted()`.
+- Compile-time tests use `scala.compiletime.testing.typeCheckErrors`; rows are read by field name. `FlagshipSpec` is the offline test of the flagship call.
+- Live tests are tagged `Integration` and run only with `MEDIAWIKI4S_INTEGRATION=1` (`FlagshipIntegrationSpec`, `CategoryMembersIntegrationSpec`).
 
 ### Roadmap
 
@@ -90,9 +115,13 @@ plan in the same commit.
 
 - No session, tokens or cookies (Project 3). A request with `token = Some(_)` and no `token` parameter fails in `F`.
 - `WikiConfig.dryRun` is not implemented yet (Project 3): a write on a dry-run configuration fails in `F` with `IllegalStateException` and is not sent; reads are sent.
-- `Revision` and the imageinfo `Props` use `""` and `0` for absent data until Project 2.
-- No batching beyond 50 targets: `Revisions` and `ImageInfo` reject more.
-- `ImageInfoPage` has no flag for invalid titles (closed by project 2).
+- The multi-value limit is 50 until Project 3 reads `apihighlimits`.
+- `badrevids` are not reported; the raw tier has them.
+- `TitleCodec` leaves percent sequences, relative paths, bidi marks and talk-namespace rules to the server and is more lenient than it; it applies the 255-byte limit (512 for `Special:`).
+- `wiki.pages.exists` answers `false` for a special page.
+- `imageinfo` returns a file short when one file's versions overflow the response size (the declined `iistart`).
+- `ImageInfoParams.prop` is ignored by the binding; the selection decides.
+- Enum-valued parameters are plain strings until Project 4 generates them.
 
 ## Looking Up Library Sources
 
