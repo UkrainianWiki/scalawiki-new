@@ -2,13 +2,21 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make the request side of every MediaWiki core module a checked-in, generated `{Module}Params` class, so that adding a module's request side is a snapshot refresh and a reviewed diff, and add fixed-tier responses for eight user and link modules on top of it.
+**Goal:** Make the request side of every MediaWiki core module a checked-in, generated `{Module}Params` class, so that adding a module's request side is a snapshot refresh and a reviewed diff, and add fixed-tier responses for eight user and link modules on top of it (changed during execution: `Links`, `Templates` and `Images` have fixed rows; `Categories`, `LangLinks`, `Users`, `AllUsers` and `UserContribs` take field selections, see "Decisions taken during execution").
 
 **Architecture:** A `paraminfo` crawl of the stock MediaWiki 1.43 container is normalised into one JSON file per module under `snapshots/core/`. The unpublished `codegen` project reads those files with its own small reader (it does not depend on `core`) and prints plain Scala into `core/src/main/scala/ua/org/wikimedia/mediawiki4s/modules/generated/`; scalafmt formats the result in the same command. Hand-written binding files re-export their generated class (`export generated.EditParams`), so call sites keep their imports.
 
 **Tech Stack:** Scala 3 (the version `build.sbt` has), sbt 1.10.11, sbt-scalafmt 2.5.6 with scalafmt 3.11.5, ujson 4.4.1, sttp client4 4.0.22, scalatest 3.2.20, GitHub Actions, Docker (the Project 3 container).
 
 **Spec:** `docs/superpowers/specs/2026-11-30-api-client-architecture-design.md` ("Cross-project contract" and "Pins between projects 2, 3 and 4" are binding; "Project 4: generation from paraminfo" is the scope; decisions 4, 7 and 10 are settled).
+
+**Status:** executed on 2026-12-01; all fifteen tasks and Task 12a done, each reviewed, except the two steps that are the repository owner's (Task 13, Step 6; Task 15, Step 3); three tasks were added during execution: 7a (stable session tests, and token outcomes tied to their session), 12b (shared helpers for the bindings, lookups on generated classes, and refusals) and 9a (the change of the generated enum text that the owner decided). The final whole-branch review passed after one round of fixes. Final run: `codegen` 179 tests, `core` 747, `cats` 11, `zio` 11, `pekko` 5, no compiler warning, also on a one-thread pool and with the generator under a Turkish default locale; `sbt generateModules` changes nothing; a fresh crawl of the container reproduces `snapshots/core/` exactly. Where the code differs from a task's text, the code and the spec are right; the text below is corrected where execution changed it, and the last sections list what stays open:
+
+- **Generator:** a language-neutral `ApiModel` with the Scala emitter over it; `Naming` split into word rules (`Words`) and Scala identifier rules, every emitted identifier checked; the crawl refuses a non-loopback endpoint for the stock container, follows no redirect and refuses a version that is not one; `Output` validates everything before it writes; generation ignores the default locale.
+- **Generated code:** a boolean setter is two overloads, variadic setters carry `@varargs`, `limitMax()` and `namespaceAll()` take parentheses, every class has `get` and `contains`, an enum writes outside names plainly unless one of its cases collides (Task 9a); `ParamMeta` carries `values` and `open`, `ModuleSet.get` is concrete; the session fills only a parameter whose wire name is `token`, in an action that is not a session action.
+- **Bindings:** no response type uses `Option` to mean "this prop was not requested"; `UserLookup` is generic with `MissingName` and `MissingId`; the bindings share `BindingSupport` and refuse, inside `F` and before anything is sent, what they could not send or read back.
+- **Session (Task 7a):** a token or a failed token fetch reaches only requests of the session it was fetched in; three intermittent session tests were made deterministic.
+- **CI:** the `generated` job regenerates and fails on any difference; `Snapshot refresh` has the manual trigger only and can commit nothing but data and generated code.
 
 ## Global Constraints
 
@@ -47,14 +55,92 @@
 - **Method names are the API's spelling.** API names are lower-case runs without word boundaries (`baserevid`, `helpformat`), so no deterministic rule can produce `baseRevId`. Camel case is applied only where the API name has a separator (`offset-dir` gives `offsetDir`).
 - **Class names come from a hand-kept file**, because `categorymembers` cannot be split into words by rule either. Default: the module name with its first letter capitalised.
 - **Enums are Scala 3 `enum`s with simple cases and a wire-value array**, not `case X extends E("x")`. The parameterised form compiles to one class per value; on a prototype over 115 modules it gave 4,853 class files against 1,267 for the simple form.
-- **A token parameter (`tokentype`) is never a constructor parameter.** The session supplies it; the class keeps an optional `token(value)` and `toRequest` carries the token type.
-- **Action modules get `toRequest: ApiRequest`**, built by `ModuleMeta.request`: `post` is `mustbeposted` or the presence of a `sensitive` parameter, `write` is `writerights`, `token` is the `tokentype`. Modules with `generator: true` get `toGeneratorParams`.
+- **A token parameter (`tokentype`) is never a constructor parameter.** The session supplies it; the class keeps an optional `token(value)` and `toRequest` carries the token type. (Changed during execution: this holds only for a parameter whose wire name is exactly `token`, in an action that is not a session action; a prefixed token parameter (`changeauthtoken`, `createtoken`, `linktoken`) and the `token` of `logout` are ordinary parameters, arguments of `apply` when `paraminfo` marks them required.)
+- **Action modules get `toRequest: ApiRequest`**, built by `ModuleMeta.request`: `post` is `mustbeposted` or the presence of a `sensitive` parameter, `write` is `writerights`, `token` is the `tokentype`. Modules with `generator: true` get `toGeneratorParams`. (Changed during execution: `write` is false for the session actions `login`, `clientlogin` and `logout`, and `token` is set only for a module that is not a session action and has a parameter whose wire name is `token`.)
 - **The setter of an open enum also takes a plain string** (`String | X`). An open family is one whose usual values the snapshot cannot know (a stock wiki defines no tag at all), so `tags("example")` must not need `Tags.Other("example")`. `Other(value)` stays, as decision 10 says.
 - **Every class has `param(wireName, value)`**, the way to send a parameter the snapshot lacks (a newer wiki, a parameter an extension adds to a core module, `dynamicparameters`, values computed as strings).
 - **The manifest lists the module paths and changes only when the content does**, so an unchanged refresh leaves the tree clean.
-- **`users` answers with a sum type** (`UserLookup.Found`, `Missing`, `Invalid`), because a missing user id has no name and a missing name has no id.
+- **`users` answers with a sum type** (`UserLookup.Found`, `Missing`, `Invalid`), because a missing user id has no name and a missing name has no id. (Changed during execution: `UserLookup[+R]` has `Found(user: R)`, `MissingName(name)`, `MissingId(userId)` and `Invalid(name)`, `R` being the row of the caller's field selection.)
 - **All five prop modules are `PropModule`s** (`links`, `templates`, `images`, `categories`, `langlinks`); `langlinks` is not a generator. `users`, `allusers` and `usercontribs` are `ListModule`s; none of them is a generator in MediaWiki.
 - **Namespaces are not an enum family:** `paraminfo` gives them as ids (type `namespace`), generated as `Int`.
+
+## Decisions taken during execution
+
+Each decision changed behaviour, a signature or the text of a task; they are listed in the order they were made. Two came from the repository owner:
+
+- **From the owner: a response type never uses `Option` to mean "this prop was not requested"** (R13). A module with selectable props takes a `Fields` selection, as `Revisions`, `ImageInfo` and `Info` do: one `Fields` value per prop value, a `default`, rows read by field name, and a field that was not selected does not compile. Inside a selection a field is plain when the server always sends it for that prop, `Boolean` for a flag, and `Option` only when the server can omit it for a selected prop, which is decided by reading MediaWiki's PHP source. Tasks 11, 12 and 12a therefore did not write the case classes with one `Option` per prop (`PageCategory`, `LangLink`, `User`, `UserContribution`), and the rule became a constraint of the Project 5 plan. Why: optional fields that force unwrapping everywhere are the main complaint about an existing typed client, and the design's own rule (absent data is `Option` or `false`; a field not selected does not compile) was not followed by the plan's Tasks 11 and 12.
+- **From the owner: generated enums write outside names plainly unless one of their cases collides** (R14, Task 9a). Inside an enum's body and companion, `String`, `Array` and any other outside name are written plain; only when one of that enum's own case names (`Other` and `OtherValue` included) is that simple name is the name written from `_root_`, in that enum only. Why: the owner prefers cleaner generated source and accepts that an enum's body changes shape when a colliding value appears; no stock value collides with `String` or `Array`.
+
+### Pre-flight
+
+- **A language-neutral model (R1).** `CG/ApiModel.scala` holds every API-level decision (kept modules and parameters, value lists without internal values, open or closed enumerations, the required split, the parameter the session fills, limits, flags, group, type kinds, template variables as words); `Renderer` is the Scala emitter over it, and name collisions stay in the emitter because names are per language. Why: the plan's Global Constraints require it, so that an emitter for another language is an addition, not a rewrite.
+- **Generated methods are usable from Java (R2).** A boolean setter is two overloads, `x()` and `x(on: Boolean)`, never `x(on: Boolean = true)`, and every generated variadic setter carries `@varargs`; hand-written support types and bindings may keep default arguments. Why: the plan's type table and tests contradicted its own two Java-friendliness constraints, and every generated class would otherwise change again for the Java facade.
+- **`login` and `logout` are not writes (R3).** `ModuleMeta.request` sets `write` only for a module with write rights that is not a session action, although `paraminfo` marks both as needing write rights. Why: the pipeline treats them as session actions; a generated login request would otherwise be paced and skipped under dry run.
+- **The name rule for secrets stays (R4).** Redaction and forced POST keep `ApiRequest.isSecret`, which also covers hand-built requests; `post` comes from `mustbeposted` and a `sensitive` parameter. In Task 7 the proof moved from the generator to `core`: a `GeneratedParamsSpec` case shows that every parameter the snapshot marks `sensitive`, and its generator-prefixed form, is a secret to `isSecret`, because the generator does not link to `core` and does not copy the rule.
+- **The migration loses nothing silently (R5).** Every member of a hand-written params class that code or tests use is generated, kept in the binding, or changed at its call sites, and listed. Why: tests pin behaviour that a blind replacement could drop.
+- **Recordings from public wikis follow the project's request rule (R6):** the exact `UserAgent.Default` string, GET only, at most 2 (Task 11) and 4 (Task 12) requests, raw answers kept outside the repository and deleted after sanitising; every account name, id, edit count, date and comment is replaced, and the blocked user is made by hand from a lookup item. A live spec this plan adds is run once with the default agent by the task that adds it.
+- **The refresh workflow lands with the manual trigger only (R7).** Its `schedule`, the repository setting that lets Actions open pull requests, and the first run are the owner's. Why: a scheduled job that pushes and opens pull requests needs a setting and permissions only the owner grants; without them it would fail on every run.
+- **`Users.toRecord` gives no global id (R8):** a stock wiki has no central ids, so Task 12a's `centralids` check was dropped.
+- **A class name may be the path's segments joined (R9)** (`QueryTokens`) to resolve a collision; one `NameFilesSpec` case pins it.
+- **The oracle is not modified (R10).** `ParamInfoOracle` already matched templated names and had `generatorViolations`; Task 9's two oracle cases became regression tests.
+- **Smaller plan defects are fixed where they are met (R11):** `SnapshotParam` gains `maxBytes` and `maxChars`; the helpers the plan leaves undefined (`info`, `wiki`, `backend`) come from the specs' shared helpers; every check that runs `scalafmtCheckAll` also runs `scalafmtSbtCheck`; Task 14 adds no Known-gaps line about `wltoken` (it is false) and removes the line on enum-valued parameters as plain strings; test helpers are shared, not copied.
+- **Recorded `paraminfo` stays until one commit replaces it (R12):** the old files and the oracle's loader stay until the task that moves the oracle onto `snapshots/core/`, and no parameter it checks stops being checked.
+- **Tasks 1 and 15 are checks** with no design content; they changed no file.
+
+### The generator
+
+- **Only kept modules report unknown keys** (Task 3): `droppedKeys` lists the keys of the modules the set keeps, because a refresh diff should show what the kept set gained, not what an extension outside it sends.
+- **The snapshot writer validates its input** (Task 3, after review): a module path is accepted only as `[A-Za-z0-9_-]+(\+[A-Za-z0-9_-]+)*`, checked for every kept module before anything is written; only regular `*.json` files are removed; a number outside `Int` for an `Int` field and a duplicate path fail with a message naming the module. Why: the snapshot is the committed source of every generated class and its input is a wiki's answer.
+- **The core snapshot is crawled anonymously from the local container** (Task 4), started and removed by the task itself; "about 120 module files" is not a pass criterion, and a module path the validation refuses stops the task instead of widening the pattern.
+- **The crawl stays on the loopback host** (Task 4): a `stock-container` crawl refuses an endpoint that is not on a loopback host before any request, the guard `ContainerWiki` has, so the generic default agent never reaches a public wiki; after review the crawl also follows no redirect (a 3xx is a `CrawlError`), because the guard is only worth having if a redirect cannot walk around it.
+- **Every emitted name is checked** (Task 5, after review): an identifier that `Naming` returns must be one valid Scala identifier, checked by code point, or the call fails naming its input; template variables go through the word rules; `ModuleNames.parse` refuses a name that is not an identifier; the four `open-enums.tsv` lines that match nothing in stock 1.43 stay as comment lines. Why: these names are spliced into source from a wiki's answer.
+- **Templates come from the model, literals escape invisible characters** (Task 7, after review): the emitter splits a templated name on the model's template variables, a templated wire name is concatenated (`"smcontentformat-" + slot`) rather than interpolated, and string literals escape bidi controls, U+2028/9, U+0085, DEL and lone surrogates.
+- **The golden files are compiled against `core`** once, in a throw-away place, before they are committed (Tasks 7 and 8).
+- **The generator owns its output directory carefully** (Task 8): `Output.write` validates everything before it writes or deletes (a `.scala` file without the header, a file name that is not `{identifier}.scala` or is longer than 200 characters, a symbolic link, an output path outside the repository root), touches only regular `.scala` files directly in the directory and does not rewrite a file whose bytes are unchanged; which modules are generated is decided in the model; `Main` prints one line and exits with status 1 for any failure. Why: what Task 3's review taught about a directory a generator writes to.
+- **The registry only lists its modules** (Task 8, after review): `ModuleSet.get` is concrete in `core` over a path map; a symbolic link as the output directory, or on the way to it, is refused; existing names are compared ignoring case; the snapshot reader takes template variables from `paraminfo`'s `templatevars` keys and splits the name on exactly those tokens. The single initialiser of a registry is recorded as a known limit.
+- **The generator's tests own their temporary directories** (Task 8 follow-up, reviewed with Task 9): a shared parent directory let parallel cases collide; a file that is not JSON says so.
+
+### Generated code and its shape
+
+- **The session fills only a parameter named `token`** (Task 2, after review): `ModuleMeta.request` gives a token type only when the module is not a session action and has a parameter whose wire name is `token`; the special case for the type `login` goes. Why: the session can put a resolved token only into `token`, so the rule follows from the parameters, not from a list of types.
+- **The parameter left out of `apply` is exactly the one the session fills** (Task 7): a token-typed parameter of another name and a required `token` without a type are ordinary parameters (amended by the final review for the session actions).
+- **An enum reads its wire values through the class path** (Task 7): `CategoryMembersParams.Type.wires(ordinal)`, because a case named like its enum made `Type.wires` ambiguous; a case named like the class stops generation.
+- **The generated-code spec reads the snapshot** (Task 9): `info(path)` is one shared helper (`CoreSnapshot`); the token-type assertion follows the rule of Task 2; `login` and `logout` are asserted not to be writes.
+- **The registry carries enumerations, and derived setters take parentheses** (Task 9, after review): `ParamMeta` gains `values` (the wire values of an enumeration, internal ones left out), so the registry carries what the design says a form needs; `ParamsExample` gains each enum's case wires and each action's request, which the specs compare with the snapshot; `limitMax()` and `namespaceAll()` take parentheses like every other setter, because a builder with two calling styles is a wart and Java sees no difference. The growth of `core`'s classes is a note for publication.
+
+### Session and tests
+
+- **Three intermittent `SessionRepairSpec` cases are fixed in the tests** (found during Task 4): the helper `PipelineTesting.CountingLimiters` counted a caller as waiting before the limiter had queued it, one case fixed where a token fetch falls relative to a re-login, and one loop could exit before an earlier request was recorded. Why: the library promises one token fetch, one login and each write saved once, not the order of sends; the shared-failure case became two cases, each pinning one interleaving with gates, and a wrong `TokenWallet` scaladoc sentence was corrected.
+- **A Project 3 defect is fixed in this branch** (Task 7a), test-first, as its own reviewed task: the wallet handed the failure of a token fetch issued under a lost session to a writer that had already logged in again, which then failed and marked the new, healthy session as uncured for ten minutes.
+- **Token outcomes belong to their session** (Task 7a): wallet outcomes carry `TokenWallet.Scope` (the generation and whether a user was stored); a failure goes only to callers of the same scope, a token only to callers of the same generation, and only a failure produced in a generation can mark it uncured. This reverses Project 3's decision that a token fetched across a `clear` stays cached, which protected a design where the fetch could log in itself (Project 3's Task 7 removed it): a write of a new session is never sent with an earlier session's token, at the cost of one extra token fetch after a re-login of the same account.
+- **The test gate has a test of its own** (Task 7a, after review): `PipelineTestingSpec` fails when the gate fix is reverted, and Known gaps gains a sentence for an explicit `login` racing an assertion repair. Why: every concurrency case relies on the gate, and an operator should be able to read that gap.
+
+### Bindings and response types
+
+- **Write bindings build on `params.toRequest`** (Task 10): `Edit` and `Upload` requests now carry `post = true` (the transport was already POST); a violation the oracle reports against the stock snapshot is fixed in the binding; every user-visible change of a `{Module}Params` member is listed for the documentation.
+- **`rvtag` is not enumeration-only** (Task 10): R5's list came from the pre-flight's reading; the recorded `paraminfo`, which does not mark `rvtag` single-page-only, is the authority.
+- **Task 10's minor findings go into an added task** (Task 12b) with the `get`/`contains` suggestion, instead of a fix round: a write whose outcome the binding cannot read must not go out. `singlepageonly` as a snapshot flag is carried to the next plan.
+- **`LangLinks.url` is optional** (Task 11): MediaWiki's REL1_43 `ApiQueryLangLinks` sets `url` only when it can resolve the title, and a plain field would fail a whole batch on a legitimate answer.
+- **The shared helper for the bindings is written in this project** (Task 11, decision changed): first left to the next project, it became Task 12b, because the next project adds many such modules and would copy the block each time.
+- **User fields follow MediaWiki's source** (Task 12, after review): `registration` reads `""`, null and absent as `None` in both user modules; `UserBlock` is `(id: Option[Long], by: Option[String], reason, timestamp, expiry)`, detected by `blockexpiry` (always present for a block), `blockedby` `""` reading as `None`; a selection that names a prop value its module does not list is refused in every selection binding (Task 12b), which closes `AllUsers` with a `users`-only field; a hidden user needs no change, because MediaWiki sets `userid` and `name` for every found user.
+
+### CI
+
+- **The refresh can commit only data and generated code** (Task 13, adding to R7): it stages only `snapshots/` and the generated directories that each `set.json` names; the proof that the `generated` job can fail is made in a throw-away clone, not on a branch of the repository; the `generated` job runs on the JDK major of local generation, because the escaping of unassigned code points follows the JDK's Unicode tables.
+- **A workflow with write permissions lands only after a clean review** (Task 13, after review): the crawler and the manifest reader refuse a version string that is not a single version token, so the pull-request text can never carry a wiki's text; the workflow validates before it commits and pushes, looks up only open pull requests, gives the token only to the push and refuses to overwrite a person's commits.
+
+### Documentation
+
+- **R13 is written into the Project 5 plan's constraints**, and the owner's ideas raised during the project (an explorer with code snippets and reports; a result store in DuckDB with Parquet export, or MariaDB when hosted; charts published through MediaWiki's Chart extension; a command-line front end; GraalVM and Scala Native builds) into the design's "Later modules".
+- **The command-line front end will be built on decline** (owner's decision): help, suggestions, exit statuses and shell completion are rendered from the module registry, which is ours, so the benefits of picocli and case-app can be added over a parser.
+- **The research notes are kept in the repository** at the owner's request (`docs/research/`: the command-line library survey, its corrections and prototypes report, the terminal UI survey); in the survey, bare account handles were removed and source URLs kept.
+- **The documentation describes the code as it is** (Task 14): the response-type rule stands prominently in `CLAUDE.md`'s "Adding a New API Action", and the design's contract sections and the Project 5 plan are reconciled in the same commit, as the repository's rule for contract changes requires and the task commits had not done.
+
+### The final review
+
+- **One round of fixes for every important finding and the cheap ones:** `UserContribs.userid` and `LangLinks.langname`/`autonym` became optional (MediaWiki sends 0 for an IP contributor and `""` for a language it has no name for); `Upload.publish` refuses params without a file name, and `Upload.file` and `publish` refuse `stash` (a stash-only answer has no file name, so its outcome could not be read); `Links`, `Templates` and `Images` default their limit to `max` also for a caller's params (a deliberate request change); `ImageInfo` checks every value form of its width parameters; a malformed `categoryinfo` fails naming the key; the generator uses the root locale; `macro`, `this` and an argument named `using` are quoted; the session actions are a fact of the model, so `LogoutParams` takes its token as an argument of `apply` (this amends the Task 7 rule); a hand-kept table pins the 33 write modules and their token types; the refresh workflow captures each git command's output, checks the committer too, pushes with a lease and sets its permissions on the job. Why: each is small and local, and the row types and the workflow are public or privileged surface.
+- **Carried to the next plan, not fixed:** `Snapshot.read` validating paths and the manifest; the crawler's bounds and message escaping; the refresh workflow's split into two jobs and the image digest; `ApiModel.tokenTypeOf`'s fallback; `max` and `g` as model facts; the bindings' remaining inconsistencies. Why: none is reachable with the stock container and a manual trigger.
+- **Account names of maintainers inside cited public repository URLs in `docs/research/` are kept**, because the privacy rule is read as not covering them; the owner may decide otherwise (see the last section).
 
 ## File structure
 
@@ -91,6 +177,8 @@ Roots: `MAIN` = `core/src/main/scala/ua/org/wikimedia/mediawiki4s`, `TEST` = `co
 | `.github/workflows/snapshot-refresh.yml` | create | scheduled refresh that opens a pull request |
 | `CLAUDE.md`, `CONTRIBUTING.md` | modify | generation workflow, "Adding a New API Action", the change procedure |
 
+Changed during execution: the generator also has `CG/ApiModel.scala` (the language-neutral model), `CG/Words.scala`, `CG/ScalaParam.scala`, `CG/ScalaEnum.scala` and `CG/ScalaText.scala`, with `CGT/ApiModelSpec.scala` and `CGT/LocaleSpec.scala`; `KIT/ParamInfoOracle.scala` is not modified (R10); `MAIN/modules/BindingSupport.scala` (Task 12b), `TEST/modules/CoreSnapshot.scala`, `TEST/modules/BindingSupportSpec.scala` and `TEST/api/PipelineTestingSpec.scala` (Task 7a) were added, and `MAIN/session/TokenWallet.scala` and `SessionCore.scala` changed (Task 7a); `MAIN/model/User.scala` holds `UserBlock`, `UserLookup` and `ActiveUser`, and there is no `UserContribution.scala`; the live spec is `ListModulesIntegrationSpec.scala`; `snapshot-refresh.yml` has the manual trigger only; Task 14 also changed the design and the Project 5 plan; the research notes under `docs/research/` and `.claude/settings.json` were added.
+
 Test steps give each test as its name, then its assertions. `fx(dir, name)` is `Fixtures.load`.
 
 ## Naming rules
@@ -103,9 +191,9 @@ All rules are functions of `CG/Naming.scala`, pinned by Task 5. "Word" means a m
 1. A templated name loses each `{var}` and one `-` next to it; the variables, capitalised, are appended in order. Each variable becomes a leading `String` argument.
 2. The first word stays as the API spells it; later words are capitalised; all are joined.
 3. A name that starts with a digit gets the prefix `p`.
-4. A name in the reserved list gets the suffix `Param`. Reserved: `param`, `toParams`, `toFiles`, `toRequest`, `toGeneratorParams`, `underlying`, `fileParts`, `withParam`, `without`, `toString`, `hashCode`, `equals`, `getClass`, `notify`, `notifyAll`, `wait`, `clone`, `finalize`, `eq`, `ne`, `synchronized`, `asInstanceOf`, `isInstanceOf`.
-5. A Scala hard keyword is written in backticks. Soft keywords (`end`, `open`, `as`, …) need none.
-6. Derived members: a `limit` parameter `x` also gets `xMax`; a multi-value parameter with `allspecifier` also gets `xAll`.
+4. A name in the reserved list gets the suffix `Param`. Reserved: `param`, `toParams`, `toFiles`, `toRequest`, `toGeneratorParams`, `underlying`, `fileParts`, `withParam`, `without`, `toString`, `hashCode`, `equals`, `getClass`, `notify`, `notifyAll`, `wait`, `clone`, `finalize`, `eq`, `ne`, `synchronized`, `asInstanceOf`, `isInstanceOf` (changed during execution: also `get` and `contains`, Task 12b).
+5. A Scala hard keyword is written in backticks. Soft keywords (`end`, `open`, `as`, …) need none. (Changed during execution: `macro` and `this` count as hard keywords, and `using` is written in backticks where it names an argument or a template variable.)
+6. Derived members: a `limit` parameter `x` also gets `xMax`; a multi-value parameter with `allspecifier` also gets `xAll` (changed during execution: both take parentheses, `xMax()` and `xAll()`).
 7. Two members of one class with the same name stop the generation with the module path and both API names in the message.
 
 **Parameter to enum type.** The method name before steps 4 and 5, capitalised, nested in the companion (`CategoryMembersParams.Type`). A name the companion itself uses (`String`, `Int`, `Long`, `Boolean`, `Seq`, `Vector`, `Array`, `Instant`, `ParamValue`, `FilePart`, `ApiRequest`, `ModuleMeta`, `ParamMeta`, `ModuleGroup`, `WireValue`, `ParamsSupport`, `Option`, `Some`, `None`) gets the suffix `Value`. Enums are never shared between parameters or modules.
@@ -117,7 +205,7 @@ All rules are functions of `CG/Naming.scala`, pinned by Task 5. "Word" means a m
 4. The words are capitalised and joined; `_` is inserted where a word ending in a digit meets a word starting with a digit.
 5. A result that starts with a digit gets the prefix `V`. The result `Other` becomes `OtherValue`.
 6. Two values of one enum with the same case: in an open enum both are left out and named in a comment (they stay reachable through `Other`); in a closed enum the generation stops and the message says to add the parameter to `open-enums.tsv`.
-7. Inside an enum and its companion the generator writes every outside name from `_root_` (`_root_.java.lang.String`, `_root_.scala.Array`, `_root_.scala.collection.immutable.Vector`), because a case may be called `Vector`, `None` or `String`.
+7. Inside an enum and its companion the generator writes every outside name from `_root_` (`_root_.java.lang.String`, `_root_.scala.Array`, `_root_.scala.collection.immutable.Vector`), because a case may be called `Vector`, `None` or `String`. (Changed during execution, decided by the owner (R14, Task 9a): an outside name is written plainly unless one of that enum's own cases has that simple name; only then, and only in that enum, is it written from `_root_`.)
 
 | API name | Scala name | Why it is in the table |
 |---|---|---|
@@ -128,8 +216,8 @@ All rules are functions of `CG/Naming.scala`, pinned by Task 5. "Word" means a m
 | `type` | `` `type` ``, enum `Type` | hard keyword |
 | `export` | `` `export` `` | hard keyword in Scala 3 |
 | `end`, `continue`, `dir`, `namespace` | `end`, `continue`, `dir`, `namespace` | not keywords |
-| `limit` (type `limit`) | `limit(n: Int)`, `limitMax` | derived member |
-| `namespace` (multi, `allspecifier`) | `namespace(values: Int*)`, `namespaceAll` | derived member |
+| `limit` (type `limit`) | `limit(n: Int)`, `limitMax()` | derived member |
+| `namespace` (multi, `allspecifier`) | `namespace(values: Int*)`, `namespaceAll()` | derived member |
 | `contentformat-{slot}` | `contentformatSlot(slot: String, value: …)`, wire `rvcontentformat-main` | templated |
 | `offset-dir` | `offsetDir`, enum `OffsetDir` | dash |
 | `prev_revision` | `prevRevision` | underscore |
@@ -157,16 +245,18 @@ All rules are functions of `CG/Naming.scala`, pinned by Task 5. "Word" means a m
 |---|---|---|
 | `string`, `text`, `user`, `title`, `password`, `raw`, an unknown type name | `x(value: String)` | `x(values: String*)` |
 | `integer` | `x(value: Long)`, decimal | `x(values: Long*)` |
-| `namespace` | `x(value: Int)` | `x(values: Int*)`, `xAll` |
-| `limit` | `x(n: Int)`, `xMax` sends `max` | none |
-| `boolean` | `x(on: Boolean = true)`: `Flag`, or the parameter removed when `on` is false | none |
+| `namespace` | `x(value: Int)` | `x(values: Int*)`, `xAll()` |
+| `limit` | `x(n: Int)`, `xMax()` sends `max` | none |
+| `boolean` | `x()` and `x(on: Boolean)` (changed during execution, R2: two overloads, no default argument): `Flag`, or the parameter removed when `on` is false | none |
 | `timestamp` | `x(value: Instant)`: `ParamsSupport.instant`, whole seconds, `2026-01-02T03:04:05Z` | `x(values: Instant*)` |
 | `expiry` | `x(value: String)` and `x(at: Instant)` | `x(values: String*)` |
 | `upload` | `x(fileName: String, contentType: String, bytes: Array[Byte])`: a `FilePart` named by the wire name, in `toFiles` | none |
 | a list of values, closed | `x(value: {Module}Params.X)`: `value.wire` | `x(values: {Module}Params.X*)` |
 | a list of values, open | `x(value: String \| {Module}Params.X)`: the string, or `value.wire` | `x(values: (String \| {Module}Params.X)*)` |
 
-A required parameter is an argument of the companion `apply`, in `index` order, typed as its single setter would be (`Seq[T]` when multi-value), and has no setter. Exceptions that stay optional setters: a parameter with `tokentype`, a templated parameter, and a required parameter of type `boolean`, `limit` or `upload`. A deprecated parameter, a deprecated module (class and companion) and a case in `deprecatedvalues` carry `@deprecated("Deprecated in the MediaWiki API.", "")`.
+(Changed during execution, R2: every multi-value setter carries `@varargs`.)
+
+A required parameter is an argument of the companion `apply`, in `index` order, typed as its single setter would be (`Seq[T]` when multi-value), and has no setter. Exceptions that stay optional setters: a parameter with `tokentype`, a templated parameter, and a required parameter of type `boolean`, `limit` or `upload` (changed during execution: of the token parameters only the one the session fills stays a setter, a parameter whose wire name is exactly `token` in an action that is not a session action; a prefixed token parameter and `logout`'s `token` are arguments of `apply`). A deprecated parameter, a deprecated module (class and companion) and a case in `deprecatedvalues` carry `@deprecated("Deprecated in the MediaWiki API.", "")`.
 
 The shape, as scalafmt leaves it (bodies and scaladoc cut):
 
@@ -176,13 +266,17 @@ package ua.org.wikimedia.mediawiki4s.modules.generated
 /** Parameters of `query+categorymembers` (prefix `cm`). */
 final class CategoryMembersParams private (private val underlying: Vector[(String, ParamValue)]):
   def title(value: String): CategoryMembersParams
+  @varargs
   def namespace(values: Int*): CategoryMembersParams
-  def namespaceAll: CategoryMembersParams
+  def namespaceAll(): CategoryMembersParams
+  @varargs
   def `type`(values: CategoryMembersParams.Type*): CategoryMembersParams
   def limit(n: Int): CategoryMembersParams
-  def limitMax: CategoryMembersParams
+  def limitMax(): CategoryMembersParams
   def param(wireName: String, value: ParamValue): CategoryMembersParams
   def toParams: Vector[(String, ParamValue)]
+  def get(wireName: String): Option[ParamValue]
+  def contains(wireName: String): Boolean
   def toGeneratorParams: Vector[(String, ParamValue)]   // only when the module is a generator
   // def toRequest: ApiRequest                           // only for action modules
   // def toFiles: Vector[FilePart]                       // only with an `upload` parameter
@@ -194,22 +288,26 @@ object CategoryMembersParams:
     case File
     case Page
     case Subcat
-    def wire: _root_.java.lang.String = Type.wires(ordinal)
+    def wire: String = CategoryMembersParams.Type.wires(ordinal)
   object Type:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("file", "page", "subcat")
+    private val wires: Array[String] =
+      Array("file", "page", "subcat")
 ```
 
-An open enum adds `case Other(value: _root_.java.lang.String)` as its last case, reads `wire` from it, and its companion adds `val known: Vector[X]` (the generated cases in order) and `def of(value: String): X` (the known case with that wire value, else `Other(value)`), so that `X.of("wikitext") == X.Wikitext`.
+(Changed during execution: the block shows the code as generated. Variadic setters carry `@varargs` and derived setters take parentheses; `get` and `contains` came with Task 12b; an enum reads its wire values through the class path, because a case named like its enum made `Type.wires` ambiguous; outside names in an enum are plain unless one of its cases collides (R14).)
+
+An open enum adds `case Other(value: _root_.java.lang.String)` (changed during execution: `case Other(value: String)`, R14) as its last case, reads `wire` from it, and its companion adds `val known: Vector[X]` (the generated cases in order) and `def of(value: String): X` (the known case with that wire value, else `Other(value)`), so that `X.of("wikitext") == X.Wikitext`.
 
 ---
 
 ### Task 1: Confirm the starting point
 
+**Status:** done as checks with no commits; every starting-point check passed: the `ParamInfo` model has the fields the plan needs, there are ten hand-written params classes, the three module traits, `multiValueLimit` and `generatorViolations` exist, the container answered `MediaWiki 1.43.13` and was removed again, and `build.yml` has the `build` job; baseline `core` 615, `cats` 11, `zio` 11, `pekko` 5.
+
 **Files:** none changed.
 
-- [ ] **Step 1:** Run `sbt -Dsbt.color=false test scalafmtCheckAll`. Expected: every suite passes, no formatting error.
-- [ ] **Step 2: The `ParamInfo` model and binding of Project 1.** Run:
+- [x] **Step 1:** Run `sbt -Dsbt.color=false test scalafmtCheckAll`. Expected: every suite passes, no formatting error.
+- [x] **Step 2: The `ParamInfo` model and binding of Project 1.** Run:
 
 ```bash
 M=core/src/main/scala/ua/org/wikimedia/mediawiki4s
@@ -220,8 +318,8 @@ grep -nE "def (put|param|flag|continued)\b|def param" $M/api/ApiRequest.scala
 ```
 
 Expected: a count of at least 6; both `ParameterType` cases; one oracle object; `param` and `flag` on `ApiRequest`.
-- [ ] **Step 3: The hand-written request sides.** Run `grep -rnE "^final class [A-Za-z]+Params" $M/modules`. Expected: at least `CategoryMembersParams`, `RevisionsParams`, `ImageInfoParams`, `ParamInfoParams`, `InfoParams`, `CategoryInfoParams`, `EmbeddedInParams`, `SiteInfoParams`, `EditParams`, `UploadParams`. Save the full output: it is the work list of Task 10.
-- [ ] **Step 4: The query engine and session of Projects 2 and 3.** Run:
+- [x] **Step 3: The hand-written request sides.** Run `grep -rnE "^final class [A-Za-z]+Params" $M/modules`. Expected: at least `CategoryMembersParams`, `RevisionsParams`, `ImageInfoParams`, `ParamInfoParams`, `InfoParams`, `CategoryInfoParams`, `EmbeddedInParams`, `SiteInfoParams`, `EditParams`, `UploadParams`. Save the full output: it is the work list of Task 10.
+- [x] **Step 4: The query engine and session of Projects 2 and 3.** Run:
 
 ```bash
 grep -rnE "trait (PropModule|ListModule|GeneratorModule)" $M/query
@@ -231,7 +329,7 @@ grep -nE "def (titles|pageIds|generator|prop|pages)\b" $M/query/QueryBuilder.sca
 ```
 
 Expected: the three traits; `multiValueLimit`; token repair; the builder methods. Then run `grep -nE "def (apply|generator)\[A\]" $M/query/ListModule.scala` and `grep -n "def generatorViolations" testkit/src/main/scala/ua/org/wikimedia/mediawiki4s/testkit/ParamInfoOracle.scala`. Expected: `ListModule.apply(name, params)(item)`, `ListModule.generator(name, params)(item)` and the oracle's `generatorViolations(params, generator, query)`, which Tasks 11 and 12 use. `MAIN/modules/CategoryInfo.scala` is the model of a prop binding.
-- [ ] **Step 5: The container.** Run:
+- [x] **Step 5: The container.** Run:
 
 ```bash
 scripts/mediawiki-container.sh up
@@ -241,10 +339,12 @@ scripts/mediawiki-container.sh down
 ```
 
 Expected: `MediaWiki 1.43.` followed by a patch number.
-- [ ] **Step 6: CI.** Run `ls .github/workflows` and `grep -n "^  build:" .github/workflows/build.yml`. Expected: `build.yml` and `private-strings.yml`; the `build` job.
-- [ ] **Step 7:** If any expectation fails, stop and report which: this plan does not rebuild what an earlier project should have left.
+- [x] **Step 6: CI.** Run `ls .github/workflows` and `grep -n "^  build:" .github/workflows/build.yml`. Expected: `build.yml` and `private-strings.yml`; the `build` job.
+- [x] **Step 7:** If any expectation fails, stop and report which: this plan does not rebuild what an earlier project should have left.
 
 ### Task 2: Support types for generated code
+
+**Status:** done (`8737303`, fix `c96f6c4`); reviewed, one fix round; `core` 629. `write` is false for a session action (R3), and `token` is the token type only for a module that is not a session action and has a parameter whose wire name is `token`; later tasks gave `ParamMeta` the fields `values` and `open` (Task 9) and made `ModuleSet.get` concrete over a path map (Task 8).
 
 **Files:**
 - Create: `MAIN/modules/ModuleMeta.scala`
@@ -288,9 +388,9 @@ Expected: `MediaWiki 1.43.` followed by a patch number.
     def instant(value: java.time.Instant): String
     def wire(value: String | WireValue): String      // the string itself, or the value's `wire`
   ```
-- `request` is `ApiRequest(name, params, files, post = mustBePosted || params.exists(p => sensitiveNames(p._1)), write = writeRights, token = tokenType)`.
+- `request` is `ApiRequest(name, params, files, post = mustBePosted || params.exists(p => sensitiveNames(p._1)), write = writeRights, token = tokenType)` (changed during execution: `write = writeRights && !Pipeline.SessionActions(name)`, and `token = tokenType` only when the module is not a session action and has a parameter whose wire name is `token`, else `None`).
 
-- [ ] **Step 1: Write the failing tests.** `meta(group, mustBePosted, writeRights, tokenType, params*)` builds a `ModuleMeta` named `edit` with the other flags false and source `"MediaWiki"`; `title` = `ParamMeta("title", "title", "string")`; `secret` = `ParamMeta("password", "lgpassword", "password", sensitive = true)`.
+- [x] **Step 1: Write the failing tests.** `meta(group, mustBePosted, writeRights, tokenType, params*)` builds a `ModuleMeta` named `edit` with the other flags false and source `"MediaWiki"`; `title` = `ParamMeta("title", "title", "string")`; `secret` = `ParamMeta("password", "lgpassword", "password", sensitive = true)`.
   - `"request" should "derive post, write and token from the module"`: `meta(ModuleGroup.Action, true, true, Some("csrf"), title).request(Vector("title" -> Single("A"))) shouldBe ApiRequest("edit", Vector("title" -> Single("A")), Vector.empty, post = true, write = true, token = Some("csrf"))`.
   - `it should "post a read only when it carries a sensitive parameter"`: for `m = meta(ModuleGroup.Action, false, false, None, title, secret)`: `m.request(Vector("lgpassword" -> Single("x"))).post shouldBe true`; `r = m.request(Vector("title" -> Single("A")))` has `(r.post, r.write, r.token) shouldBe (false, false, None)`.
   - `it should "carry files"`: `m.request(Vector.empty, Vector(FilePart("file", "Example.png", "image/png", Array[Byte](1)))).files.map(_.name) shouldBe Vector("file")`.
@@ -299,12 +399,14 @@ Expected: `MediaWiki 1.43.` followed by a patch number.
   - `"ParamsSupport.put" should "replace in place and append"`: `put(put(put(Vector.empty, "a", Single("1")), "b", Flag), "a", Single("2")) shouldBe Vector("a" -> Single("2"), "b" -> Flag)`; `drop(that, "a") shouldBe Vector("b" -> Flag)`.
   - `"ParamsSupport.instant" should "write whole seconds in UTC"`: `instant(Instant.parse("2026-01-02T03:04:05.678Z")) shouldBe "2026-01-02T03:04:05Z"`.
   - `"ParamsSupport.wire" should "pass a string through and unwrap a value"`: `wire("a") shouldBe "a"`; `wire(new WireValue { def wire = "b" }) shouldBe "b"`.
-- [ ] **Step 2:** Run `sbt "core/testOnly *ModuleMetaSpec"`. Expected: does not compile (`ModuleMeta` not found).
-- [ ] **Step 3:** Implement `MAIN/modules/ModuleMeta.scala`.
-- [ ] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
-- [ ] **Step 5:** Commit: `git add core && git commit -m "feat: module metadata and support types for generated request sides"`.
+- [x] **Step 2:** Run `sbt "core/testOnly *ModuleMetaSpec"`. Expected: does not compile (`ModuleMeta` not found).
+- [x] **Step 3:** Implement `MAIN/modules/ModuleMeta.scala`.
+- [x] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
+- [x] **Step 5:** Commit: `git add core && git commit -m "feat: module metadata and support types for generated request sides"`.
 
 ### Task 3: The `codegen` project and the snapshot format
+
+**Status:** done (`99f4c50`, fix `e4213a2`); reviewed, one fix round; `codegen` 14. `SnapshotParam` gained `maxBytes` and `maxChars` (R11); `droppedKeys` reports the unknown keys of kept modules only; `write` checks every kept module's path against `[A-Za-z0-9_-]+(\+[A-Za-z0-9_-]+)*` before it writes anything and removes only regular `*.json` files, and a number outside `Int` or a duplicate path fails naming the module. Task 13 added that the manifest reader refuses a version that is not one.
 
 **Files:**
 - Modify: `build.sbt`
@@ -357,7 +459,8 @@ Expected: `MediaWiki 1.43.` followed by a patch number.
   final case class SnapshotParam(index: Int, name: String, typeName: String, values: Vector[String],
       required: Boolean, multi: Boolean, default: Option[String], deprecated: Boolean, sensitive: Boolean,
       lowLimit: Option[Int], highLimit: Option[Int], min: Option[Long], max: Option[Long],
-      highMax: Option[Long], allSpecifier: Option[String], deprecatedValues: Set[String],
+      highMax: Option[Long], /* changed during execution: maxBytes: Option[Int], maxChars: Option[Int], */
+      allSpecifier: Option[String], deprecatedValues: Set[String],
       internalValues: Set[String], subtypes: Vector[String], tokenType: Option[String],
       selectsSubmodules: Boolean, templateVars: Vector[String])
   final case class SnapshotModule(path: String, name: String, prefix: String, group: Option[String],
@@ -378,7 +481,7 @@ Expected: `MediaWiki 1.43.` followed by a patch number.
   ```
   `typeName` is the type string, or `"enum"` when `type` is a list, whose elements are `values` (a non-string element as its JSON text). `templateVars` is the variable names in the order they appear in the name. `selectsSubmodules` is the presence of `submodules`. `write` keeps a module only when `moduleSources` contains its `source`; it removes module files the crawl no longer has; it rewrites `manifest.json` only when a module file changed, appeared or disappeared, or `mediawiki` or `droppedKeys` differ from the stored manifest.
 
-- [ ] **Step 1: Write the failing tests.** `raw` is this module, as MediaWiki returns it:
+- [x] **Step 1: Write the failing tests.** `raw` is this module, as MediaWiki returns it:
   ```json
   {"name":"samples","classname":"X","path":"query+samples","group":"list","prefix":"sm","source":"MediaWiki","sourcename":"MediaWiki","licensetag":"GPL-2.0-or-later","licenselink":"//localhost:8080/index.php/Special:Version/License/MediaWiki","readrights":true,"generator":true,"dynamicparameters":"Help text.","newmodulekey":1,"helpurls":["https://example.org/help"],"parameters":[{"index":2,"name":"limit","type":"limit","required":false,"default":10,"multi":false,"min":1,"max":500,"highmax":5000},{"index":1,"name":"prop","type":["ids","title"],"required":false,"multi":true,"lowlimit":50,"highlimit":500,"limit":50,"info":[{"name":"x"}],"newparamkey":true}],"templatedparameters":[{"index":3,"name":"contentformat-{slot}","templatevars":{"slot":"slots"},"type":["text/x-wiki"],"required":false,"multi":false}]}
   ```
@@ -389,12 +492,14 @@ Expected: `MediaWiki 1.43.` followed by a patch number.
   - `it should "leave the tree untouched when nothing changed, whatever the date"`: a second `write` of the same input with `today = LocalDate.parse("2026-12-07")` returns `false` and `manifest.json` still says `2026-11-30`.
   - `it should "remove the file of a module the crawl no longer has"`: a third `write` with no modules returns `true`; `modules/` is empty; the manifest's `modules` is empty and its date is the new one.
   - `"read" should "give modules by path and parameters by index"`: after the first `write`: `read(dir).modules.map(_.path) shouldBe Vector("query+samples")`; for `m = modules.head`: `m.parameters.map(_.name) shouldBe Vector("prop", "limit")`; `(m.parameters(0).typeName, m.parameters(0).values, m.parameters(0).lowLimit, m.parameters(0).highLimit) shouldBe ("enum", Vector("ids", "title"), Some(50), Some(500))`; `(m.parameters(1).max, m.parameters(1).highMax, m.parameters(1).default) shouldBe (Some(500L), Some(5000L), Some("10"))`; `m.templated.head.templateVars shouldBe Vector("slot")`; `(m.generator, m.dynamicParameters, m.internal) shouldBe (true, true, false)`.
-- [ ] **Step 2:** Run `sbt "codegen/testOnly *SnapshotSpec"`. Expected: the project does not exist, then does not compile.
-- [ ] **Step 3:** Add the project to `build.sbt`, write `snapshots/core/set.json`, implement `CG/Snapshot.scala`.
-- [ ] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS in all projects, `codegen` included.
-- [ ] **Step 5:** Commit: `git add build.sbt codegen snapshots/core/set.json && git commit -m "feat: codegen project and the paraminfo snapshot format"`.
+- [x] **Step 2:** Run `sbt "codegen/testOnly *SnapshotSpec"`. Expected: the project does not exist, then does not compile.
+- [x] **Step 3:** Add the project to `build.sbt`, write `snapshots/core/set.json`, implement `CG/Snapshot.scala`.
+- [x] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS in all projects, `codegen` included.
+- [x] **Step 5:** Commit: `git add build.sbt codegen snapshots/core/set.json && git commit -m "feat: codegen project and the paraminfo snapshot format"`.
 
 ### Task 4: The crawl and the first snapshot
+
+**Status:** done (`9037d73`, `e663354` the recorded snapshot alone, `113fefa`, `f370b5c`; fix `e31d694`); reviewed, one fix round; `codegen` 47. Recorded MediaWiki 1.43.13 anonymously: 122 module files, `droppedKeys` empty, a second crawl unchanged; 39 modules must be posted and 40 parameters are sensitive, each a secret to `ApiRequest.isSecret`. Changed: a `stock-container` crawl refuses an endpoint that is not on a loopback host, the crawl follows no redirect, and a reply of an unexpected shape is a `CrawlError`; the task started and removed the container itself. Task 13 added that the crawler refuses a version that is not a single version token.
 
 **Files:**
 - Create: `CG/Crawler.scala`, `CG/Main.scala`
@@ -424,21 +529,22 @@ Expected: `MediaWiki 1.43.` followed by a patch number.
 - `snapshot` reads `snapshots/{set}/set.json` and chooses the endpoint and agent:
   - source `stock-container`: `env("MEDIAWIKI4S_CONTAINER")` must be `1` (else `CrawlError` "set MEDIAWIKI4S_CONTAINER=1"); the endpoint is the argument, else `MEDIAWIKI4S_CONTAINER_URL`, else `http://localhost:8080/api.php`; the agent is `MEDIAWIKI4S_USER_AGENT`, else `mediawiki4s-codegen`.
   - any other source: the endpoint argument and `MEDIAWIKI4S_USER_AGENT` are both required.
-  - A reported version that does not start with the set's `mediawiki` plus `.` is a `CrawlError`.
+  - A reported version that does not start with the set's `mediawiki` plus `.` is a `CrawlError` (changed during execution: so is a version that is not a single version token).
+  - (Changed during execution: a `stock-container` endpoint that is not on a loopback host is refused before any request, and no redirect is followed: a 3xx is a `CrawlError`.)
   It then calls `Snapshot.write` and prints the number of modules, the dropped keys and whether anything changed.
 
-- [ ] **Step 1: Write the failing tests** with `sttp.client4.testing.SyncBackendStub`; `recorded` collects each request's `uri.paramsMap`; `mod(path, submodules*)` is a module object with `source` `MediaWiki` and one parameter whose `submodules` maps each given name to its path.
+- [x] **Step 1: Write the failing tests** with `sttp.client4.testing.SyncBackendStub`; `recorded` collects each request's `uri.paramsMap`; `mod(path, submodules*)` is a module object with `source` `MediaWiki` and one parameter whose `submodules` maps each given name to its path.
   - `"crawl" should "read the version and every module of main+**"`: siteinfo replies `{"query":{"general":{"generator":"MediaWiki 1.43.5"}}}`, paraminfo replies with `mod("main", "query" -> "query")` and `mod("query")`: `crawl(…) shouldBe Crawl("1.43.5", those two)`; `recorded(1) shouldBe Map("action" -> "paraminfo", "modules" -> "main|main+**", "helpformat" -> "none", "format" -> "json", "formatversion" -> "2")`; each request's `User-Agent` header is `ExampleBot/1.0 (https://example.org/ExampleBot)`.
   - `it should "fetch a submodule the wildcard did not return"`: the wildcard reply has `mod("main", "query" -> "query")` and `mod("query", "users" -> "query+users")`; the third request has `modules == "query+users"` and is answered with `mod("query+users")`: the crawl holds three modules and made three requests.
   - `it should "ask for missing modules in batches of 50"`: `main` names 120 submodules the wildcard did not return: requests 3, 4 and 5 carry 50, 50 and 20 paths, each list sorted.
   - `it should "fail when a module cannot be fetched or the wiki answers with an error"`: an empty reply to a batch throws `CrawlError` whose message contains the path; a reply `{"errors":[{"code":"readapidenied","text":"x","module":"main"}]}` throws `CrawlError` containing `readapidenied`.
   - `"snapshot" should "refuse to run against the container unless enabled, and refuse another version"`: with `env = Map.empty`: `CrawlError` containing `MEDIAWIKI4S_CONTAINER=1`; with the flag set and a generator `MediaWiki 1.44.0`: `CrawlError` containing `1.43`.
   - `it should "write the set and report no change on a second run"`: with the flag set, a temporary root holding a copy of `snapshots/core/set.json`, and the two-module wiki: the first call returns `true`, the second `false`.
-- [ ] **Step 2:** Run `sbt "codegen/testOnly *CrawlerSpec"`. Expected: does not compile.
-- [ ] **Step 3:** Implement `Crawler`, `Main.snapshot` and the `snapshot` branch of `Main.main` (a `CrawlError` prints its message and exits with status 1); add the alias.
-- [ ] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
-- [ ] **Step 5:** Commit: `git add build.sbt codegen && git commit -m "feat: crawl paraminfo recursively into a snapshot set"`.
-- [ ] **Step 6: Record the core snapshot.**
+- [x] **Step 2:** Run `sbt "codegen/testOnly *CrawlerSpec"`. Expected: does not compile.
+- [x] **Step 3:** Implement `Crawler`, `Main.snapshot` and the `snapshot` branch of `Main.main` (a `CrawlError` prints its message and exits with status 1); add the alias.
+- [x] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
+- [x] **Step 5:** Commit: `git add build.sbt codegen && git commit -m "feat: crawl paraminfo recursively into a snapshot set"`.
+- [x] **Step 6: Record the core snapshot.**
 
 ```bash
 scripts/mediawiki-container.sh up
@@ -447,11 +553,13 @@ scripts/mediawiki-container.sh down
 ```
 
 Expected: about 120 module files, among them `main.json`, `json.json`, `query.json`, `edit.json`, `upload.json`, `query+categorymembers.json`, `query+users.json`, `query+usercontribs.json`, `query+allusers.json`, `query+links.json`, `query+langlinks.json`, `query+images.json`, `query+templates.json`, `query+categories.json`; `droppedKeys` in the manifest is `[]`. If it is not empty, decide for each key whether the generator needs it: add it to the kept or the silently dropped list in `Snapshot.scala` and in Task 3's test, commit that, and record again.
-- [ ] **Step 7: Review the recorded data.** Run `grep -rhoE "\"(default|source)\": \"[^\"]*\"" snapshots/core/modules | sort | uniq -c | sort -rn | head -40` and `grep -rn "localhost\|http" snapshots/core`. Expected: defaults are API values; no host name, no account name. A `paraminfo` reply names no account; anything that does is removed by dropping its key in `Snapshot.scala`, never by editing a file.
-- [ ] **Step 8:** Run `sbt test`. Expected: PASS (the snapshot is now on `core`'s test classpath, unused).
-- [ ] **Step 9:** Commit the recorded data alone: `git add snapshots/core && git commit -m "chore: paraminfo snapshot of stock MediaWiki 1.43"`.
+- [x] **Step 7: Review the recorded data.** Run `grep -rhoE "\"(default|source)\": \"[^\"]*\"" snapshots/core/modules | sort | uniq -c | sort -rn | head -40` and `grep -rn "localhost\|http" snapshots/core`. Expected: defaults are API values; no host name, no account name. A `paraminfo` reply names no account; anything that does is removed by dropping its key in `Snapshot.scala`, never by editing a file.
+- [x] **Step 8:** Run `sbt test`. Expected: PASS (the snapshot is now on `core`'s test classpath, unused).
+- [x] **Step 9:** Commit the recorded data alone: `git add snapshots/core && git commit -m "chore: paraminfo snapshot of stock MediaWiki 1.43"`.
 
 ### Task 5: Naming rules and the two name files
+
+**Status:** done (`173d6ee`, fix `e9551c4`); reviewed, one fix round; `codegen` 56. `Naming` is split into neutral word rules (`Words`, which keeps the API's case) and Scala identifier rules (R1); every identifier it returns is checked by code point, template variables go through the word rules, and `ModuleNames.parse` refuses a name that is not an identifier. Step 4 found four `open-enums.tsv` lines that match nothing in stock 1.43.13 (`blockactions`, `icons`, and the two `searchprofiles` lines for `profile` and `q?profile`); they stay as comment lines, and the `qiprofile` case of Step 1 runs against a `parse` of its own text, which pins the `?` glob. The final round of fixes made the name files ignore the default locale and quotes `macro`, `this` and an argument named `using`.
 
 **Files:**
 - Create: `CG/Naming.scala`, `CG/NameFiles.scala`, `codegen/src/main/resources/module-names.tsv`, `codegen/src/main/resources/open-enums.tsv`
@@ -553,7 +661,7 @@ Expected: about 120 module files, among them `main.json`, `json.json`, `query.js
   tokentypes	query+tokens	type
   ```
 
-- [ ] **Step 1: Write the failing tests.** `NamingSpec`:
+- [x] **Step 1: Write the failing tests.** `NamingSpec`:
   - `"method" should "keep the API's spelling and camel-case only at separators"`: `method("baserevid").name shouldBe "baserevid"`; `method("offset-dir").name shouldBe "offsetDir"`; `method("prev_revision").name shouldBe "prevRevision"`; `method("wgConfirmEditForceShowCaptcha").name shouldBe "wgConfirmEditForceShowCaptcha"`; `method("2fa").name shouldBe "p2fa"`.
   - `it should "turn template variables into a suffix and arguments"`: `method("contentformat-{slot}") shouldBe Method("contentformatSlot", Vector("slot"))`; `method("data-{plugin}") shouldBe Method("dataPlugin", Vector("plugin"))`; `method("title").variables shouldBe empty`.
   - `it should "rename a name that is a member of the class"`: `method("wait").name shouldBe "waitParam"`; `method("toParams").name shouldBe "toParamsParam"`; `method("underlying").name shouldBe "underlyingParam"`; `method("continue").name shouldBe "continue"`.
@@ -569,13 +677,15 @@ Expected: about 120 module files, among them `main.json`, `json.json`, `query.js
   - `"OpenEnums" should "match by module and parameter glob"`: for `OpenEnums.load()`: `matches("edit", "contentmodel")`, `matches("compare", "fromcontentmodel-{slot}")`, `matches("move", "tags")`, `matches("query+search", "qiprofile")`, `matches("compare", "fromslots")` are true; `matches("query+categorymembers", "type")`, `matches("query+tags", "prop")`, `matches("query+search", "prop")` are false.
   - `it should "reject a line without three fields"`: `OpenEnums.parse("tags\t*")` throws `IllegalArgumentException` containing `line 1`.
   - `it should "have no line that matches nothing in the core snapshot"`: `OpenEnums.load().unmatched(Seq(Snapshot.read(coreDir))) shouldBe empty`, where `coreDir` is the directory of the classpath resource `/core/set.json` (`snapshots/` is on `codegen`'s test classpath).
-- [ ] **Step 2:** Run `sbt "codegen/testOnly *NamingSpec *NameFilesSpec"`. Expected: does not compile.
-- [ ] **Step 3:** Implement `Naming` and `NameFiles`, and write the two files.
-- [ ] **Step 4:** Run `sbt "codegen/test"`. If the last test names lines that stock 1.43 does not have (a module or parameter newer than 1.43, or one that needs configuration), delete exactly those lines and run again. Expected: PASS.
-- [ ] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
-- [ ] **Step 6:** Commit: `git add codegen && git commit -m "feat: naming rules, module names and the open-enum list of the generator"`.
+- [x] **Step 2:** Run `sbt "codegen/testOnly *NamingSpec *NameFilesSpec"`. Expected: does not compile.
+- [x] **Step 3:** Implement `Naming` and `NameFiles`, and write the two files.
+- [x] **Step 4:** Run `sbt "codegen/test"`. If the last test names lines that stock 1.43 does not have (a module or parameter newer than 1.43, or one that needs configuration), delete exactly those lines and run again. Expected: PASS.
+- [x] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
+- [x] **Step 6:** Commit: `git add codegen && git commit -m "feat: naming rules, module names and the open-enum list of the generator"`.
 
 ### Task 6: Golden input
+
+**Status:** done (`cee822e`); review clean; `codegen` 48; the two JSON modules equal the text exactly, and all nine files are in the stable form.
 
 **Files:**
 - Create: `CGR/golden/snapshots/sample/set.json`, `manifest.json`, `modules/{main,query,json,secretaction,query+oldlist,query+samples,sampleedit}.json`
@@ -622,12 +732,14 @@ Expected: about 120 module files, among them `main.json`, `json.json`, `query.js
   "templatedparameters":[]}
   ```
 
-- [ ] **Step 1: Write the failing test** in `CGT/SnapshotSpec.scala`: `"read" should "accept the golden set and find its files in their stable form"`: for `dir` = the directory of the classpath resource `/golden/snapshots/sample/set.json`: `Snapshot.read(dir).modules.map(_.path) shouldBe Vector("json", "main", "query", "query+oldlist", "query+samples", "sampleedit", "secretaction")`; `Snapshot.read(dir).config.registry shouldBe "SampleRegistry"`; and for every file under `modules/`, `Snapshot.render(Snapshot.normalise(ujson.read(text))._1) shouldBe text`.
-- [ ] **Step 2:** Run `sbt "codegen/testOnly *SnapshotSpec"`. Expected: FAIL (resource not found).
-- [ ] **Step 3:** Write the nine files; the last assertion says when a module file is not yet in the form `Snapshot.render` gives. Run the spec again. Expected: PASS.
-- [ ] **Step 4:** Commit: `git add codegen/src/test/resources && git commit -m "test: hand-made snapshot set covering the generator's awkward cases"`.
+- [x] **Step 1: Write the failing test** in `CGT/SnapshotSpec.scala`: `"read" should "accept the golden set and find its files in their stable form"`: for `dir` = the directory of the classpath resource `/golden/snapshots/sample/set.json`: `Snapshot.read(dir).modules.map(_.path) shouldBe Vector("json", "main", "query", "query+oldlist", "query+samples", "sampleedit", "secretaction")`; `Snapshot.read(dir).config.registry shouldBe "SampleRegistry"`; and for every file under `modules/`, `Snapshot.render(Snapshot.normalise(ujson.read(text))._1) shouldBe text`.
+- [x] **Step 2:** Run `sbt "codegen/testOnly *SnapshotSpec"`. Expected: FAIL (resource not found).
+- [x] **Step 3:** Write the nine files; the last assertion says when a module file is not yet in the form `Snapshot.render` gives. Run the spec again. Expected: PASS.
+- [x] **Step 4:** Commit: `git add codegen/src/test/resources && git commit -m "test: hand-made snapshot set covering the generator's awkward cases"`.
 
 ### Task 7: Rendering one module
+
+**Status:** done (`ad2562f` the model, `a12b643`; fix `0d9a3e8`); reviewed, one fix round; `codegen` 105. All 122 real modules rendered (112 classes, the internal and format modules skipped) and compiled together against `core` with no warning, and a Java caller compiled. Changed: the language-neutral `ApiModel` (R1, `ApiModelSpec`) sits between the snapshot and the Scala emitter (`Renderer` with `ScalaParam`, `ScalaEnum`, `ScalaText`); a boolean setter is two overloads and variadic setters carry `@varargs` (R2); an enum reads its wire values through the class path; templates come from the model and a templated wire name is concatenated, not interpolated; string literals escape invisible characters. The tests below are read with later changes: `limitMax()` and `namespaceAll()` (Task 9), `values` and `open` in `ParamMeta` (Task 9), plain outside names in an enum (Task 9a), and `get` and `contains` after `toParams` (Task 12b).
 
 **Files:**
 - Create: `CG/Renderer.scala`, `CGR/golden/expected/SamplesParams.scala.txt`, `SampleeditParams.scala.txt`, `OldlistParams.scala.txt`
@@ -652,29 +764,42 @@ Expected: about 120 module files, among them `main.json`, `json.json`, `query.js
   - An unknown type name is rendered as `String` and reported in `warnings`.
   - `example` builds the class with one sample per argument and calls every setter once, in member order: `"x"` for a string-like type; `7L` for `integer`; `0` for `namespace`; `7` for `limit`; nothing for `boolean`; `java.time.Instant.parse("2026-01-02T03:04:05Z")` for `timestamp`; `"x"` for `expiry`; `("example.bin", "application/octet-stream", Array[Byte](1))` for `upload`; `"main"` for every template variable; for an enum the first case that is not deprecated, else its first case, and no call at all when the enum has no case but `Other`. Derived members (`xMax`, `xAll`) are not called.
 
-- [ ] **Step 1: Write the failing tests.** `sample` = `Snapshot.read` of the golden set (located through `getClass.getResource("/golden/snapshots/sample/set.json")`); `out(path)` = `Renderer.render("sample", "example.generated", module(path), ModuleNames.parse(""), OpenEnums.load())`; `flat(text)` collapses every run of whitespace to one space; `golden(name)` reads `/golden/expected/{name}.scala.txt`.
+- [x] **Step 1: Write the failing tests.** `sample` = `Snapshot.read` of the golden set (located through `getClass.getResource("/golden/snapshots/sample/set.json")`); `out(path)` = `Renderer.render("sample", "example.generated", module(path), ModuleNames.parse(""), OpenEnums.load())`; `flat(text)` collapses every run of whitespace to one space; `golden(name)` reads `/golden/expected/{name}.scala.txt`.
   - `"render" should "produce the reviewed text for each sample module"`: `out("query+samples").source shouldBe golden("SamplesParams")`; the same for `sampleedit` and `SampleeditParams`, `query+oldlist` and `OldlistParams`.
   - `it should "start with the header that names the snapshot file"`: ``out("query+samples").source should startWith("// Generated by `sbt generateModules` from snapshots/sample/modules/query+samples.json.\n// Do not edit: change the snapshot or the generator, then regenerate.\npackage example.generated\n")``.
-  - `it should "give the hand-written shape"`: `flat(out("query+samples").source)` includes each of `final class SamplesParams private (`, `def title(value: String): SamplesParams`, `def pageid(value: Long): SamplesParams`, `def namespace(values: Int*): SamplesParams`, `def namespaceAll: SamplesParams`, `def limit(n: Int): SamplesParams`, `def limitMax: SamplesParams`, `def start(value: Instant): SamplesParams`, `def user(values: String*): SamplesParams`, `def param(wireName: String, value: ParamValue): SamplesParams`, `def toParams: Vector[(String, ParamValue)]`, `def toGeneratorParams: Vector[(String, ParamValue)]`, `def apply(): SamplesParams`; and none of `def toRequest`, `def toFiles`.
-  - `it should "escape keywords, separators and members of the class"`: includes ``def `type`(values: SamplesParams.Type*): SamplesParams``, ``def `export`(on: Boolean = true): SamplesParams``, `def offsetDir(value: SamplesParams.OffsetDir): SamplesParams`, `def waitParam(value: String): SamplesParams`, `"smoffset-dir"`, `"smwait"`.
-  - `it should "render a templated parameter with its variable"`: includes `def contentformatSlot(slot: String, value: String | SamplesParams.ContentformatSlot): SamplesParams` and `s"smcontentformat-${slot}"`.
+  - `it should "give the hand-written shape"`: `flat(out("query+samples").source)` includes each of `final class SamplesParams private (`, `def title(value: String): SamplesParams`, `def pageid(value: Long): SamplesParams`, `def namespace(values: Int*): SamplesParams`, `def namespaceAll(): SamplesParams`, `def limit(n: Int): SamplesParams`, `def limitMax(): SamplesParams` (changed during execution: with parentheses), `def start(value: Instant): SamplesParams`, `def user(values: String*): SamplesParams`, `def param(wireName: String, value: ParamValue): SamplesParams`, `def toParams: Vector[(String, ParamValue)]`, `def toGeneratorParams: Vector[(String, ParamValue)]`, `def apply(): SamplesParams`; and none of `def toRequest`, `def toFiles`.
+  - `it should "escape keywords, separators and members of the class"`: includes ``def `type`(values: SamplesParams.Type*): SamplesParams``, ``def `export`(): SamplesParams`` and ``def `export`(on: Boolean): SamplesParams`` (changed during execution, R2: two overloads), `def offsetDir(value: SamplesParams.OffsetDir): SamplesParams`, `def waitParam(value: String): SamplesParams`, `"smoffset-dir"`, `"smwait"`.
+  - `it should "render a templated parameter with its variable"`: includes `def contentformatSlot(slot: String, value: String | SamplesParams.ContentformatSlot): SamplesParams` and `s"smcontentformat-${slot}"` (changed during execution: `"smcontentformat-" + slot`; a templated wire name is concatenated, never interpolated).
   - `it should "name enum cases, keep their wire values and leave internal values out"`: the text between `enum Format` and the next `enum ` has the cases `Empty`, `V0_10`, `None`, `Old`, `TextXWiki`, `Vector` in that order, the array `"", "0.10", "none", "old", "text/x-wiki", "vector"`, no `Secret`, no `"secret"`, and `@deprecated("Deprecated in the MediaWiki API.", "") case Old`; the `Show` enum has `NotMinor` and `Minor`.
-  - `it should "qualify outside names inside an enum"`: the text from `enum Format` to the end of its companion contains no `String` that is not preceded by `_root_.java.lang.` and no `Array(` that is not preceded by `_root_.scala.`.
-  - `it should "open an enum by the list, by submodule selection and when it has no values"`: `Contentmodel` (the list) has `OtherValue`, `Wikitext` and `case Other(value: _root_.java.lang.String)`, with `val known` and `def of`; `Tags` (no values) has `Other` as its only case; `Type` has no `Other`; for `out("query")`, `List` has `Other`. The setters of the open ones take strings too: `def contentmodel(value: String | SamplesParams.Contentmodel): SamplesParams` and `def tags(values: (String | SamplesParams.Tags)*): SamplesParams` are included, while `type` and `format` take only their enum.
+  - `it should "qualify outside names inside an enum"`: the text from `enum Format` to the end of its companion contains no `String` that is not preceded by `_root_.java.lang.` and no `Array(` that is not preceded by `_root_.scala.` (changed during execution, R14: the case is "write outside names plainly in an enum unless one of its cases has the name", with enums whose cases are `String`, `Array` or `Vector`).
+  - `it should "open an enum by the list, by submodule selection and when it has no values"`: `Contentmodel` (the list) has `OtherValue`, `Wikitext` and `case Other(value: _root_.java.lang.String)` (changed during execution: `case Other(value: String)`, R14), with `val known` and `def of`; `Tags` (no values) has `Other` as its only case; `Type` has no `Other`; for `out("query")`, `List` has `Other`. The setters of the open ones take strings too: `def contentmodel(value: String | SamplesParams.Contentmodel): SamplesParams` and `def tags(values: (String | SamplesParams.Tags)*): SamplesParams` are included, while `type` and `format` take only their enum.
   - `it should "mark deprecated parameters, values and modules"`: `@deprecated("Deprecated in the MediaWiki API.", "")` directly precedes `def oldkey`; in `out("query+oldlist").source` it directly precedes both `final class OldlistParams` and `object OldlistParams`.
   - `it should "put required parameters in apply and never the token"`: `flat(out("sampleedit").source)` includes `def apply(text: String, ids: Seq[Long]): SampleeditParams`, `def token(value: String): SampleeditParams`, `def file(fileName: String, contentType: String, bytes: Array[Byte]): SampleeditParams`, `def expiry(value: String): SampleeditParams`, `def expiry(at: Instant): SampleeditParams`, `def toFiles: Vector[FilePart]`, `def toRequest: ApiRequest`, `Some("csrf")`; and none of `def text(`, `def ids(`, `def toGeneratorParams`.
-  - `it should "describe every parameter in meta"`: `flat(out("sampleedit").source)` includes `ParamMeta("text", "text", "text", required = true)`, `ParamMeta("ids", "ids", "integer", required = true, multi = true)` and `ParamMeta("token", "token", "string", required = true, sensitive = true)`; `flat(out("query+samples").source)` includes `ParamMeta("contentformat-{slot}", "smcontentformat-{slot}", "enum", templated = true)` and `ModuleGroup.List`.
+  - `it should "describe every parameter in meta"`: `flat(out("sampleedit").source)` includes `ParamMeta("text", "text", "text", required = true)`, `ParamMeta("ids", "ids", "integer", required = true, multi = true)` and `ParamMeta("token", "token", "string", required = true, sensitive = true)`; `flat(out("query+samples").source)` includes `ParamMeta("contentformat-{slot}", "smcontentformat-{slot}", "enum", templated = true)` (changed during execution: followed by `values = Vector("text/x-wiki"), open = true`, Task 9) and `ModuleGroup.List`.
   - `it should "read limits from lowlimit, highlimit, max and highmax"`: the scaladoc of `limit` includes `500` and `5000`; that of `namespace` includes `50` and `500`.
   - `it should "drop the method of a parameter the snapshot no longer has, and nothing else"`: rendering `query+samples` without its `start` parameter gives the source of the full module minus the lines of `def start` and of its `ParamMeta`: no `def start(`, and the set of every other `def ` line is unchanged.
   - `it should "stop when two members get one name"`: a module with parameters `offset-dir` and `offset_dir` throws `GenerationError` whose message contains the module path, `offset-dir` and `offset_dir`; the same for `limit` (type `limit`) with a parameter `limitMax`.
   - `it should "stop on colliding cases of a closed enum and leave them out of an open one"`: a closed enum with values `a-b` and `a_b` throws `GenerationError` containing `open-enums.tsv`; the same values in a parameter the list opens give an enum without `AB`, a comment that names both values, and a warning.
   - `it should "sample every setter once in the example"`: `flat(out("sampleedit").example)` is `SampleeditParams("x", Seq(7L)).file("example.bin", "application/octet-stream", Array[Byte](1)).password("x").expiry("x").token("x")`; `out("query+samples").example` contains `.limit(7)`, ``.`export`()``, `.contentformatSlot("main", SamplesParams.ContentformatSlot.TextXWiki)`, `.format(SamplesParams.Format.Empty)`, and neither `.tags(` nor `Max` nor `All`.
-- [ ] **Step 2:** Run `sbt "codegen/testOnly *RendererSpec"`. Expected: does not compile.
-- [ ] **Step 3:** Implement `Renderer` until every test but the first passes. Then write the three golden files from the renderer's output, read them line by line against "Naming rules" and the shape block, and commit them as the reviewed expectation. From then on the first test compares byte for byte; a change of the golden files is a reviewed change.
-- [ ] **Step 4:** Run `sbt "codegen/test" scalafmtCheckAll`. Expected: PASS (golden files are resources named `.scala.txt`, so scalafmt does not touch them).
-- [ ] **Step 5:** Commit: `git add codegen && git commit -m "feat: render a generated request side from one snapshot module"`.
+- [x] **Step 2:** Run `sbt "codegen/testOnly *RendererSpec"`. Expected: does not compile.
+- [x] **Step 3:** Implement `Renderer` until every test but the first passes. Then write the three golden files from the renderer's output, read them line by line against "Naming rules" and the shape block, and commit them as the reviewed expectation. From then on the first test compares byte for byte; a change of the golden files is a reviewed change.
+- [x] **Step 4:** Run `sbt "codegen/test" scalafmtCheckAll`. Expected: PASS (golden files are resources named `.scala.txt`, so scalafmt does not touch them).
+- [x] **Step 5:** Commit: `git add codegen && git commit -m "feat: render a generated request side from one snapshot module"`.
+
+### Task 7a: Stable session tests, and token outcomes tied to their session (added during execution)
+
+**Status:** done (`c05abc5`, `880a614`, `f932714`; follow-up `06bfcef`); reviewed, one follow-up round; `core` 637. The concurrency tests passed 36,000 runs under load and on a one-thread pool, and the defect, reproduced before the change, is gone after it.
+
+A Project 3 concurrency test (`SessionRepairSpec`) failed once in a full run during Task 4. The investigation found two kinds of cause:
+
+- **Three intermittent cases were defects of the tests.** The helper `PipelineTesting.CountingLimiters` counted a caller as waiting before the limiter had queued it, so `awaitWaiting(n)` could open early; one case fixed where a csrf fetch falls relative to a re-login, which the library does not promise; one loop could exit before an earlier request was recorded. A gate now counts a caller only once the limiter has queued it, the shared failed-fetch case became two cases that each pin one interleaving with observable gates and an exact script, and `PipelineTestingSpec` fails when the gate fix is reverted. No assertion about a real invariant was weakened.
+- **One defect was in the library.** The token wallet handed the failure of a token fetch issued under a lost session to a write that had already logged in again; that write had used its one login repair, so it failed, and it marked the new, healthy session as uncured for ten minutes, so a second write failed too. Nothing was written twice or under another account. Now an outcome of a token fetch is tied to the session it was fetched in (`TokenWallet.Scope`: the generation and whether a user was stored): a failure is delivered only to callers of the same scope, a token only to callers of the same generation, a caller that finds only another session's outcome runs its own fetch, and only a failure produced in a generation can mark it uncured. This reverses Project 3's decision that a token fetched across a `clear` stays cached; the cost is one extra token fetch after a re-login of the same account.
+
+Every guarantee of Project 3 holds (a write is never sent twice except by its repairs and the pipeline's retries of an outright refusal; a request is bound to the account of its first snapshot; one fetch is shared among concurrent callers of one session). The `TokenWallet` and `SessionCore` scaladoc, `CLAUDE.md` and the Project 3 plan's note were corrected, and Known gaps gained a sentence for an explicit `login` of the same account racing an assertion repair.
 
 ### Task 8: A whole set, the output directory and `generateModules`
+
+**Status:** done (`60c031b`; fix `c68bed8`, `8a6a965`; follow-up `6cedff5`, reviewed with Task 9); reviewed, one fix round; `codegen` 160; the real set was generated, compiled with `core` and every example run, and "generate, then format" reaches a fixed point. Changed: `ModuleSet.get` is concrete in `core`, so a registry only lists `modules`; `Output.write` validates everything before it writes or deletes (header, file name and length, symbolic links, the repository root, names that differ only in case, a path below a regular file, one directory used as two outputs), touches only regular `.scala` files and leaves a file with unchanged bytes alone; `Main` reports any failure in one line with status 1; the snapshot reader takes template variables from the `templatevars` keys. `ParamsExample` gained `enums` and `request` in Task 9.
 
 **Files:**
 - Create: `CG/Generator.scala`, `CG/Output.scala`, `CGR/golden/expected/SampleRegistry.scala.txt`, `SampleRegistryExamples.scala.txt`
@@ -700,11 +825,11 @@ Expected: about 120 module files, among them `main.json`, `json.json`, `query.js
   `build.sbt`: `addCommandAlias("generateModules", "codegen/run generate; scalafmtAll")`.
 - `generate` renders the modules that are not `internal` and whose group is not `format`, sorted by path.
   - `main`: `{Class}.scala` per module, and `{registry}.scala`: `@scala.annotation.nowarn("cat=deprecation") object {registry} extends ModuleSet` with `val modules: Vector[ModuleMeta]` listing `{Class}.meta` in path order; `get` comes from `ModuleSet`. Its header names `snapshots/{set}/manifest.json`.
-  - `test`: `{registry}Examples.scala` in the same package: `@scala.annotation.nowarn("cat=deprecation") object {registry}Examples` with `val all: Vector[ParamsExample]`, one entry per module in path order. `ParamsExample` is hand-written (package `ua.org.wikimedia.mediawiki4s.modules`): `final case class ParamsExample(path: String, params: () => Vector[(String, ParamValue)], files: () => Vector[String])`; `files` gives the names of the file parts, empty without an `upload` parameter. Each entry builds its class inside its own function, so no initialiser grows with the number of modules.
+  - `test`: `{registry}Examples.scala` in the same package: `@scala.annotation.nowarn("cat=deprecation") object {registry}Examples` with `val all: Vector[ParamsExample]`, one entry per module in path order. `ParamsExample` is hand-written (package `ua.org.wikimedia.mediawiki4s.modules`): `final case class ParamsExample(path: String, params: () => Vector[(String, ParamValue)], files: () => Vector[String])`; `files` gives the names of the file parts, empty without an `upload` parameter. Each entry builds its class inside its own function, so no initialiser grows with the number of modules. (Changed during execution: `ParamsExample` also has `enums: () => Vector[(String, Vector[String])]`, each enum parameter's wire name with its cases' wire values, and `request: () => Option[ApiRequest]`, Task 9; the list of entries is still one initialiser that grows with the number of modules, as is the registry's, which a set of a few thousand modules would need split.)
   - Two modules with one class name are a `GenerationError` naming both paths and `module-names.tsv`.
 - `Main.generate` writes `main` to the set's `output` and `test` to its `testOutput`, both resolved against `root`. A set with no generated module writes nothing. Adding a set is adding a directory: the generator has no list of sets.
 
-- [ ] **Step 1: Write the failing tests.** `GeneratorSpec` (`g` = `Generator.generate(sample, ModuleNames.parse(""), OpenEnums.load())`):
+- [x] **Step 1: Write the failing tests.** `GeneratorSpec` (`g` = `Generator.generate(sample, ModuleNames.parse(""), OpenEnums.load())`):
   - `"generate" should "render every module that is not internal and not a format"`: `g.main.keySet shouldBe Set("MainParams.scala", "QueryParams.scala", "OldlistParams.scala", "SamplesParams.scala", "SampleeditParams.scala", "SampleRegistry.scala")`; `g.test.keySet shouldBe Set("SampleRegistryExamples.scala")`.
   - `it should "produce the reviewed registry and examples"`: `g.main("SampleRegistry.scala") shouldBe golden("SampleRegistry")`; `g.test("SampleRegistryExamples.scala") shouldBe golden("SampleRegistryExamples")`; `flat(g.main("SampleRegistry.scala"))` includes `object SampleRegistry extends ModuleSet` and lists `MainParams.meta, QueryParams.meta, OldlistParams.meta, SamplesParams.meta, SampleeditParams.meta` in that order.
   - `it should "give byte-identical output whatever the order of the input"`: `Generator.generate(sample.copy(modules = sample.modules.reverse), …) shouldBe g`; two calls with the same input are equal.
@@ -715,12 +840,14 @@ Expected: about 120 module files, among them `main.json`, `json.json`, `query.js
   - `it should "restore a hand-edited file and remove a stale one"`: overwrite `AParams.scala` with the header and `class Edited`, add `Stale.scala` starting with `Output.Header`; after `write(dir, files)` the directory again holds exactly `AParams.scala` with the original content.
   - `it should "refuse a Scala file it did not write"`: with `Mine.scala` containing `class Mine` in the directory, `write` throws `GenerationError` containing `Mine.scala`, and `Mine.scala` is unchanged.
   - `"Main.generate" should "write each set to its output and its test output"`: a temporary root with a copy of the golden set under `snapshots/sample`: afterwards `out-main/SamplesParams.scala` and `out-test/SampleRegistryExamples.scala` exist under the root, and a second call changes no file's bytes.
-- [ ] **Step 2:** Run `sbt "codegen/testOnly *GeneratorSpec *OutputSpec"`. Expected: does not compile.
-- [ ] **Step 3:** Implement `Generator`, `Output`, `Main.generate` and the `generate` branch of `Main.main`; add the alias; write `TEST/modules/ParamsExample.scala`; produce and review the two golden files as in Task 7.
-- [ ] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS. `sbt generateModules` is not run yet.
-- [ ] **Step 5:** Commit: `git add build.sbt codegen core/src/test/scala/ua/org/wikimedia/mediawiki4s/modules/ParamsExample.scala && git commit -m "feat: generate a snapshot set and own the output directory"`.
+- [x] **Step 2:** Run `sbt "codegen/testOnly *GeneratorSpec *OutputSpec"`. Expected: does not compile.
+- [x] **Step 3:** Implement `Generator`, `Output`, `Main.generate` and the `generate` branch of `Main.main`; add the alias; write `TEST/modules/ParamsExample.scala`; produce and review the two golden files as in Task 7.
+- [x] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS. `sbt generateModules` is not run yet.
+- [x] **Step 5:** Commit: `git add build.sbt codegen core/src/test/scala/ua/org/wikimedia/mediawiki4s/modules/ParamsExample.scala && git commit -m "feat: generate a snapshot set and own the output directory"`.
 
 ### Task 9: First generation, round-trip and naming tests
+
+**Status:** done (`d4feea7` the generated files alone, `bcd7d66`, with Task 8's follow-up `6cedff5`; fix `9ccb7cd`, `fa607d2` regenerated, `231d4ab`); reviewed, one fix round; `codegen` 165, `core` 660. 112 generated classes plus the registry and the examples; a second generation changes nothing. Changed: `ParamInfoOracle` already matched templated names and is not modified (R10), so its two cases are regression tests; `GeneratedParamsSpec` also proves that every sensitive parameter is a secret to `ApiRequest.isSecret` (R4) and that `login` and `logout` are not writes (R3), and compares each enumeration's wire values, `typeName`, `values` and each action's request with the snapshot; `ParamMeta` carries `values` and `open`; `limitMax()` and `namespaceAll()` take parentheses. The final round of fixes added a hand-kept table of the 33 write modules and their token types.
 
 **Files:**
 - Create (generated): `GEN/*.scala`, `TEST/modules/generated/ModuleRegistryExamples.scala`
@@ -730,11 +857,11 @@ Expected: about 120 module files, among them `main.json`, `json.json`, `query.js
 **Interfaces:**
 - Consumes: `generateModules` (Task 8), the core snapshot (Task 4), `ParamInfoOracle.violations` and `model.ModuleInfo` (Project 1).
 - Produces: `ua.org.wikimedia.mediawiki4s.modules.generated.ModuleRegistry` and one `{Module}Params` per core module. The hand-written classes of the same names still live in `ua.org.wikimedia.mediawiki4s.modules`; the two packages do not collide, and nothing uses the generated ones yet.
-- `ParamInfoOracle` gains one rule: a parameter name also matches a templated parameter when it equals `prefix + name` with each `{var}` replaced by one or more characters.
+- `ParamInfoOracle` gains one rule: a parameter name also matches a templated parameter when it equals `prefix + name` with each `{var}` replaced by one or more characters. (Changed during execution: the oracle already had this rule, R10; `KIT/ParamInfoOracle.scala` is not modified.)
 
-- [ ] **Step 1:** Run `sbt generateModules`, then `sbt Test/compile`. Expected: one file per module that is neither internal nor a format, plus `ModuleRegistry.scala` and the examples file; everything compiles. A `GenerationError` is fixed where it points (`module-names.tsv`, `open-enums.tsv`), never in generated text. Run `sbt generateModules` again and `git status --short core`. Expected: the second run changes nothing.
-- [ ] **Step 2:** Run `sbt test scalafmtCheckAll`. Expected: PASS. Commit the generated output alone: `git add core/src/main/scala/ua/org/wikimedia/mediawiki4s/modules/generated core/src/test/scala/ua/org/wikimedia/mediawiki4s/modules/generated && git commit -m "chore: generated request sides of the MediaWiki 1.43 core modules"`.
-- [ ] **Step 3: Write the failing tests.** `GeneratedParamsSpec` reads the snapshot from the test classpath: `manifest` = `ujson.read(fx("/core", "manifest"))`; `info(path)` = `upickle.default.read[ModuleInfo](fx("/core/modules", path))`; `generatedPaths` = the manifest's paths whose `info` is not `internal` and whose `group` is not `Some("format")`. `expected(p)` is the wire value of a non-templated or templated parameter by its snapshot type: `Flag` for `boolean`; `"7"` for `integer` and `limit`; `"0"` for `namespace`; `"2026-01-02T03:04:05Z"` for `timestamp`; `"x"` for every other named type; for `OneOf` any option outside `internalvalues`; wrapped in `Multi(Seq(_))` when `multi`, else `Single(_)`. `wireName(p)` is `prefix + name` with `{var}` replaced by `main`.
+- [x] **Step 1:** Run `sbt generateModules`, then `sbt Test/compile`. Expected: one file per module that is neither internal nor a format, plus `ModuleRegistry.scala` and the examples file; everything compiles. A `GenerationError` is fixed where it points (`module-names.tsv`, `open-enums.tsv`), never in generated text. Run `sbt generateModules` again and `git status --short core`. Expected: the second run changes nothing.
+- [x] **Step 2:** Run `sbt test scalafmtCheckAll`. Expected: PASS. Commit the generated output alone: `git add core/src/main/scala/ua/org/wikimedia/mediawiki4s/modules/generated core/src/test/scala/ua/org/wikimedia/mediawiki4s/modules/generated && git commit -m "chore: generated request sides of the MediaWiki 1.43 core modules"`.
+- [x] **Step 3: Write the failing tests.** `GeneratedParamsSpec` reads the snapshot from the test classpath: `manifest` = `ujson.read(fx("/core", "manifest"))`; `info(path)` = `upickle.default.read[ModuleInfo](fx("/core/modules", path))`; `generatedPaths` = the manifest's paths whose `info` is not `internal` and whose `group` is not `Some("format")`. `expected(p)` is the wire value of a non-templated or templated parameter by its snapshot type: `Flag` for `boolean`; `"7"` for `integer` and `limit`; `"0"` for `namespace`; `"2026-01-02T03:04:05Z"` for `timestamp`; `"x"` for every other named type; for `OneOf` any option outside `internalvalues`; wrapped in `Multi(Seq(_))` when `multi`, else `Single(_)`. `wireName(p)` is `prefix + name` with `{var}` replaced by `main`.
   - `"ModuleRegistry" should "list exactly the snapshot's generated modules"`: `ModuleRegistry.modules.map(_.path) shouldBe generatedPaths.sorted`; `ModuleRegistryExamples.all.map(_.path) shouldBe generatedPaths.sorted`.
   - `it should "agree with the snapshot on every flag"`: for each path, `m = ModuleRegistry.get(path).get` and `i = info(path)`: `(m.name, m.prefix, m.generator, m.mustBePosted, m.readRights, m.writeRights, m.deprecated) shouldBe (i.name, i.prefix, i.generator, i.mustbeposted, i.readrights, i.writerights, i.deprecated)`; `m.tokenType shouldBe i.parameters.flatMap(_.tokentype).headOption`; `m.parameters.map(_.wireName) shouldBe (i.parameters ++ i.templatedparameters).map(p => i.prefix + p.name)`; `m.sensitiveNames shouldBe i.parameters.filter(_.sensitive).map(p => i.prefix + p.name).toSet`.
   - `"every generated Params class" should "send each parameter under its wire name with the sample's value"`: for each example, with `i = info(example.path)`, `sent = example.params()`, `all = i.parameters ++ i.templatedparameters`, `uploads` = those of type `upload`, `silent` = those whose type is `OneOf` with no option outside `internalvalues`: `sent.map(_._1).toSet shouldBe (all.toSet -- uploads -- silent).map(wireName)`; `sent.map(_._1).distinct shouldBe sent.map(_._1)`; `example.files().toSet shouldBe uploads.map(wireName).toSet`; and for every sent pair whose parameter is not a `OneOf`, `value shouldBe expected(p)`; for a `OneOf`, the value is a `Single` or a one-element `Multi` (by `multi`) of one of its options.
@@ -744,7 +871,7 @@ Expected: about 120 module files, among them `main.json`, `json.json`, `query.js
   - `"generated names" should "compile and send the wire name for keywords and separators"`: ``CategoryMembersParams().`type`(CategoryMembersParams.Type.Page, CategoryMembersParams.Type.Subcat).toParams shouldBe Vector("cmtype" -> Multi(Seq("page", "subcat")))``; ``QueryParams().`export`().toParams shouldBe Vector("export" -> Flag)``; `CategoryMembersParams().end(Instant.parse("2026-01-02T03:04:05Z")).toParams shouldBe Vector("cmend" -> Single("2026-01-02T03:04:05Z"))`; `ImportParams().toParams shouldBe empty`.
   - `it should "map enum values that are not identifiers"`: `RecentChangesParams.Show.NotMinor.wire shouldBe "!minor"`; `QueryParams.Exportschema.V0_11.wire shouldBe "0.11"`; `ParamInfoParams.Helpformat.None.wire shouldBe "none"`; `AllPagesParams.Prlevel.Empty.wire shouldBe ""`; `EditParams.Contentformat.TextXWiki.wire shouldBe "text/x-wiki"`.
   - `it should "treat an open enum's known value and Other alike through of"`: `EditParams.Contentmodel.of("wikitext") shouldBe EditParams.Contentmodel.Wikitext`; `EditParams.Contentmodel.of("example-model") shouldBe EditParams.Contentmodel.Other("example-model")`; `EditParams.Contentmodel.of("example-model").wire shouldBe "example-model"`; `QueryParams.Prop.Other("extracts").wire shouldBe "extracts"`; `EditParams().tags("a", "b").contentmodel("wikitext").toParams shouldBe Vector("tags" -> Multi(Seq("a", "b")), "contentmodel" -> Single("wikitext"))`; `QueryParams().prop("extracts", QueryParams.Prop.Revisions).toParams shouldBe Vector("prop" -> Multi(Seq("extracts", "revisions")))`.
-  - `it should "send limits, the all specifier and a templated name"`: `CategoryMembersParams().limit(10).limitMax.namespace(0, 14).namespaceAll.toParams shouldBe Vector("cmlimit" -> Single("max"), "cmnamespace" -> Single("*"))`; `RevisionsParams().contentformatSlot("main", RevisionsParams.ContentformatSlot.TextXWiki).toParams shouldBe Vector("rvcontentformat-main" -> Single("text/x-wiki"))`.
+  - `it should "send limits, the all specifier and a templated name"`: `CategoryMembersParams().limit(10).limitMax().namespace(0, 14).namespaceAll().toParams shouldBe Vector("cmlimit" -> Single("max"), "cmnamespace" -> Single("*"))`; `RevisionsParams().contentformatSlot("main", RevisionsParams.ContentformatSlot.TextXWiki).toParams shouldBe Vector("rvcontentformat-main" -> Single("text/x-wiki"))`.
   - `it should "drop a flag that is turned off and replace a value set twice"`: `EditParams().bot().minor().bot(false).title("A").title("B").toParams shouldBe Vector("minor" -> Flag, "title" -> Single("B"))`.
   - `it should "derive the request of an action module and the parameters of a generator"`: `EditParams().title("A").toRequest shouldBe ApiRequest("edit", Vector("title" -> Single("A")), Vector.empty, post = true, write = true, token = Some("csrf"))`; `ParseParams().text("x").toRequest.post shouldBe false`; `LoginParams().password("x").toRequest.post shouldBe true`; `u = UploadParams().filename("Example.png").file("Example.png", "image/png", Array[Byte](1, 2))` has `u.toFiles.map(f => (f.name, f.fileName, f.contentType)) shouldBe Vector(("file", "Example.png", "image/png"))` and `u.toRequest.files should have size 1`; `CategoryMembersParams().title("Category:Example").toGeneratorParams shouldBe Vector("generator" -> Single("categorymembers"), "gcmtitle" -> Single("Category:Example"))`.
   - `it should "send a parameter the snapshot does not have"`: `EditParams().param("captchaid", Single("1")).toParams shouldBe Vector("captchaid" -> Single("1"))`.
@@ -752,12 +879,20 @@ Expected: about 120 module files, among them `main.json`, `json.json`, `query.js
   In `BindingsOracleSpec`, under `"the oracle"`:
   - `it should "accept a templated parameter name and reject an empty variable"`: with `ms = Seq(info("main"), info("query"), info("query+revisions"))`: `violations("query", Vector("rvcontentformat-main" -> Single("text/x-wiki")), ms) shouldBe empty`; `violations("query", Vector("rvcontentformat-" -> Single("text/x-wiki")), ms) should have size 1`.
   - `it should "report a parameter the snapshot no longer has"`: with the `query+revisions` module copied without its `slots` parameter: `violations("query", generated.RevisionsParams().slots(generated.RevisionsParams.Slots.Main).toParams, Seq(info("main"), thatCopy))` has size 1 and its line contains `rvslots` (`generated.` is written out because the hand-written class of the same name exists until Task 10).
-- [ ] **Step 4:** Run `sbt "core/testOnly *GeneratedParamsSpec *GeneratedNamesSpec *BindingsOracleSpec"`. Expected: the templated cases fail (the oracle rejects `rvcontentformat-main`); a name in `GeneratedNamesSpec` that stock 1.43 does not have fails to compile. For such a name, read the snapshot file and use a value it has for the same rule; the rule under test does not change.
-- [ ] **Step 5:** Add the templated rule to `ParamInfoOracle`. If the round-trip test still fails for a module, the generator is wrong: fix it in `codegen`, run `sbt "codegen/test"`, commit the generator, regenerate, and commit the generated files alone.
-- [ ] **Step 6:** Run `sbt test testkit/compile scalafmtCheckAll`. Expected: PASS.
-- [ ] **Step 7:** Commit: `git add core/src/test testkit && git commit -m "test: every generated request side round-trips against the snapshot"`.
+- [x] **Step 4:** Run `sbt "core/testOnly *GeneratedParamsSpec *GeneratedNamesSpec *BindingsOracleSpec"`. Expected: the templated cases fail (the oracle rejects `rvcontentformat-main`) (changed during execution: the oracle already accepts it, R10); a name in `GeneratedNamesSpec` that stock 1.43 does not have fails to compile. For such a name, read the snapshot file and use a value it has for the same rule; the rule under test does not change.
+- [x] **Step 5:** Add the templated rule to `ParamInfoOracle` (changed during execution: nothing to add, R10). If the round-trip test still fails for a module, the generator is wrong: fix it in `codegen`, run `sbt "codegen/test"`, commit the generator, regenerate, and commit the generated files alone.
+- [x] **Step 6:** Run `sbt test testkit/compile scalafmtCheckAll`. Expected: PASS.
+- [x] **Step 7:** Commit: `git add core/src/test testkit && git commit -m "test: every generated request side round-trips against the snapshot"`.
+
+### Task 9a: Plain outside names in generated enums (added during execution; decided by the owner)
+
+**Status:** done (`b5c171f` the generator, test-first; `1aab24f` the regenerated files alone); review clean (a compile probe with 27 colliding case names in closed and open enums); `codegen` 163.
+
+The repository owner asked whether the generated classes need `_root_.java.lang.String` and `_root_.scala.Array`. They were the defensive qualification of rule 7 of "Enum value to case": no stock value collides with `String` or `Array`, while `none`, `vector` and `boolean` do occur as values. The owner chose to emit plain types unless they collide (R14). Inside a generated enum's body and companion, an outside name (`String`, `Array`, and any other the body uses) is now written plainly unless one of that enum's own case names (`Other` and `OtherValue` included) is that simple name; only then, and only in that enum, is the name written from `_root_`. The decision is per name and per enum, and an enum's body changes shape when a colliding value appears. The regeneration changed only enum-body lines of 94 files; the one real enum that keeps a qualified name is `ParseParams.Useskin`, which has a case `Vector`.
 
 ### Task 10: Replace the hand-written request sides
+
+**Status:** done (`9a6df98`, `50d7753`); review clean (a wire-level probe of the whole public surface, before and after: not one HTTP request differs); `core` 662. The ten hand-written params classes are exports of the generated ones and no scripted parameter map changed; `Edit` and `Upload` build on `params.toRequest`, so their requests carry `post = true` (the transport was already POST); the oracle reads `snapshots/core/` through `CoreSnapshot` with the same 65 checks and found no violation against stock 1.43; 13 recorded `paraminfo` files were deleted and 5 kept for the model specs. Changed: `rvtag` stays out of `Revisions`' enumeration-only list, because `paraminfo` does not mark it single-page-only (R5 listed it); the `urlwidth`/`urlheight` check moved into the `ImageInfo` binding (R5); derived setters are `limitMax()` and `namespaceAll()`.
 
 **Files:**
 - Modify: every file of Task 1, Step 3 under `MAIN/modules/`; their call sites in `MAIN`, `TEST`, `cats`, `zio`, `pekko`; `TEST/modules/BindingsOracleSpec.scala`
@@ -782,15 +917,17 @@ Expected: about 120 module files, among them `main.json`, `json.json`, `query.js
 
   The response-side objects, their signatures towards users (`CategoryMembers(title)`, `EmbeddedIn(title)`, `Revisions.history`, `wiki.pages.save`, …) and every scripted parameter map in the tests stay as they are. A hand-written `…Params` class that is not a module of the snapshot (a helper) is left alone and listed in the commit message.
 
-- [ ] **Step 1:** For each class of Task 1, Step 3, check that `GEN/` has a file of the same name (`ls core/src/main/scala/ua/org/wikimedia/mediawiki4s/modules/generated | grep -c Params`, then one `ls` per name). A missing one means the name file disagrees with the hand-written spelling: fix `module-names.tsv`, run `sbt generateModules`, commit the generator file and the generated files in two commits.
-- [ ] **Step 2:** In each binding file, delete the hand-written class and its companion and add `export generated.{Module}Params` after the imports. Run `sbt Test/compile` and fix each error by the table above, in main code first. Tests that pinned a hand-written `toParams` keep their expected vectors and change only the calls that build them.
-- [ ] **Step 3:** Build the request of each write binding (`Edit`, `Upload`, any other that Project 3 added) on `params.toRequest`. Run `sbt test`. Expected: every scripted test passes with its parameter maps unchanged.
-- [ ] **Step 4: The oracle reads the snapshot.** In `BindingsOracleSpec`, change only the loader: `modules(names*)` maps a name to itself when `/core/modules/{name}.json` exists (`main`, `json`, `paraminfo`, `edit`) and to `query+{name}` otherwise, and reads `ModuleInfo` from that file. Every binding line stays. Run `sbt "core/testOnly *BindingsOracleSpec"`. Expected: PASS. A violation now means the binding sends something stock MediaWiki 1.43 does not know: that is a real finding against the minimum version, fixed in the binding (drop the value, or send it only on request), never by keeping the old fixture.
-- [ ] **Step 5:** Run `ls core/src/main/scala/ua/org/wikimedia/mediawiki4s/modules/*.scala` and check that every binding object in that list has at least one line in `BindingsOracleSpec`; add the missing ones. Run `git grep -n "paraminfo\"" -- core/src/test cats zio pekko` and delete the files under `RES/paraminfo/` that nothing loads any more (the model tests of `TEST/model/ParamInfoSpec.scala` keep theirs).
-- [ ] **Step 6:** Run `grep -rnE "^final class [A-Za-z]+Params" core/src/main/scala/ua/org/wikimedia/mediawiki4s/modules --include=*.scala | grep -v /generated/`. Expected: no output, or only helpers that are not modules. Run `sbt test scalafmtCheckAll`, then `sbt generateModules` and `git status --short`. Expected: PASS; generation changes nothing.
-- [ ] **Step 7:** Commit: `git add core cats zio pekko && git commit -m "refactor: request sides of the bindings come from the generated classes"`.
+- [x] **Step 1:** For each class of Task 1, Step 3, check that `GEN/` has a file of the same name (`ls core/src/main/scala/ua/org/wikimedia/mediawiki4s/modules/generated | grep -c Params`, then one `ls` per name). A missing one means the name file disagrees with the hand-written spelling: fix `module-names.tsv`, run `sbt generateModules`, commit the generator file and the generated files in two commits.
+- [x] **Step 2:** In each binding file, delete the hand-written class and its companion and add `export generated.{Module}Params` after the imports. Run `sbt Test/compile` and fix each error by the table above, in main code first. Tests that pinned a hand-written `toParams` keep their expected vectors and change only the calls that build them.
+- [x] **Step 3:** Build the request of each write binding (`Edit`, `Upload`, any other that Project 3 added) on `params.toRequest`. Run `sbt test`. Expected: every scripted test passes with its parameter maps unchanged.
+- [x] **Step 4: The oracle reads the snapshot.** In `BindingsOracleSpec`, change only the loader: `modules(names*)` maps a name to itself when `/core/modules/{name}.json` exists (`main`, `json`, `paraminfo`, `edit`) and to `query+{name}` otherwise, and reads `ModuleInfo` from that file. Every binding line stays. Run `sbt "core/testOnly *BindingsOracleSpec"`. Expected: PASS. A violation now means the binding sends something stock MediaWiki 1.43 does not know: that is a real finding against the minimum version, fixed in the binding (drop the value, or send it only on request), never by keeping the old fixture.
+- [x] **Step 5:** Run `ls core/src/main/scala/ua/org/wikimedia/mediawiki4s/modules/*.scala` and check that every binding object in that list has at least one line in `BindingsOracleSpec`; add the missing ones. Run `git grep -n "paraminfo\"" -- core/src/test cats zio pekko` and delete the files under `RES/paraminfo/` that nothing loads any more (the model tests of `TEST/model/ParamInfoSpec.scala` keep theirs).
+- [x] **Step 6:** Run `grep -rnE "^final class [A-Za-z]+Params" core/src/main/scala/ua/org/wikimedia/mediawiki4s/modules --include=*.scala | grep -v /generated/`. Expected: no output, or only helpers that are not modules. Run `sbt test scalafmtCheckAll`, then `sbt generateModules` and `git status --short`. Expected: PASS; generation changes nothing.
+- [x] **Step 7:** Commit: `git add core cats zio pekko && git commit -m "refactor: request sides of the bindings come from the generated classes"`.
 
 ### Task 11: Link-style prop bindings
+
+**Status:** done (`acc298d`, fix `fa155fa`); reviewed, one fix round; `core` 702. Changed (R13): `PageCategory` and `LangLink` were not written; `Categories` and `LangLinks` take a `Fields` selection with rows read by field name; `LangLinks.url` is optional (MediaWiki's REL1_43 source sets it only for a title it can resolve), and the final round of fixes made `langname` and `autonym` optional too (`""` for a code without a name); the two fixtures were recorded with two GETs and the default User-Agent (R6). Task 12b rewrote the five bindings on the shared helpers, and the final round of fixes made `Links`, `Templates` and `Images` send the limit `max` also when the caller's params have none.
 
 **Files:**
 - Create: `MAIN/model/PageLink.scala`, `MAIN/modules/{Links,Templates,Images,Categories,LangLinks}.scala`
@@ -825,9 +962,10 @@ Expected: about 120 module files, among them `main.json`, `json.json`, `query.js
   object LangLinks:
     def apply(params: LangLinksParams = LangLinksParams().limitMax): PropModule["langlinks", Vector[LangLink]]
   ```
+  (Changed during execution, R13: no `PageCategory` or `LangLink`. `Categories` has the fields `title` (`ns`, `title`), `sortkey` (`sortkey`, `sortkeyprefix`), `timestamp` and the flag `hidden`; `LangLinks` has `link` (`lang`, `title`) and the optional `url`, `langname` and `autonym`; each has a `default`, `apply()`, `apply(fields)` and `apply(fields, params)`, and the selection, not the params' `prop`, decides `clprop` and `llprop`. `Links`, `Templates` and `Images` take `XParams()` as their default and send the limit `max` unless the params set one; `Categories.generator` defaults to `CategoriesParams().limitMax()`.)
 - Rules: `params` is `params.toParams`; `decode` reads the array under the module's name on the page object, an absent key being no items; `merge` appends the later items; `generator` gives `params.toGeneratorParams`. A JSON `null` and an absent key are both `None`.
 
-- [ ] **Step 1: Record the fixtures** (network once; `MEDIAWIKI4S_USER_AGENT` holds the operator's agent):
+- [x] **Step 1: Record the fixtures** (network once; `MEDIAWIKI4S_USER_AGENT` holds the operator's agent) (changed during execution, R6: two GETs with exactly the `UserAgent.Default` string, at least 6 seconds apart, raw answers outside the repository and deleted after sanitising):
 
 ```bash
 q() { curl -sS --get -A "${MEDIAWIKI4S_USER_AGENT:?set an operator User-Agent}" https://www.mediawiki.org/w/api.php \
@@ -842,24 +980,27 @@ q > core/src/test/resources/links/plain.json
 ```
 
 Sanitise both files by hand, keeping every key and the structure: the existing page becomes `"pageid": 101, "ns": 12, "title": "Help:Example"`, the missing one `"title": "Missing page"`; links `{"ns": 0, "title": "Example one"}` and `{"ns": 12, "title": "Help:Example two"}`; templates `Template:Example one`, `Template:Example two` (ns 10); images `File:Example one.png`, `File:Example two.png` (ns 6); categories `Category:Example one`, `Category:Example two` (ns 14) with, in `full.json`, `"sortkey": "4558414d504c45"`, `"sortkeyprefix": ""`, `"timestamp": "2026-01-02T03:04:05Z"`, and `hidden` `false` then `true`; langlinks `{"lang": "de", "title": "Hilfe:Beispiel"}` and `{"lang": "fr", "title": "Aide:Exemple"}` with, in `full.json`, `"url": "https://de.example.org/wiki/Hilfe:Beispiel"`, `"langname": "German"`, `"autonym": "Deutsch"` and the French counterparts; every value of `continue` becomes `"101|x"` except the key `continue` itself; `normalized` entries are removed. Read both files once more for any name, id or host that is not listed here.
-- [ ] **Step 2: Write the failing tests.** `page(fixture)` = the object of `fx("/links", fixture)` under `query.pages` whose `pageid` is 101; `missing(fixture)` = the one with `missing`.
+- [x] **Step 2: Write the failing tests.** `page(fixture)` = the object of `fx("/links", fixture)` under `query.pages` whose `pageid` is 101; `missing(fixture)` = the one with `missing`.
   - `"Links" should "name its module and yield prefixed parameters"`: `Links().name shouldBe "links"`; `Links().params shouldBe Vector("pllimit" -> Single("max"))`; `Links(LinksParams().limit(2).namespace(0)).params shouldBe Vector("pllimit" -> Single("2"), "plnamespace" -> Multi(Seq("0")))`.
   - `it should "decode links, and none for a page without the key"`: `Links().decode(page("full")) shouldBe Vector(PageLink(0, "Example one"), PageLink(12, "Help:Example two"))`; `Links().decode(missing("full")) shouldBe empty`.
   - `it should "append the later fragment on merge"`: `Links().merge(Vector(PageLink(0, "A")), Vector(PageLink(0, "B"))) shouldBe Vector(PageLink(0, "A"), PageLink(0, "B"))`.
   - `it should "be usable as a generator"`: `Links.generator(LinksParams().limit(5)).generatorParams shouldBe Vector("generator" -> Single("links"), "gpllimit" -> Single("5"))`.
   - `"Templates and Images" should "decode their own key"`: `Templates().name shouldBe "templates"`; `Templates().decode(page("full")).map(_.title) shouldBe Vector("Template:Example one", "Template:Example two")`; `Images().decode(page("full")) shouldBe Vector(PageLink(6, "File:Example one.png"), PageLink(6, "File:Example two.png"))`; `Templates.generator().generatorParams.head shouldBe "generator" -> Single("templates")`; `Images().params shouldBe Vector("imlimit" -> Single("max"))`.
+  - (Changed during execution, R13: the two "read the requested properties and leave the others empty" cases below became, for `Categories` and for `LangLinks` each, "read exactly the selected fields", "ask for the props its selection needs and no other", "not compile a read of a field that was not selected" and "fail loudly when a selected field is missing from a row"; the oracle lines check full selections, `Categories(all)` and `LangLinks(all)`.)
   - `"Categories" should "read the requested properties and leave the others empty"`: `Categories().decode(page("full")) shouldBe Vector(PageCategory(14, "Category:Example one", Some("4558414d504c45"), Some(""), Some(Instant.parse("2026-01-02T03:04:05Z")), Some(false)), PageCategory(14, "Category:Example two", Some("4558414d504c45"), Some(""), Some(Instant.parse("2026-01-02T03:04:05Z")), Some(true)))`; `Categories().decode(page("plain")) shouldBe Vector(PageCategory(14, "Category:Example one", None, None, None, None), PageCategory(14, "Category:Example two", None, None, None, None))`.
   - `"LangLinks" should "read the requested properties and leave the others empty"`: `LangLinks().decode(page("full")).head shouldBe LangLink("de", "Hilfe:Beispiel", Some("https://de.example.org/wiki/Hilfe:Beispiel"), Some("German"), Some("Deutsch"))`; `LangLinks().decode(page("plain")) shouldBe Vector(LangLink("de", "Hilfe:Beispiel", None, None, None), LangLink("fr", "Aide:Exemple", None, None, None))`.
   - `"wiki.query" should "run Links as a prop of a page"`: script `Step.api("action" -> "query", "prop" -> "links", "titles" -> "Help:Example|Missing page", "pllimit" -> "max")(Reply.json("""{"batchcomplete":true,"query":{"pages":[{"pageid":101,"ns":12,"title":"Help:Example","links":[{"ns":0,"title":"Example one"}]},{"ns":0,"title":"Missing page","missing":true}]}}"""))`: for `r = wiki.query.titles(Seq("Help:Example", "Missing page")).prop(Links()).pages.all`: `r.collect { case PageResult.Found(id, _, title, p, _) => (id, title, p.links) } shouldBe Vector((101L, "Help:Example", Vector(PageLink(0, "Example one"))))`; `r should contain(PageResult.Missing(Some("Missing page"), None))`; `backend.assertExhausted()`.
   - `it should "take Links as a generator"`: `wiki.query.generator(Links.generator(LinksParams().limit(5))).requests(50).map(_.params) shouldBe Vector(Vector("generator" -> Single("links"), "gpllimit" -> Single("5")))`.
 
   In `BindingsOracleSpec`, add under `"every binding"`: `check(ApiRequest("query", ("prop" -> Multi(Seq(m.name))) +: m.params), "query", m.name) shouldBe empty` for `m` in `Links(LinksParams().limit(2).namespace(0, 1).dir(LinksParams.Dir.Descending))`, `Templates()`, `Images()`, `Categories(CategoriesParams().prop(CategoriesParams.Prop.Hidden, CategoriesParams.Prop.Sortkey, CategoriesParams.Prop.Timestamp))`, `LangLinks(LangLinksParams().prop(LangLinksParams.Prop.Autonym, LangLinksParams.Prop.Langname, LangLinksParams.Prop.Url))`; and `ParamInfoOracle.generatorViolations(g.generatorParams, modules(name).head, modules("query").head) shouldBe empty` for `(g, name)` in `(Links.generator(), "links")`, `(Templates.generator(), "templates")`, `(Images.generator(), "images")`, `(Categories.generator(), "categories")`.
-- [ ] **Step 3:** Run `sbt "core/testOnly *LinkModulesSpec"`. Expected: does not compile.
-- [ ] **Step 4:** Implement the models and the five objects, each a `PropModule` written the way `MAIN/modules/CategoryInfo.scala` is; `generator` is a `GeneratorModule` whose `generatorParams` is `params.toGeneratorParams`.
-- [ ] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
-- [ ] **Step 6:** Commit: `git add core && git commit -m "feat: fixed-tier links, templates, images, categories and langlinks"`.
+- [x] **Step 3:** Run `sbt "core/testOnly *LinkModulesSpec"`. Expected: does not compile.
+- [x] **Step 4:** Implement the models and the five objects, each a `PropModule` written the way `MAIN/modules/CategoryInfo.scala` is; `generator` is a `GeneratorModule` whose `generatorParams` is `params.toGeneratorParams`.
+- [x] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
+- [x] **Step 6:** Commit: `git add core && git commit -m "feat: fixed-tier links, templates, images, categories and langlinks"`.
 
 ### Task 12: User list bindings
+
+**Status:** done (`9923555`, fix `b74769c`); reviewed, one fix round; `core` 705; the live spec passed once with the default User-Agent. Changed (R13): there is no `User` or `UserContribution` case class; `Users`, `AllUsers` and `UserContribs` take `Fields` selections; `UserLookup[+R]` has `Found(user: R)`, `MissingName`, `MissingId` and `Invalid`; `AllUsers.active` pairs each row with its recent actions (`ActiveUser`); `registration` reads `""`, null and absent as `None`; `UserBlock` has an optional id and blocker and is detected by `blockexpiry`; a contribution's size is the field `bytes` (the label `size` is reserved) and, like `sizediff`, optional (MediaWiki's REL1_43 source); the final round of fixes made `UserContribs`' `userid` optional (0 for an IP contributor). The live spec is `ListModulesIntegrationSpec`; the recordings took four GETs with the default agent and the blocked account was made by hand (R6).
 
 **Files:**
 - Create: `MAIN/model/User.scala`, `MAIN/model/UserContribution.scala`, `MAIN/modules/{Users,AllUsers,UserContribs}.scala`
@@ -913,16 +1054,17 @@ Sanitise both files by hand, keeping every key and the structure: the existing p
     def apply(params: UserContribsParams): ListModule[UserContribution]
     def byUser(user: String): ListModule[UserContribution]     // UserContribsParams().user(user).limitMax
   ```
+  (Changed during execution, R13: no `User` or `UserContribution`. `model/User.scala` holds `UserBlock(id: Option[Long], by: Option[String], reason: String, timestamp: Instant, expiry: String)`, `UserLookup[+R]` (`Found(user: R)`, `MissingName(name)`, `MissingId(userId)`, `Invalid(name)`) and `ActiveUser[+R](user: R, recentActions: Int)`. `Users` has the fields `identity` (`userid`, `name`), `editcount`, `registration` (optional), `groups`, `implicitgroups`, `rights`, the flag `emailable`, `gender` and `block` (optional), with `apply(params, fields)`, `byNames(names)` and `byNames(names, fields)`; `AllUsers` reuses the fields `auprop` knows, with `apply()`, `apply(fields)`, `apply(fields, params)` and `active(fields, params)`; `UserContribs` has `user` (`userid` optional, `user`), `ids` (`parentid` optional), `title`, `timestamp`, `flags` (`newpage`, `minor`, `top`), `comment` (`comment` optional, `commenthidden`), `size` (the field `bytes`, optional), `sizediff` (optional) and `tags`, with `apply(params, fields)`, `byUser(user)` and `byUser(user, fields)`. In `users`, an item with `missing` is `MissingName` or `MissingId` by the key it carries, and a block is detected by `blockexpiry`.)
 - Rules: each object is `ListModule(name, params.toParams)(item)` (Project 2), which gives the request `ApiRequest("query", ("list" -> Single(name)) +: params)` and no items for an absent `query` or list key. In `users`, an item with `invalid` is `Invalid(name)`, one with `missing` is `Missing(name, userid)`, any other is `Found`. `block` is present when the item has `blockid`, read from `blockid`, `blockedby`, `blockreason`, `blockedtimestamp`, `blockexpiry`. `Users.byNames` sends `ususers` and, when props are given, `usprop`; its by-name `params` throw `IllegalArgumentException` for no name and for more than `MaxNames`, so the failure is inside `F`.
 
-- [ ] **Step 1: Record the fixtures** with the `curl` options of Task 11 against `https://test.wikipedia.org/w/api.php`:
+- [x] **Step 1: Record the fixtures** with the `curl` options of Task 11 against `https://test.wikipedia.org/w/api.php` (changed during execution, R6: at most four GETs with the `UserAgent.Default` string: `allusers` with the props, `users` by one name with `NoSuchUserXyz12345` and `<bad>`, `users` by id, and the contributions; `allusers_plain.json` derived by hand from `allusers.json`; the blocked account made by hand from a found item, not fetched; `centralids` not named, R8):
   - `allusers.json`: `list=allusers`, `aulimit=2`, `auwitheditsonly=1`, `auactiveusers=1`, `auprop=blockinfo|editcount|groups|implicitgroups|registration|rights`.
   - `allusers_plain.json`: `list=allusers`, `aulimit=2`.
   - `lookup.json`: `list=users`, `usprop=blockinfo|editcount|emailable|gender|groups|implicitgroups|registration|rights`, `ususers=` one name from `allusers.json`, one blocked account found with `list=blocks&bklimit=1&bkprop=user`, `NoSuchUserXyz12345`, and `<bad>`; then a second request with `ususerids=999999999` whose single item is appended to the `users` array of the first.
   - `contribs.json`: `list=usercontribs`, `ucuser=` the same name, `uclimit=2`, `ucprop=comment|flags|ids|size|sizediff|tags|timestamp|title`.
 
   Sanitise by hand, keeping keys and structure. Users in order of appearance: `ExampleUser` (id 1001, `editcount` 42, `registration` `2020-01-02T03:04:05Z`, `groups` and `implicitgroups` `["*", "user", "autoconfirmed"]`, `rights` `["read", "edit"]`, `emailable` true, `gender` `"unknown"`, `recentactions` 3 where present), `ExampleBot` (id 1002, `editcount` 7, `registration` `null` if the recording has an account without a date, else `2021-01-02T03:04:05Z`), the blocked account `ExampleBlocked` (id 1003, `blockid` 5, `blockedby` `ExampleAdmin`, `blockedbyid` 1004, `blockreason` `Example reason`, `blockedtimestamp` `2026-01-02T03:04:05Z`, `blockexpiry` `infinite`), the missing name `NoSuchUser`, the invalid name `<bad>`, the missing id `999999999`. Contributions: `userid` 1001, `user` `ExampleUser`, `pageid` 101 and 102, `revid` 5002 and 5001, `parentid` 5000 and 0, titles `Example page` (ns 0) and `Talk:Example page` (ns 1), timestamps `2026-01-02T03:04:05Z` and `2026-01-01T03:04:05Z`, comments `Example edit` and `Example edit two`, `size` 120 and 20, `sizediff` 100 and 20, `tags` `[]` and `["mw-undo"]`, flags `new` false then true, `minor` true then false, `top` true then false. Continuation values become `"x"` except the key `continue` itself. Remove `centralids`, `attachedlocal` and any other key that only an extension adds. Read each file once more for anything real.
-- [ ] **Step 2: Write the failing tests.** `backend = ScriptedBackend.sync(steps*)`, `wiki = Wiki(TestWiki.config, backend)`; `example` = `User(1001L, "ExampleUser", Some(42L), Some(Instant.parse("2020-01-02T03:04:05Z")), Some(List("*", "user", "autoconfirmed")), Some(List("*", "user", "autoconfirmed")), Some(List("read", "edit")), Some(true), Some("unknown"), None, None)`.
+- [x] **Step 2: Write the failing tests.** (Changed during execution, R13: every scripted request below stays, with `usprop`, `auprop` and `ucprop` taken from the selection, and the assertions read rows by field name instead of comparing `User(…)` and `UserContribution(…)`; compile-time cases show that an unselected field and a duplicate selection do not compile, and one case per module that a row lacking a selected required field fails naming it.) `backend = ScriptedBackend.sync(steps*)`, `wiki = Wiki(TestWiki.config, backend)`; `example` = `User(1001L, "ExampleUser", Some(42L), Some(Instant.parse("2020-01-02T03:04:05Z")), Some(List("*", "user", "autoconfirmed")), Some(List("*", "user", "autoconfirmed")), Some(List("read", "edit")), Some(true), Some("unknown"), None, None)`.
   - `"Users" should "tell found, missing and invalid users apart"`: script `Step.api("action" -> "query", "list" -> "users", "ususers" -> "ExampleUser|ExampleBlocked|NoSuchUser|<bad>", "usprop" -> "editcount|groups")(Reply.fixture("/userlists", "lookup"))` for `Users.byNames(Seq("ExampleUser", "ExampleBlocked", "NoSuchUser", "<bad>"), UsersParams.Prop.Editcount, UsersParams.Prop.Groups)`: for `result = wiki.pager(…).all`: `result should contain(UserLookup.Found(example))`; `result.collect { case UserLookup.Found(u) if u.block.isDefined => (u.name, u.block) } shouldBe Vector(("ExampleBlocked", Some(UserBlock(5L, Some("ExampleAdmin"), Some("Example reason"), Some(Instant.parse("2026-01-02T03:04:05Z")), Some("infinite")))))`; `result should contain(UserLookup.Missing(Some("NoSuchUser"), None))`; `result should contain(UserLookup.Invalid("<bad>"))`; `result should contain(UserLookup.Missing(None, Some(999999999L)))`; `backend.assertExhausted()`.
   - `it should "send no usprop when no prop is asked for"`: `Users.byNames(Seq("ExampleUser")).request.params shouldBe Vector("list" -> Single("users"), "ususers" -> Multi(Seq("ExampleUser")))`.
   - `it should "fail inside the pager for no name and for more than 50, sending nothing"`: `wiki.pager(Users.byNames(Nil))` does not throw; its `.all` and the `.all` for `(1 to 51).map(i => s"ExampleUser$i")` throw `IllegalArgumentException`; `backend.sent shouldBe empty`.
@@ -933,13 +1075,15 @@ Sanitise both files by hand, keeping every key and the structure: the existing p
 
   In `BindingsOracleSpec`: `check(call.request, "query", name) shouldBe empty` for `Users.byNames(Seq("ExampleUser"), UsersParams.Prop.Editcount, UsersParams.Prop.Groups, UsersParams.Prop.Blockinfo)` with `users`, `AllUsers(AllUsersParams().limit(5).witheditsonly().prop(AllUsersParams.Prop.Editcount))` with `allusers`, and `UserContribs.byUser("ExampleUser")` with `usercontribs`.
 
-  `FixedTierIntegrationSpec`, every case `taggedAs Integration`, on `Wiki("test.wikipedia.org")`: `wiki.pager(AllUsers(AllUsersParams().limit(3))).take(3)` has 3 users, each with `userId > 0`; `wiki.pager(Users.byNames(Seq("NoSuchUserXyz12345"))).all shouldBe Vector(UserLookup.Missing(Some("NoSuchUserXyz12345"), None))`; `wiki.query.titles(Seq("Main Page")).prop(Links()).pages.take(1)` is one `Found` page whose `props.links` is not empty.
-- [ ] **Step 3:** Run `sbt "core/testOnly *UserModulesSpec"`. Expected: does not compile.
-- [ ] **Step 4:** Implement the models and the three objects.
-- [ ] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS; the integration cases are skipped.
-- [ ] **Step 6:** Commit: `git add core && git commit -m "feat: fixed-tier users, allusers and usercontribs"`.
+  `FixedTierIntegrationSpec` (changed during execution: `ListModulesIntegrationSpec`, with `AllUsers(Users.identity, AllUsersParams().limit(3))` and `UserLookup.MissingName("NoSuchUserXyz12345")`), every case `taggedAs Integration`, on `Wiki("test.wikipedia.org")`: `wiki.pager(AllUsers(AllUsersParams().limit(3))).take(3)` has 3 users, each with `userId > 0`; `wiki.pager(Users.byNames(Seq("NoSuchUserXyz12345"))).all shouldBe Vector(UserLookup.Missing(Some("NoSuchUserXyz12345"), None))`; `wiki.query.titles(Seq("Main Page")).prop(Links()).pages.take(1)` is one `Found` page whose `props.links` is not empty.
+- [x] **Step 3:** Run `sbt "core/testOnly *UserModulesSpec"`. Expected: does not compile.
+- [x] **Step 4:** Implement the models and the three objects.
+- [x] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: PASS; the integration cases are skipped.
+- [x] **Step 6:** Commit: `git add core && git commit -m "feat: fixed-tier users, allusers and usercontribs"`.
 
 ### Task 12a: Accounts as records
+
+**Status:** done (`8b04f39`); review clean; `core` 708. Changed (R8, R13): `Users.recordFields` (`identity ++ registration ++ editcount`) and a pure `Users.toRecord(row: recordFields.Row)`, since there is no `model.User`; `globalId` is `None`, so Step 1 was dropped and is left unchecked; the test decodes the `ExampleUser` item of the `lookup` fixture, adds a row without a registration date and a compile-time case that a row of another selection is refused; the commit was staged by path.
 
 **Files:**
 - Modify: `MAIN/modules/Users.scala`, `TEST/modules/UserModulesSpec.scala`
@@ -955,11 +1099,23 @@ Sanitise both files by hand, keeping every key and the structure: the existing p
 - Rule: `AccountRecord(user.name, localId = Some(user.userId), globalId = None, registered = user.registration, editCount = user.editCount)`. Whether `list=users` can also return the global id (a `centralids` property) is checked against the snapshot in Step 1; if it can, add the generated prop to the lookup, read the id into `globalId`, and extend the test, otherwise leave `globalId` to `GlobalUserInfo.toRecord` of Project 5.
 
 - [ ] **Step 1:** Run `grep -c centralids snapshots/core/modules/query+users.json`. Expected: a number; `0` means the stock wiki's `usprop` has no such value and `globalId` stays `None` here.
-- [ ] **Step 2: Write the failing test** `"Users.toRecord" should "carry the local id and leave the global id open"`: `Users.toRecord(User(1001L, "ExampleUser", Some(42L), Some(Instant.parse("2020-01-02T03:04:05Z")), None, None, None, None, None, None, None)) shouldBe AccountRecord("ExampleUser", Some(1001L), None, Some(Instant.parse("2020-01-02T03:04:05Z")), Some(42L))`.
-- [ ] **Step 3:** Run `sbt "core/testOnly *UserModulesSpec"`. Expected: does not compile. Implement. Run again. Expected: PASS.
-- [ ] **Step 4:** Commit: `git add -A core && git commit -m "feat: users as account records"`.
+- [x] **Step 2: Write the failing test** `"Users.toRecord" should "carry the local id and leave the global id open"`: `Users.toRecord(User(1001L, "ExampleUser", Some(42L), Some(Instant.parse("2020-01-02T03:04:05Z")), None, None, None, None, None, None, None)) shouldBe AccountRecord("ExampleUser", Some(1001L), None, Some(Instant.parse("2020-01-02T03:04:05Z")), Some(42L))`.
+- [x] **Step 3:** Run `sbt "core/testOnly *UserModulesSpec"`. Expected: does not compile. Implement. Run again. Expected: PASS.
+- [x] **Step 4:** Commit: `git add -A core && git commit -m "feat: users as account records"`.
+
+### Task 12b: Shared helpers for the bindings, lookups on generated classes, and refusals (added during execution)
+
+**Status:** done (`b5af260` the generator, `e0aa5b7` the regenerated files alone, `8d90602` the helpers and bindings, `311dfab` the refusals); review clean (the wire-level probe of Task 10, extended to the newer bindings: 107 requests identical before and after outside the listed refusals; public signatures compared); `codegen` 167, `core` 736.
+
+The reviews of Tasks 10, 11 and 12 asked for this before the next project adds many more modules on the same pattern. It changed no request the library sends for input that was accepted before, except where a refusal is listed.
+
+- **Lookups on generated classes.** Every generated class has `get(wireName): Option[ParamValue]` and `contains(wireName): Boolean`, read from the vector `toParams` returns; both are reserved member names. The bindings' private lookups (`has` in `Revisions` and `ImageInfo`, the file-name reader in `Upload`) use them.
+- **One helper file for the repeated binding code.** `MAIN/modules/BindingSupport.scala` (package-private) holds the limit default (`sized`), the prop parameter of a selection (`propParameter`), prop modules of array rows (`SelectedRows`) and of fixed rows (`FixedRows`, whose failures name the key for every malformed shape), the list module of a selection (`selectedList`), and parameter names from `{Module}Params.meta`. Every existing spec of the bindings passed unchanged and no public signature changed; deliberate variations (`Revisions` refusing enumeration parameters, `Info` decoding a page-level row) were kept.
+- **Refusals, inside `F` and before anything is sent:** a caller's `{prefix}continue` in the prop form of every prop binding (the query engine owns continuation; a list binding keeps it, where it works as a starting point); a selection that names a prop value its module's generated metadata lacks, unless the params name that value in their own prop; `Upload` params, in all three forms, that carry a file part set with the generated setters or set `async` or `checkstatus`, and params without a `filename` in `Upload.file` and `Upload.chunk` (the binding silently dropped such a part, could not read a queued answer, or sent an empty file name). The final round of fixes extended the file-name refusal to `Upload.publish` and refused `stash` in `Upload.file` and `Upload.publish`.
 
 ### Task 13: CI: regenerate-and-diff, and the scheduled refresh
+
+**Status:** done (`9d5a10e`; fix `e7d80a4`, `e532934`; the final round of fixes changed the refresh again in `5b12cb4`); reviewed, one fix round; `codegen` 169; `actionlint` and `shellcheck` report nothing; the refresh workflow has never run. Changed: `Snapshot refresh` has the manual trigger only (R7), and its header comment and `CONTRIBUTING.md` say which `schedule` lines the owner adds after enabling the repository setting; the `generated` job runs on Temurin 21, the JDK major of local generation; Step 2 ran in a throw-away clone, not on a branch (untouched: exit 0; a hand edit of a generated file: exit 1; a changed snapshot value without regeneration: exit 1). Step 6 is the owner's and was not done.
 
 **Files:**
 - Modify: `.github/workflows/build.yml`
@@ -968,7 +1124,7 @@ Sanitise both files by hand, keeping every key and the structure: the existing p
 **Interfaces:**
 - Produces: job `generated` (id and name) in the `Build` workflow; workflow `Snapshot refresh` with one job `refresh`; branch `snapshot-refresh`.
 
-- [ ] **Step 1: Job `generated`** in `build.yml`, next to `build`, with the same triggers, `permissions: contents: read`, the same pinned actions and Java setup, `timeout-minutes: 30`, checkout with `persist-credentials: false`, no secret, no container:
+- [x] **Step 1: Job `generated`** in `build.yml`, next to `build`, with the same triggers, `permissions: contents: read`, the same pinned actions and Java setup, `timeout-minutes: 30`, checkout with `persist-credentials: false`, no secret, no container:
   1. `sbt -Dsbt.color=false generateModules`
   2. A step that fails on any difference:
 
@@ -980,9 +1136,9 @@ Sanitise both files by hand, keeping every key and the structure: the existing p
     exit 1
   fi
   ```
-- [ ] **Step 2: Prove the job can fail**, locally, on a throw-away branch, with the job's two commands. Commit a hand edit of `GEN/EditParams.scala` (one changed string literal) and run them. Expected: exit 1, with that file in the listing, because the generator restored it. Reset the branch, commit a changed `type` value in `snapshots/core/modules/edit.json` without regenerating, and run them again. Expected: exit 1, with `EditParams.scala` in the listing. Delete the branch; nothing from it is kept.
-- [ ] **Step 3: Workflow `snapshot-refresh.yml`.**
-  - `on:` `schedule` with `cron: "17 4 * * 1"`, and `workflow_dispatch`. `concurrency` group `snapshot-refresh`.
+- [x] **Step 2: Prove the job can fail**, locally, on a throw-away branch, with the job's two commands. Commit a hand edit of `GEN/EditParams.scala` (one changed string literal) and run them. Expected: exit 1, with that file in the listing, because the generator restored it. Reset the branch, commit a changed `type` value in `snapshots/core/modules/edit.json` without regenerating, and run them again. Expected: exit 1, with `EditParams.scala` in the listing. Delete the branch; nothing from it is kept.
+- [x] **Step 3: Workflow `snapshot-refresh.yml`.**
+  - `on:` `schedule` with `cron: "17 4 * * 1"`, and `workflow_dispatch`. `concurrency` group `snapshot-refresh`. (Changed during execution, R7: `workflow_dispatch` only; the `schedule` lines are in the header comment for the owner to add.)
   - `permissions:` `contents: write`, `pull-requests: write`, `actions: write`. No `secrets.` reference anywhere in the file; `GH_TOKEN: ${{ github.token }}` on the steps that call `gh`.
   - Job `refresh`, `runs-on: ubuntu-latest`, `timeout-minutes: 45`. Checkout of `main` (credentials kept: this is the one workflow that pushes), Java and sbt as in `build.yml`.
   - Steps, in order: `scripts/mediawiki-container.sh up`; `MEDIAWIKI4S_CONTAINER=1 MEDIAWIKI4S_CONTAINER_URL="$(scripts/mediawiki-container.sh url)" sbt -Dsbt.color=false "snapshotParamInfo core"`; `scripts/mediawiki-container.sh down` (`if: always()`); `sbt -Dsbt.color=false generateModules`; a step that sets `changed=true` when `git status --porcelain` prints anything; `sbt -Dsbt.color=false Test/compile` with `continue-on-error: true` and an `id`, only when changed.
@@ -1012,25 +1168,29 @@ Sanitise both files by hand, keeping every key and the structure: the existing p
   ```
 
   `COMPILE_OUTCOME` is the `outcome` of the compile step.
+
+  (Changed during execution: the script above is not what runs. The checkout keeps no credential and only the push is authenticated; `permissions` are set on the job; the crawled version is checked to be a single version token before anything is committed; only `snapshots/` and the generated directories that each `set.json` names are staged, and any other change stops the step; each git command's output is captured in its own assignment, so a failing git command stops the step; a branch that holds a commit whose author or committer is not the workflow's identity is not overwritten, and the push uses `--force-with-lease` on the commit that check saw; the open pull request is found with `gh pr list --state open`.)
   - Header comment of the file, in the style of `private-strings.yml`, saying: what the job does; that the commit identity is a made-up one on `example.org` and the message and pull-request text are fixed strings, a version number and file statistics, so nothing personal can enter them; that a pull request opened with the default token starts no `pull_request` workflow, which is why the job dispatches `Build` and `Private strings` on the branch itself; that `Private strings` then checks the whole tree with the list it alone can read; and that a failed compile is reported in the pull request, where a person fixes the hand-written side.
-- [ ] **Step 4:** Run `python3 -c 'import sys,yaml; [yaml.safe_load(open(f)) for f in sys.argv[1:]]' .github/workflows/build.yml .github/workflows/snapshot-refresh.yml` (or `actionlint` when installed) and `grep -n "secrets\." .github/workflows/snapshot-refresh.yml .github/workflows/build.yml`. Expected: both files parse; the grep prints nothing.
-- [ ] **Step 5:** Commit: `git add .github/workflows && git commit -m "ci: fail on stale generated code and refresh the paraminfo snapshot weekly"`.
+- [x] **Step 4:** Run `python3 -c 'import sys,yaml; [yaml.safe_load(open(f)) for f in sys.argv[1:]]' .github/workflows/build.yml .github/workflows/snapshot-refresh.yml` (or `actionlint` when installed) and `grep -n "secrets\." .github/workflows/snapshot-refresh.yml .github/workflows/build.yml`. Expected: both files parse; the grep prints nothing. (Changed during execution: `actionlint` and `shellcheck` were run on every workflow and on each extracted script, and the commit step was simulated in a throw-away clone against a local bare remote.)
+- [x] **Step 5:** Commit: `git add .github/workflows && git commit -m "ci: fail on stale generated code and refresh the paraminfo snapshot weekly"` (changed during execution: "… and add a manual snapshot refresh workflow").
 - [ ] **Step 6:** After the branch is pushed (ask the owner first), confirm that `generated` runs and passes on the pull request, and start `Snapshot refresh` once by hand from the Actions page once it is on `main`. Expected: it ends without a pull request when nothing changed. Ask the owner to add `generated` to the ruleset's required checks; that setting is not changed from here.
 
 ### Task 14: Documentation
 
-**Files:**
-- Modify: `CLAUDE.md`, `CONTRIBUTING.md`
+**Status:** done (`2c166dc`; the final round of fixes corrected it in `0f99e03`); review clean (about 200 claims checked against the code); no code changed. Changed: the documentation describes the code as it is, with the flagship call copied from `FlagshipSpec`; the task also brought the design's contract sections and the Project 5 plan into line, as the repository's rule for contract changes requires; "Adding a New API Action" states the rule for response types; the Known-gaps line about `wltoken` was not written (R11) and lines were added for what this project left open; `Snapshot refresh` is described as started by hand.
 
-- [ ] **Step 1: `CLAUDE.md`.**
+**Files:**
+- Modify: `CLAUDE.md`, `CONTRIBUTING.md` (changed during execution: also the design's contract sections and the Project 5 plan)
+
+- [x] **Step 1: `CLAUDE.md`.**
   - **Build & Development Commands:** add `sbt generateModules` (regenerate the request sides from `snapshots/`, then format) and `MEDIAWIKI4S_CONTAINER=1 sbt "snapshotParamInfo core"` (crawl the container into `snapshots/core/`).
   - **Modules:** add `codegen` (unpublished; reads `snapshots/{set}/`, writes `modules/generated/`; depends on no project).
   - **Layering:** request sides are generated (`modules/generated/{Module}Params.scala`, `ModuleRegistry`), never edited; a binding file exports its class (`export generated.{Module}Params`) and holds the hand-written response side; `ModuleMeta.request` derives `post`, `write` and `token`.
   - **Adding a New API Action** becomes: (1) confirm the module is in `snapshots/core/modules/`, or refresh the snapshot; (2) run `sbt generateModules` when the snapshot or a name file changed, and commit the generated files alone; (3) write the response side in `modules/{Module}.scala` with `export generated.{Module}Params`, a model under `model/`, sanitised fixtures, a scripted spec, and a line in `BindingsOracleSpec`. No change to `Wiki`, no stream code, no hand-written parameter class.
   - **Testing:** the golden test of the generator (`codegen`), `GeneratedParamsSpec` (every class against the snapshot), the oracle against the snapshot, the `generated` CI job.
-  - **Known gaps:** closed enums and required parameters reflect stock MediaWiki 1.43 (use `param(wireName, value)` for anything newer or added by an extension); a sensitive parameter of a query submodule (`wltoken`) goes out by GET unless the caller sets `post` (action modules are covered by `toRequest`); extension modules and Wikimedia snapshots are Project 5; `Users.byNames` takes at most 50 names.
-- [ ] **Step 2: `CONTRIBUTING.md`.** New section "Generated code" after "CI":
-  - What is generated, from what, by which command; that generated files and snapshot files are never edited by hand and are committed apart from other changes; the two hand-kept files and their formats; that the CI job `generated` regenerates and fails on a difference; that `Snapshot refresh` runs weekly and opens a pull request from the branch `snapshot-refresh`.
+  - **Known gaps:** closed enums and required parameters reflect stock MediaWiki 1.43 (use `param(wireName, value)` for anything newer or added by an extension); a sensitive parameter of a query submodule (`wltoken`) goes out by GET unless the caller sets `post` (action modules are covered by `toRequest`) (changed during execution, R11: not written, because it is false: the pipeline forces POST for any parameter whose name can hold a secret, whatever built the request; the line "Enum-valued parameters are plain strings until Project 4 generates them" was removed); extension modules and Wikimedia snapshots are Project 5; `Users.byNames` takes at most 50 names.
+- [x] **Step 2: `CONTRIBUTING.md`.** New section "Generated code" after "CI":
+  - What is generated, from what, by which command; that generated files and snapshot files are never edited by hand and are committed apart from other changes; the two hand-kept files and their formats; that the CI job `generated` regenerates and fails on a difference; that `Snapshot refresh` runs weekly and opens a pull request from the branch `snapshot-refresh` (changed during execution, R7: it is started by hand until the owner adds the schedule).
   - Procedure "MediaWiki added or changed a parameter":
     1. `scripts/mediawiki-container.sh up`, then `MEDIAWIKI4S_CONTAINER=1 sbt "snapshotParamInfo core"`. Read `git diff snapshots/`: it is the upstream change. A non-empty `droppedKeys` in the manifest means MediaWiki added a key: decide in `Snapshot.scala` whether it is kept.
     2. `sbt generateModules`. Read the diff of the generated files: an added method breaks nothing; a removed or retyped one is a break for users and goes into the change notes.
@@ -1040,16 +1200,88 @@ Sanitise both files by hand, keeping every key and the structure: the existing p
     6. A parameter that only a newer MediaWiki has is sent with `param(wireName, value)` until the minimum version moves.
   - "A second snapshot set": a directory `snapshots/{set}/` with a `set.json` (its own `package`, `output`, `testOutput`, `registry`, `source` and `moduleSources`), then `sbt "snapshotParamInfo {set} {endpoint}"` with `MEDIAWIKI4S_USER_AGENT` set, then `sbt generateModules`. The generator and the `generated` job pick the set up without a change.
   - In "CI", add the job `generated` and the workflow `Snapshot refresh`.
-- [ ] **Step 3:** Run `grep -n "generateModules\|snapshotParamInfo" CLAUDE.md CONTRIBUTING.md | wc -l`. Expected: at least 6.
-- [ ] **Step 4:** Commit: `git add CLAUDE.md CONTRIBUTING.md && git commit -m "docs: generation workflow and the parameter-change procedure"`.
+- [x] **Step 3:** Run `grep -n "generateModules\|snapshotParamInfo" CLAUDE.md CONTRIBUTING.md | wc -l`. Expected: at least 6.
+- [x] **Step 4:** Commit: `git add CLAUDE.md CONTRIBUTING.md && git commit -m "docs: generation workflow and the parameter-change procedure"`.
 
 ### Task 15: Full verification
 
-- [ ] **Step 1:** Run `sbt clean compile test scalafmtCheckAll`. Expected: every suite in `core`, `codegen`, `cats`, `zio`, `pekko` passes offline; `testkit` compiles; no formatting error.
-- [ ] **Step 2: Regenerate and diff.** Run `sbt generateModules`, then `git status --porcelain`. Expected: no output.
-- [ ] **Step 3:** Run `MEDIAWIKI4S_INTEGRATION=1 sbt test` with `MEDIAWIKI4S_USER_AGENT` set to an operator agent. Expected: the `Integration` cases pass, those of `FixedTierIntegrationSpec` included.
-- [ ] **Step 4:** With the container up, run `MEDIAWIKI4S_CONTAINER=1 MEDIAWIKI4S_CONTAINER_URL="$(scripts/mediawiki-container.sh url)" sbt "snapshotParamInfo core"`, then `git status --porcelain snapshots`. Expected: "nothing changed" and no output (the snapshot is reproducible, date included).
-- [ ] **Step 5:** Run `git grep -nE "mediawiki4s\.codegen|dependsOn\(codegen" -- core testkit cats zio pekko build.sbt` and `git grep -n "\"limit\":" -- snapshots/core/modules`. Expected: the first prints only the `mainClass` line of `build.sbt`; the second prints nothing (no snapshot file stores the session's `limit`).
-- [ ] **Step 6:** Stage what the steps above changed, if anything, by path (`git add build.sbt codegen core snapshots testkit .github CLAUDE.md CONTRIBUTING.md`) and run `python3 scripts/check-private-strings.py --staged`. Expected: no hit. A hit is fixed in the file, never bypassed and never quoted.
-- [ ] **Step 7:** Run `python3 scripts/check-private-strings.py --range origin/main..HEAD`. Expected: no file or message hit from this plan's commits.
-- [ ] **Step 8:** Commit what Step 6 staged, if anything: `git commit -m "chore: generation verification fixes"`.
+**Status:** done as checks with no commits, at `e532934`, before the final round of fixes: `sbt clean compile test testkit/compile scalafmtCheckAll scalafmtSbtCheck` passed (`codegen` 169, `core` 736, `cats` 11, `zio` 11, `pekko` 5, no warning); `sbt generateModules` left the tree unchanged; a fresh container crawl reported "122 modules of MediaWiki 1.43.13; dropped keys: none; unchanged" and the container was removed; no project depends on `codegen`; no snapshot file stores `limit`; the private-strings checks of the range and of the whole tree were clean, and nothing was left to commit. Step 3, the whole `Integration` suite with an operator's User-Agent, is the owner's, as in the earlier projects, and was not run; the one live spec this project added was run once by its task with the default agent.
+
+- [x] **Step 1:** Run `sbt clean compile test scalafmtCheckAll`. Expected: every suite in `core`, `codegen`, `cats`, `zio`, `pekko` passes offline; `testkit` compiles; no formatting error.
+- [x] **Step 2: Regenerate and diff.** Run `sbt generateModules`, then `git status --porcelain`. Expected: no output.
+- [ ] **Step 3:** Run `MEDIAWIKI4S_INTEGRATION=1 sbt test` with `MEDIAWIKI4S_USER_AGENT` set to an operator agent. Expected: the `Integration` cases pass, those of `FixedTierIntegrationSpec` (changed during execution: `ListModulesIntegrationSpec`) included.
+- [x] **Step 4:** With the container up, run `MEDIAWIKI4S_CONTAINER=1 MEDIAWIKI4S_CONTAINER_URL="$(scripts/mediawiki-container.sh url)" sbt "snapshotParamInfo core"`, then `git status --porcelain snapshots`. Expected: "nothing changed" and no output (the snapshot is reproducible, date included).
+- [x] **Step 5:** Run `git grep -nE "mediawiki4s\.codegen|dependsOn\(codegen" -- core testkit cats zio pekko build.sbt` and `git grep -n "\"limit\":" -- snapshots/core/modules`. Expected: the first prints only the `mainClass` line of `build.sbt`; the second prints nothing (no snapshot file stores the session's `limit`).
+- [x] **Step 6:** Stage what the steps above changed, if anything, by path (`git add build.sbt codegen core snapshots testkit .github CLAUDE.md CONTRIBUTING.md`) and run `python3 scripts/check-private-strings.py --staged`. Expected: no hit. A hit is fixed in the file, never bypassed and never quoted.
+- [x] **Step 7:** Run `python3 scripts/check-private-strings.py --range origin/main..HEAD`. Expected: no file or message hit from this plan's commits.
+- [x] **Step 8:** Commit what Step 6 staged, if anything: `git commit -m "chore: generation verification fixes"`.
+
+## Incident
+
+During the review of Task 13's round of fixes, a reviewing agent ran GitHub CLI's credential helper while probing offline how the workflow authenticates, and the machine's stored GitHub token was printed into that agent's output. It reached no repository file and was not used. The owner revoked the authorisation the same day, so the printed token is no longer valid. Reviewers' instructions and the project's Claude Code settings (`.claude/settings.json`, committed in `b323c99`, and the local settings) now forbid commands that print a stored credential.
+
+## Deferred minor findings
+
+None blocked the merge. Most are carried in the Project 5 plan's "Carried from Project 4"; the others are recorded here only.
+
+Generator:
+
+- `Snapshot.read` rejects a whole number above 2^53 (a `max` of PHP's integer maximum would stop it; stock 1.43 has none), a non-string `source` throws an untyped exception, the unchanged check ignores `set` and `source`, a `null` default reads as `"null"` and one of 1e15 or more as `1.0E15`, and a missing `name` or `type` throws without naming the module. Recorded here; the next plan carries the check of each file's `path` and of the manifest.
+- `Snapshot.write` accepts two module paths that differ only in case. Carried to the next plan.
+- A crawl message prints the endpoint as given, userinfo included, and the loopback pattern accepts octets above 255. Recorded here; the crawler's bounds and the escaping of a wiki's text in its messages are carried to the next plan.
+- `ModuleNames.parse` accepts two paths with one name and a name in `ReservedTypes` (two modules of one set with one class name still stop the generator), and `ReservedMembers` has no case-class members (the generated classes are plain). Recorded here.
+- No direct test shows that the identifier guard refuses `_`, `$`, `a b` or an invisible code point (it does refuse them). Recorded here.
+- The fixed-point loop of the golden-set test does not assert that exactly seven module files exist, and no test asserts the order in which sets are processed. Recorded here.
+- `max` for limits and the generator prefix `g` are literals of the Scala emitter, not facts of the language-neutral model. Carried to the next plan.
+- `ApiModel.tokenTypeOf` falls back to the token type of the first parameter that has one (`createaccount`'s `createtoken`), which `ModuleMeta.request` never sends. Carried to the next plan.
+- The test that mirrors `Pipeline.SessionActions` cannot notice a name added there whose module has no token-typed `token` parameter; such a name changes no generated byte. Recorded here.
+
+Generated code:
+
+- No test in `ModuleMetaSpec` covers a non-sensitive parameter whose name is secret by the name rule (the pipeline's specs cover it). Recorded here.
+- `ParamMeta.open` is pinned in one direction only: a closed enumeration marked open, or an enumeration that `open-enums.tsv` opens generated closed, fails no test. Carried to the next plan and listed in `CLAUDE.md`'s Known gaps.
+- A set's registry and examples are each one initialiser, which a set of a few thousand modules would not compile. Carried to the next plan and listed in Known gaps.
+- Generation must run on the JDK major that CI uses (Temurin 21), because the generator works by the JDK's Unicode tables. Carried to the next plan and listed in Known gaps.
+- Java sees a union-typed variadic setter as `Serializable...`, a required multi-value argument as `Seq` and an enum case as `X.Type$.Page`, and an exported class's JVM name is in `modules.generated`. For the Java facade of the design's "Later modules"; the next plan carries the package name.
+- A later hand-written type with the name of an exported params class would clash with the export. Recorded here.
+- `Revisions.EnumerationOnly` is kept by hand, because the snapshot drops the `info` key that marks `singlepageonly`. Carried to the next plan and listed in Known gaps.
+
+Bindings:
+
+- The limit `max` is still not sent for a caller's params without a limit in `Categories.generator(params)`, `UserContribs.apply(params, fields)`, `CategoryMembers(params)` and `EmbeddedIn(params)`; `Users.apply` and `UserContribs.apply` take the params first while the other selection bindings take the fields first; some bindings use default arguments where others use overloads. Carried to the next plan.
+- `ImageInfo`'s prop form lets `iistart` and `iiend` through while `Revisions` refuses its enumeration parameters, and the history forms accept a caller's `{prefix}continue` as a starting point. Recorded here.
+- `ImageInfo`'s refusal of a width below 1 keeps the prefix `requirement failed:`, unlike the other refusals. Recorded here.
+- `Users.MaxNames` is 50 although a session with `apihighlimits` may send 500, and `Users.apply(params, fields)` does not check the count. Listed in Known gaps.
+- A non-numeric `blockid` reads as no id, `UserContribs.default` has an inferred type, and the compile-time case of `Users.toRecord` asserts only that the message includes "Required". Recorded here.
+- `Info.default` reads as `Option` values the server always sends for an existing page, because the engine decodes the fragments of pages that end up missing. Listed in Known gaps as a candidate for the next project.
+
+Session:
+
+- `PipelineTestingSpec`'s assertions carry no message. Recorded here.
+- Unchanged from Project 3 and documented there: a request in a new generation that fails its assertion before the repair records the uncured mark can start a second login; a restarted first attempt with a snapshot taken during a login sends its edit without `assertuser`; how a real wiki answers a csrf token fetched during a login is unverified.
+
+CI:
+
+- `Snapshot refresh` is one job; before a schedule is enabled it is to be split into a read-only job and one that only commits, pushes and opens the pull request, with the container image pinned by digest. Carried to the next plan.
+- Two comment lines of `snapshot-refresh.yml` (the first and the 26th) are longer than 100 characters. Recorded here.
+
+Documentation:
+
+- The design and this plan still use the illustrative `offset-dir` → `offsetDir`; no parameter of the core snapshot has a separator outside a template (`CLAUDE.md` now uses `fromtext-{slot}` → `fromtextSlot`). Recorded here.
+- `CLAUDE.md`'s Known gap and the workflow's comment say only that the generator escapes characters by the JDK's Unicode tables, narrower than `CONTRIBUTING.md` (word splitting, capitalisation, the identifier check and escaping). Recorded here.
+- The Project 5 plan's Task 8, Step 3 still says to move the body of `GeneratedParamsSpec`, while its interface line keeps the `core`-specific cases out. Left for that task.
+
+## Open questions for the owner
+
+- GitHub CLI needs a new `gh auth login` after the authorisation was revoked; until then the branch cannot be pushed, the pull request opened or its CI checks seen, so the project cannot land.
+- Enable "Allow GitHub Actions to create and approve pull requests" (Settings, Actions, General, Workflow permissions); until then a run of `Snapshot refresh` that finds changes pushes its branch and fails when it opens the pull request.
+- Rulesets: no rule may block the workflow's token from creating or updating the branch `snapshot-refresh`; add `generated`, `build` and `private-strings` to the required checks; enable dismissal of stale approvals on new pushes (or require approval of the most recent push). Until they are set, nothing requires `generated` to pass before a merge.
+- Start `Snapshot refresh` once by hand from `main` (expected: it ends without a pull request when nothing changed); it has never run, so its container and commit steps are unproven on a hosted runner.
+- The `schedule` lines (`cron: "17 4 * * 1"`, in the workflow's header comment) are the owner's to add, after the split into two jobs and the image digest carried to the next plan; until then the refresh runs only by hand.
+- Do the account names of maintainers inside cited public repository URLs in `docs/research/` fall under the privacy rule? They were kept; deciding otherwise changes four files.
+- Are the parentheses on `limitMax()` and `namespaceAll()` wanted? Either way it is a one-line generator change and a regeneration, best decided before the first release fixes the public surface.
+- The full live-test run (`MEDIAWIKI4S_INTEGRATION=1 sbt test`) with an operator's User-Agent (Task 15, Step 3) is the owner's; until it runs, `ListModulesIntegrationSpec` has passed only once, with the default agent.
+- The Docker daemon started on the development machine stayed running through this project for the container crawls. Is that acceptable for later projects, or should it be stopped after each use?
+- `core`'s class files grew about threefold with the generated classes (at Task 9: 427 files and 2.0 MB before, 1,484 files and 6.4 MB after, enums dominating; a clean compile of `core` from 15 s to 26 s). Is that acceptable for the published artifact? A question for the publication plan.
+- Carried from Project 3 and not closed here: should `WikiConfig.anonymousWrites` default to `false`, as implemented, or to `true`; should a run against a real OAuth 2 wiki be arranged before the first release; and should a project be planned for adoption through other languages (a Java facade, generated clients, a GraalVM tool)? This project added the language-neutral model such clients need but scheduled nothing. The open questions of Project 2 stay with its plan.
+- The owner's ideas recorded during this project (an explorer with code snippets and reports; export to DuckDB with Parquet, or to MariaDB when hosted; charts published to wikis; a command-line front end on decline; terminal UI libraries) are in the design's "Later modules" and in `docs/research/`; nothing is scheduled.
