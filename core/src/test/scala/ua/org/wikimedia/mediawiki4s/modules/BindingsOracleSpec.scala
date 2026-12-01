@@ -203,6 +203,26 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
       ) shouldBe empty
     }
 
+    val allUserFields = Users.identity ++ Users.editcount ++ Users.registration ++ Users.groups ++
+      Users.implicitgroups ++ Users.rights ++ Users.emailable ++ Users.gender ++ Users.block
+    val allAllUsersFields = Users.identity ++ Users.editcount ++ Users.registration ++
+      Users.groups ++ Users.implicitgroups ++ Users.rights ++ Users.block
+    val allContribFields = UserContribs.user ++ UserContribs.ids ++ UserContribs.title ++
+      UserContribs.timestamp ++ UserContribs.flags ++ UserContribs.comment ++ UserContribs.size ++
+      UserContribs.sizediff ++ UserContribs.tags
+    Seq(
+      (Users.byNames(Seq("ExampleUser"), allUserFields).request, "users"),
+      (Users.byNames(Seq("ExampleUser")).request, "users"),
+      (
+        AllUsers(allAllUsersFields, AllUsersParams().limit(5).witheditsonly()).request,
+        "allusers"
+      ),
+      (AllUsers.active(Users.identity).request, "allusers"),
+      (AllUsers().request.continued(c("aufrom")), "allusers"),
+      (UserContribs.byUser("ExampleUser", allContribFields).request, "usercontribs"),
+      (UserContribs.byUser("ExampleUser").request.continued(c("uccontinue")), "usercontribs")
+    ).foreach((r, name) => check(r, "query", name) shouldBe empty)
+
     check(ParamInfo("query+revisions").request, "paraminfo") shouldBe empty
 
     val siteInfoRequests = Seq(

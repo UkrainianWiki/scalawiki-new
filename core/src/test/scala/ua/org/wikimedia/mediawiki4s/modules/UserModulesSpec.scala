@@ -1,0 +1,349 @@
+package ua.org.wikimedia.mediawiki4s.modules
+
+import java.time.Instant
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
+import scala.compiletime.testing.typeCheckErrors
+import ua.org.wikimedia.mediawiki4s.Wiki
+import ua.org.wikimedia.mediawiki4s.api.ApiResponse
+import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Flag, Multi, Single}
+import ua.org.wikimedia.mediawiki4s.model.{ActiveUser, UserBlock, UserLookup}
+import ua.org.wikimedia.mediawiki4s.testkit.*
+
+class UserModulesSpec extends AnyFlatSpec with Matchers:
+
+  private val timestamp = Instant.parse("2026-01-02T03:04:05Z")
+  private val standard = Vector("*", "user", "autoconfirmed")
+
+  private def reply(name: String) = Reply.fixture("/userlists", name)
+
+  private def response(json: String): ApiResponse = ApiResponse(ujson.read(json), Nil, None, true)
+
+  private val everyUser = Users.identity ++ Users.editcount ++ Users.registration ++
+    Users.groups ++ Users.implicitgroups ++ Users.rights ++ Users.emailable ++ Users.gender ++
+    Users.block
+
+  private val everyContribution = UserContribs.user ++ UserContribs.ids ++ UserContribs.title ++
+    UserContribs.timestamp ++ UserContribs.flags ++ UserContribs.comment ++ UserContribs.size ++
+    UserContribs.sizediff ++ UserContribs.tags
+
+  private val lookupNames = Seq("ExampleUser", "ExampleBlocked", "NoSuchUser", "<bad>")
+
+  "Users" should "tell found, missing and invalid users apart" in {
+    val backend = ScriptedBackend.sync(
+      Step.api(
+        "action" -> "query",
+        "list" -> "users",
+        "ususers" -> lookupNames.mkString("|"),
+        "usprop" -> "blockinfo|editcount|groups"
+      )(reply("lookup"))
+    )
+    val wiki = Wiki(TestWiki.config, backend)
+    val fields = Users.identity ++ Users.editcount ++ Users.groups ++ Users.block
+    val result = wiki.pager(Users.byNames(lookupNames, fields)).all
+    val found = result.collect { case UserLookup.Found(row) => row }
+    found.map(r => (r.userid, r.name, r.editcount, r.groups, r.block)) shouldBe Vector(
+      (1001L, "ExampleUser", 42L, standard, None),
+      (
+        1003L,
+        "ExampleBlocked",
+        3L,
+        standard,
+        Some(UserBlock(5L, "ExampleAdmin", "Example reason", timestamp, "infinite"))
+      )
+    )
+    result should contain(UserLookup.MissingName("NoSuchUser"))
+    result should contain(UserLookup.Invalid("<bad>"))
+    result should contain(UserLookup.MissingId(999999999L))
+    result should have size 5
+    backend.assertExhausted()
+  }
+
+  it should "read every field of a full selection" in {
+    val list = Users.byNames(lookupNames, everyUser)
+    val decoded = list.decodeBatch(response(Fixtures.load("/userlists", "lookup")))
+    val first = decoded.collect { case UserLookup.Found(r) => r }.head
+    (first.userid, first.name, first.editcount, first.registration, first.rights) shouldBe
+      (
+        1001L,
+        "ExampleUser",
+        42L,
+        Some(Instant.parse("2020-01-02T03:04:05Z")),
+        Vector("read", "edit")
+      )
+    (first.implicitgroups, first.emailable, first.gender) shouldBe (standard, true, "unknown")
+  }
+
+  it should "read a registration the wiki does not have as None" in {
+    val list = Users.byNames(Seq("ExampleBot"), Users.identity ++ Users.registration)
+    val decoded = list.decodeBatch(
+      response(
+        """{"batchcomplete":true,"query":{"users":[{"userid":1002,"name":"ExampleBot","registration":null}]}}"""
+      )
+    )
+    decoded.collect { case UserLookup.Found(r) => (r.userid, r.registration) } shouldBe
+      Vector((1002L, None))
+  }
+
+  it should "send no usprop for the default selection" in {
+    Users.byNames(Seq("ExampleUser")).request.params shouldBe
+      Vector("list" -> Single("users"), "ususers" -> Multi(Seq("ExampleUser")))
+    Users
+      .byNames(Seq("A"), Users.identity ++ Users.gender ++ Users.editcount)
+      .request
+      .params shouldBe
+      Vector(
+        "list" -> Single("users"),
+        "usprop" -> Multi(Seq("editcount", "gender")),
+        "ususers" -> Multi(Seq("A"))
+      )
+    val ignored = UsersParams().users("A").prop(UsersParams.Prop.Rights)
+    Users(ignored, Users.identity).request.params.map(_._1) should not contain "usprop"
+  }
+
+  it should "fail inside the pager for no name and for more than 50, sending nothing" in {
+    val backend = ScriptedBackend.sync()
+    val wiki = Wiki(TestWiki.config, backend)
+    val none = wiki.pager(Users.byNames(Nil))
+    val many = wiki.pager(Users.byNames((1 to 51).map(i => s"ExampleUser$i")))
+    an[IllegalArgumentException] should be thrownBy none.all
+    an[IllegalArgumentException] should be thrownBy many.all
+    Users.byNames((1 to 50).map(i => s"ExampleUser$i")).params.size shouldBe 1
+    backend.sent shouldBe empty
+  }
+
+  it should "fail loudly, naming the field, for a found user without a selected field" in {
+    val list = Users.byNames(Seq("ExampleUser"), Users.identity ++ Users.editcount)
+    val thrown = the[NoSuchElementException] thrownBy list.decodeBatch(
+      response("""{"query":{"users":[{"userid":1001,"name":"ExampleUser"}]}}""")
+    )
+    thrown.getMessage should include("editcount")
+  }
+
+  it should "not compile a read of a field that was not selected or a duplicate selection" in {
+    typeCheckErrors(
+      """Users.byNames(Seq("A")).decodeBatch(response("{}")).collect { case UserLookup.Found(r) => r.editcount }"""
+    ).head.message should include("value editcount is not a member of")
+    typeCheckErrors("Users.identity ++ Users.identity") should not be empty
+    typeCheckErrors("Users.editcount ++ Users.editcount") should not be empty
+  }
+
+  "AllUsers" should "decode users with the default and with a full selection" in {
+    val plain = ScriptedBackend.sync(
+      Step.api("action" -> "query", "list" -> "allusers", "aulimit" -> "max")(
+        reply("allusers_plain")
+      )
+    )
+    Wiki(TestWiki.config, plain)
+      .pager(AllUsers())
+      .step(None)
+      .items
+      .map(r => (r.userid, r.name)) shouldBe Vector((1001L, "ExampleUser"), (1002L, "ExampleBot"))
+    plain.assertExhausted()
+
+    val full = ScriptedBackend.sync(
+      Step.api(
+        "action" -> "query",
+        "list" -> "allusers",
+        "aulimit" -> "2",
+        "auwitheditsonly" -> "",
+        "auactiveusers" -> "",
+        "auprop" -> "editcount|groups|registration"
+      )(reply("allusers"))
+    )
+    val module = AllUsers.active(
+      Users.identity ++ Users.editcount ++ Users.groups ++ Users.registration,
+      AllUsersParams().limit(2).witheditsonly()
+    )
+    val items = Wiki(TestWiki.config, full).pager(module).step(None).items
+    items.map(_.recentActions) shouldBe Vector(3, 2)
+    val first: ActiveUser[?] = items.head
+    items.head.user.editcount shouldBe 42L
+    items.head.user.groups.size shouldBe 3
+    items(1).user.registration shouldBe Some(Instant.parse("2021-01-02T03:04:05Z"))
+    first.recentActions shouldBe 3
+    full.assertExhausted()
+  }
+
+  it should "read an account without a registration date as None and every shared field" in {
+    val list = AllUsers(AllUsers.identity ++ AllUsers.registration ++ AllUsers.block)
+    val rows = list.decodeBatch(
+      response(
+        """{"query":{"allusers":[{"userid":1,"name":"ExampleUser","registration":null},
+          |{"userid":2,"name":"ExampleBlocked","registration":"2020-01-02T03:04:05Z","blockid":5,
+          |"blockedby":"ExampleAdmin","blockedbyid":1004,"blockreason":"Example reason",
+          |"blockedtimestamp":"2026-01-02T03:04:05Z","blockexpiry":"infinite"}]}}""".stripMargin
+      )
+    )
+    rows.map(r => (r.name, r.registration, r.block.map(_.id))) shouldBe
+      Vector(
+        ("ExampleUser", None, None),
+        ("ExampleBlocked", Some(Instant.parse("2020-01-02T03:04:05Z")), Some(5L))
+      )
+    list.params.map(_._1).toSet shouldBe Set("aulimit", "auprop")
+    list.params.toMap.apply("auprop") shouldBe Multi(Seq("blockinfo", "registration"))
+  }
+
+  it should "follow the continuation" in {
+    val params = Seq("action" -> "query", "list" -> "allusers", "aulimit" -> "max")
+    val backend = ScriptedBackend.sync(
+      Step.api(params*)(reply("allusers_plain")),
+      Step.api((params ++ Seq("aufrom" -> "x", "continue" -> "-||"))*)(
+        Reply.json("""{"batchcomplete":true,"query":{"allusers":[]}}""")
+      )
+    )
+    Wiki(TestWiki.config, backend).pager(AllUsers()).all should have size 2
+    backend.assertExhausted()
+  }
+
+  it should "give no users and surface the warning on a wiki without the module" in {
+    val backend = ScriptedBackend.sync(
+      Step.api("action" -> "query", "list" -> "allusers", "aulimit" -> "max")(
+        Reply.fixture("/warnings", "unrecognizedvalues")
+      )
+    )
+    val batch = Wiki(TestWiki.config, backend).pager(AllUsers()).step(None)
+    batch.items shouldBe empty
+    batch.next shouldBe None
+    batch.warnings.map(_.code) shouldBe List("unrecognizedvalues")
+    backend.assertExhausted()
+  }
+
+  it should "send active users with a limit unless the params have one" in {
+    AllUsers.active(Users.identity).params shouldBe
+      Vector("aulimit" -> Single("max"), "auactiveusers" -> Flag)
+    AllUsers.active(Users.identity, AllUsersParams().limit(3)).params.toMap.get("aulimit") shouldBe
+      Some(Single("3"))
+  }
+
+  it should "fail loudly for an active user without recent actions and for a missing field" in {
+    val thrown = the[NoSuchElementException] thrownBy AllUsers
+      .active(Users.identity)
+      .decodeBatch(response("""{"query":{"allusers":[{"userid":1,"name":"ExampleUser"}]}}"""))
+    thrown.getMessage should include("recentactions")
+    val missing = the[NoSuchElementException] thrownBy AllUsers(Users.identity ++ Users.editcount)
+      .decodeBatch(response("""{"query":{"allusers":[{"userid":1,"name":"ExampleUser"}]}}"""))
+    missing.getMessage should include("editcount")
+  }
+
+  it should "not compile a read of a field that was not selected" in {
+    typeCheckErrors("AllUsers().decodeBatch(response(\"{}\")).head.editcount").head.message should
+      include("value editcount is not a member of")
+    typeCheckErrors(
+      "AllUsers.active(Users.identity).decodeBatch(response(\"{}\")).head.user.groups"
+    ).head.message should include("value groups is not a member of")
+    typeCheckErrors("AllUsers.editcount ++ Users.editcount") should not be empty
+  }
+
+  "UserContribs" should "decode the selected fields" in {
+    val backend = ScriptedBackend.sync(
+      Step.api(
+        "action" -> "query",
+        "list" -> "usercontribs",
+        "ucuser" -> "ExampleUser",
+        "uclimit" -> "max",
+        "ucprop" -> "comment|flags|ids|size|sizediff|tags|timestamp|title"
+      )(reply("contribs"))
+    )
+    val rows = Wiki(TestWiki.config, backend)
+      .pager(UserContribs.byUser("ExampleUser", everyContribution))
+      .step(None)
+      .items
+    rows.map(r =>
+      (r.userid, r.user, r.pageid, r.revid, r.parentid, r.ns, r.title, r.timestamp)
+    ) shouldBe Vector(
+      (1001L, "ExampleUser", 101L, 5002L, Some(5000L), 0, "Example page", timestamp),
+      (
+        1001L,
+        "ExampleUser",
+        102L,
+        5001L,
+        None,
+        1,
+        "Talk:Example page",
+        Instant.parse("2026-01-01T03:04:05Z")
+      )
+    )
+    rows.map(r =>
+      (r.newpage, r.minor, r.top, r.comment, r.commenthidden, r.bytes, r.sizediff, r.tags)
+    ) shouldBe
+      Vector(
+        (false, true, true, Some("Example edit"), false, Some(120L), Some(100L), Vector.empty),
+        (
+          true,
+          false,
+          false,
+          Some("Example edit two"),
+          false,
+          Some(20L),
+          Some(20L),
+          Vector("mw-undo")
+        )
+      )
+    backend.assertExhausted()
+  }
+
+  it should "send the default selection's props explicitly" in {
+    UserContribs.byUser("ExampleUser").request.params shouldBe
+      Vector(
+        "list" -> Single("usercontribs"),
+        "ucprop" -> Multi(Seq("comment", "flags", "ids", "size", "timestamp", "title")),
+        "ucuser" -> Multi(Seq("ExampleUser")),
+        "uclimit" -> Single("max")
+      )
+    UserContribs.byUser("ExampleUser", UserContribs.user).request.params.map(_._1) shouldBe
+      Vector("list", "ucuser", "uclimit")
+    val ignored = UserContribsParams().user("A").limit(5).prop(UserContribsParams.Prop.Tags)
+    UserContribs(ignored, UserContribs.user ++ UserContribs.ids).request.params shouldBe
+      Vector(
+        "list" -> Single("usercontribs"),
+        "ucprop" -> Multi(Seq("ids")),
+        "ucuser" -> Multi(Seq("A")),
+        "uclimit" -> Single("5")
+      )
+  }
+
+  it should "read a hidden comment as None and keep the rest" in {
+    val list = UserContribs.byUser("ExampleUser", UserContribs.user ++ UserContribs.comment)
+    list
+      .decodeBatch(
+        response(
+          """{"batchcomplete":true,"query":{"usercontribs":[{"userid":1001,"user":"ExampleUser","commenthidden":true}]}}"""
+        )
+      )
+      .map(r => (r.userid, r.user, r.comment, r.commenthidden)) shouldBe
+      Vector((1001L, "ExampleUser", None, true))
+  }
+
+  it should "read a size the wiki does not have as None, and a flag it leaves out as false" in {
+    val list = UserContribs.byUser(
+      "ExampleUser",
+      UserContribs.user ++ UserContribs.size ++ UserContribs.flags
+    )
+    list
+      .decodeBatch(
+        response("""{"query":{"usercontribs":[{"userid":1001,"user":"ExampleUser"}]}}""")
+      )
+      .map(r => (r.bytes, r.newpage, r.minor, r.top)) shouldBe Vector((None, false, false, false))
+  }
+
+  it should "fail loudly, naming the field, for a row without a selected field" in {
+    val thrown = the[NoSuchElementException] thrownBy UserContribs
+      .byUser("ExampleUser", UserContribs.user ++ UserContribs.ids)
+      .decodeBatch(
+        response("""{"query":{"usercontribs":[{"userid":1001,"user":"ExampleUser"}]}}""")
+      )
+    thrown.getMessage should include("pageid")
+  }
+
+  it should "not compile a read of a field that was not selected or a duplicate selection" in {
+    typeCheckErrors(
+      "UserContribs.byUser(\"A\", UserContribs.user).decodeBatch(response(\"{}\")).head.title"
+    ).head.message should include("value title is not a member of")
+    typeCheckErrors(
+      "UserContribs.byUser(\"A\").decodeBatch(response(\"{}\")).head.tags"
+    ).head.message should
+      include("value tags is not a member of")
+    typeCheckErrors("UserContribs.user ++ UserContribs.user") should not be empty
+    typeCheckErrors("UserContribs.default ++ UserContribs.ids") should not be empty
+  }
