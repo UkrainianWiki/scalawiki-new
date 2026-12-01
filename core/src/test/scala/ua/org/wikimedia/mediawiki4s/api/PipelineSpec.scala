@@ -14,17 +14,8 @@ import ua.org.wikimedia.mediawiki4s.api.ParamValue.*
 import ua.org.wikimedia.mediawiki4s.testkit.*
 
 class PipelineSpec extends AnyFlatSpec with Matchers:
+  import PipelineTesting.*
 
-  private def fixture(steps: Step*)(
-      config: WikiConfig = TestWiki.config
-  ): (Pipeline[Identity], ScriptedBackend[Identity], VirtualTime[Identity]) =
-    val backend = ScriptedBackend.sync(steps*)
-    val time = VirtualTime[Identity]
-    (new Pipeline(config, backend, time), backend, time)
-
-  private val q = ApiRequest("query", "list" -> Single("allpages"))
-  private val ok = Reply.json("""{"batchcomplete":true}""")
-  private def qStep(reply: Reply): Step = Step.api("action" -> "query", "list" -> "allpages")(reply)
   private def fx(directory: String, name: String) = TestFixtures.loadFixture(directory, name)
 
   /** Records the permits of each limiter built and every permit taken; `events` records each
