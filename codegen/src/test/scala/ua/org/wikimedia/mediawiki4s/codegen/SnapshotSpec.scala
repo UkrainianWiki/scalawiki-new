@@ -155,6 +155,64 @@ class SnapshotSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll:
     manifest(dir)("droppedKeys").arr shouldBe empty
   }
 
+  private def withPath(path: String): ujson.Value =
+    val module = ujson.read(raw)
+    module("path") = path
+    module
+
+  private def rejects(modules: Seq[ujson.Value], mention: String): Unit =
+    val dir = tempDir()
+    val parent = dir.getParent
+    val before = listing(parent)
+    val thrown = intercept[IllegalArgumentException] {
+      Snapshot.write(dir, config, "1.43.5", modules, LocalDate.parse("2026-11-30"))
+    }
+    thrown.getMessage should include(mention)
+    listing(dir) shouldBe Vector.empty
+    listing(parent) shouldBe before
+
+  it should "refuse a path that could leave modules/, before writing anything" in {
+    rejects(Seq(ujson.read(raw), withPath("../x")), "../x")
+    rejects(Seq(ujson.read(raw), withPath("a/b")), "a/b")
+    rejects(Seq(ujson.read(raw), withPath("")), "path")
+  }
+
+  it should "refuse two kept modules with one path, before writing anything" in {
+    rejects(Seq(ujson.read(raw), ujson.read(raw)), "query+samples")
+  }
+
+  it should "leave other entries of modules/ alone" in {
+    val dir = tempDir()
+    Snapshot.write(dir, config, "1.43.5", Seq(ujson.read(raw)), LocalDate.parse("2026-11-30"))
+    val modules = dir.resolve("modules")
+    Files.writeString(modules.resolve("keep.txt"), "keep")
+    Files.createDirectories(modules.resolve("notes"))
+    Files.writeString(modules.resolve("notes").resolve("a.json"), "{}")
+    val again =
+      Snapshot.write(dir, config, "1.43.5", Seq(ujson.read(raw)), LocalDate.parse("2026-12-07"))
+    again shouldBe false
+    listing(modules) shouldBe Vector("keep.txt", "notes", "query+samples.json")
+    listing(modules.resolve("notes")) shouldBe Vector("a.json")
+  }
+
+  "read" should "fail on a number outside Int range, naming the module and the key" in {
+    val dir = tempDir()
+    val module = ujson.read(raw)
+    module("parameters")(1)("lowlimit") = 3000000000L
+    Files.createDirectories(dir.resolve("modules"))
+    Files.writeString(dir.resolve("set.json"), setJson)
+    Files.writeString(dir.resolve("modules").resolve("query+samples.json"), Snapshot.render(module))
+    Files.writeString(
+      dir.resolve("manifest.json"),
+      """{"date":"2026-11-30","droppedKeys":[],"mediawiki":"1.43.5","modules":["query+samples"],"set":"x","source":"s"}"""
+    )
+    val thrown = intercept[IllegalArgumentException](Snapshot.read(dir))
+    thrown.getMessage should (include("query+samples") and include("lowlimit"))
+  }
+
+  private val setJson =
+    """{"moduleSources":["MediaWiki"],"output":"o","package":"p","registry":"R","source":"stock-container","testOutput":"t"}"""
+
   "read" should "give modules by path and parameters by index" in {
     val dir = tempDir()
     // set.json is hand-kept, so a crawl does not write it; read needs it beside the crawl's files

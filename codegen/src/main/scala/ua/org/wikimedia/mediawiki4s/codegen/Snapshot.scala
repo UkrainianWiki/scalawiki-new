@@ -203,6 +203,45 @@ object Snapshot:
       Files.write(file, content)
       true
 
+  private val PathPattern = "[A-Za-z0-9_-]+(\\+[A-Za-z0-9_-]+)*".r
+
+  private def printable(text: String): String =
+    val escaped = text.flatMap { c =>
+      if c >= ' ' && c != '\u007f' then c.toString else f"\\u${c.toInt}%04x"
+    }
+    if escaped.length > 80 then escaped.take(80) + "..." else escaped
+
+  /** Every kept module has a path that is one safe file name, and no two share one. */
+  private def validatePaths(paths: Seq[Option[ujson.Value]]): Unit =
+    val strings = paths.map {
+      case Some(ujson.Str(p)) if PathPattern.matches(p) => p
+      case Some(ujson.Str(p))                           =>
+        throw new IllegalArgumentException(s"Module path is not a safe name: '${printable(p)}'")
+      case other =>
+        throw new IllegalArgumentException(s"Module path is missing or not a string: ${other
+            .fold("absent")(v => printable(ujson.write(v)))}")
+    }
+    strings.groupBy(identity).collectFirst { case (p, list) if list.size > 1 => p }.foreach { p =>
+      throw new IllegalArgumentException(s"Two modules have the path '${printable(p)}'")
+    }
+
+  private def intField(module: String, param: String, key: String, value: ujson.Value): Int =
+    longField(module, param, key, value) match
+      case n if n.isValidInt => n.toInt
+      case _                 => bad(module, param, key, value)
+
+  private def longField(module: String, param: String, key: String, value: ujson.Value): Long =
+    value match
+      case ujson.Num(n) if n.isWhole && n >= -9.007199254740992e15 && n <= 9.007199254740992e15 =>
+        n.toLong
+      case _ => bad(module, param, key, value)
+
+  private def bad(module: String, param: String, key: String, value: ujson.Value): Nothing =
+    throw new IllegalArgumentException(
+      s"Module '${printable(module)}', parameter '${printable(param)}', key '$key': " +
+        s"not a whole number in range: ${printable(ujson.write(value))}"
+    )
+
   /** Writes modules and manifest; returns true when a file was written or removed. */
   def write(
       directory: Path,
@@ -212,11 +251,12 @@ object Snapshot:
       today: LocalDate
   ): Boolean =
     val modulesDirectory = directory.resolve("modules")
-    Files.createDirectories(modulesDirectory)
     val normalised = modules
       .filter(_.obj.get("source").exists(s => config.moduleSources.contains(s.str)))
       .map(normalise)
-      .sortBy((kept, _) => kept("path").str)
+      .sortBy((kept, _) => kept.value.get("path").collect { case ujson.Str(p) => p }.getOrElse(""))
+    validatePaths(normalised.map((kept, _) => kept.value.get("path")))
+    Files.createDirectories(modulesDirectory)
     val files = normalised.map((kept, _) => kept("path").str -> render(kept))
     val dropped = TreeSet.from(normalised.flatMap(_._2)).toVector
     val paths = files.map(_._1).toVector
@@ -227,7 +267,11 @@ object Snapshot:
     }
     val wanted = paths.map(path => s"$path.json").toSet
     val present = Files.list(modulesDirectory).iterator().asScala.toList
-    present.filterNot(file => wanted.contains(file.getFileName.toString)).foreach { file =>
+    val stale = present.filter { file =>
+      val name = file.getFileName.toString
+      Files.isRegularFile(file) && name.endsWith(".json") && !wanted.contains(name)
+    }
+    stale.foreach { file =>
       Files.delete(file)
       changed = true
     }
@@ -272,14 +316,17 @@ object Snapshot:
 
   private val TemplateVariable = "\\{([^}]+)\\}".r
 
-  private def readParameter(value: ujson.Value): SnapshotParam =
+  private def readParameter(module: String)(value: ujson.Value): SnapshotParam =
     val p = value.obj
+    val pname = p.value.get("name").collect { case ujson.Str(n) => n }.getOrElse("?")
+    def int(key: String): Option[Int] = p.value.get(key).map(intField(module, pname, key, _))
+    def long(key: String): Option[Long] = p.value.get(key).map(longField(module, pname, key, _))
     def opt(key: String): Option[ujson.Value] = p.value.get(key)
     val (typeName, values) = p("type") match
       case ujson.Str(s) => (s, Vector.empty[String])
       case list         => ("enum", list.arr.toVector.map(text))
     SnapshotParam(
-      index = p("index").num.toInt,
+      index = int("index").getOrElse(bad(module, pname, "index", ujson.Null)),
       name = p("name").str,
       typeName = typeName,
       values = values,
@@ -288,13 +335,13 @@ object Snapshot:
       default = opt("default").map(text),
       deprecated = flag(p, "deprecated"),
       sensitive = flag(p, "sensitive"),
-      lowLimit = opt("lowlimit").map(_.num.toInt),
-      highLimit = opt("highlimit").map(_.num.toInt),
-      min = opt("min").map(_.num.toLong),
-      max = opt("max").map(_.num.toLong),
-      highMax = opt("highmax").map(_.num.toLong),
-      maxBytes = opt("maxbytes").map(_.num.toInt),
-      maxChars = opt("maxchars").map(_.num.toInt),
+      lowLimit = int("lowlimit"),
+      highLimit = int("highlimit"),
+      min = long("min"),
+      max = long("max"),
+      highMax = long("highmax"),
+      maxBytes = int("maxbytes"),
+      maxChars = int("maxchars"),
       allSpecifier = opt("allspecifier").map(_.str),
       deprecatedValues = opt("deprecatedvalues").map(names(_).toSet).getOrElse(Set.empty),
       internalValues = opt("internalvalues").map(names(_).toSet).getOrElse(Set.empty),
@@ -307,7 +354,7 @@ object Snapshot:
   private def readParameters(module: ujson.Obj, key: String): Vector[SnapshotParam] =
     module.value
       .get(key)
-      .map(_.arr.toVector.map(readParameter).sortBy(_.index))
+      .map(_.arr.toVector.map(readParameter(module("path").str)).sortBy(_.index))
       .getOrElse(Vector.empty)
 
   private def readModule(value: ujson.Value): SnapshotModule =
