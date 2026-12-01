@@ -506,6 +506,8 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     // The first writer's repair will hold the login limiter and not start its re-login yet.
     val relogin = g.gates.hold(g.loginLimiter, 2)
     token.success(())
+    // One writer's repair holds the login limiter (it is not counted as waiting once it runs).
+    await(g.gates.reached(g.loginLimiter, 2))
     // The others have taken the recorded failure from the wallet and wait for the login limiter;
     // only then does the re-login clear the wallet.
     g.counting.awaitWaitingAt(g.loginLimiter, n - 1)
@@ -548,7 +550,9 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     // The last writer in the wallet's queue is given the permit and does nothing yet.
     val late = g.gates.hold(wallet, n)
     token.success(())
-    // The second writer has taken the failure and waits for the login limiter.
+    // One writer's repair holds the login limiter (it is not counted as waiting once it runs).
+    await(g.gates.reached(g.loginLimiter, 2))
+    // The other has taken the failure and waits for the login limiter.
     g.counting.awaitWaitingAt(g.loginLimiter, n - 2)
     relogin.success(())
     // The re-login has cleared the wallet, moved the generation and sent action=login.
