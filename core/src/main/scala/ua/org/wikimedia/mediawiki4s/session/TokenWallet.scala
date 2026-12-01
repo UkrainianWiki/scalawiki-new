@@ -1,6 +1,6 @@
 package ua.org.wikimedia.mediawiki4s.session
 
-import scala.util.control.NonFatal
+import scala.util.control.{NoStackTrace, NonFatal}
 import sttp.monad.MonadError
 import ua.org.wikimedia.mediawiki4s.api.{ApiRuntime, Cell, Limiter}
 
@@ -12,14 +12,16 @@ import ua.org.wikimedia.mediawiki4s.api.{ApiRuntime, Cell, Limiter}
   * token is still absent. A failed fetch caches nothing; the callers that were already waiting for
   * that fetch receive its failure, and a later `get` fetches again.
   *
-  * `invalidate` and `clear` only change the cell and never take the permit, so `fetch` may call
+  * The fetch is given with each `get`, so that it can carry the caller's view of the session (its
+  * `assert`); callers that share a fetch receive the token of the one that ran it. A fetch may
+  * decline to run by failing with [[TokenWallet.Declined]] (the caller's view of the session is out
+  * of date): that failure goes to its caller only, is not recorded, and the callers waiting behind
+  * it fetch in turn.
+  *
+  * `invalidate` and `clear` only change the cell and never take the permit, so a fetch may call
   * them (a re-login during a token fetch clears the wallet) without a deadlock.
   */
-private[mediawiki4s] final class TokenWallet[F[_]](
-    fetch: String => F[String],
-    runtime: ApiRuntime[F],
-    monad: MonadError[F]
-):
+private[mediawiki4s] final class TokenWallet[F[_]](runtime: ApiRuntime[F], monad: MonadError[F]):
   import TokenWallet.State
 
   private val cell: Cell[F, State] = runtime.unsafeCell(State.empty)
@@ -29,11 +31,11 @@ private[mediawiki4s] final class TokenWallet[F[_]](
     * already running when [[clear]] was called still caches its result, which may belong to the
     * previous session; the `badtoken` repair replaces it at the cost of one round trip.
     */
-  def get(tokenType: String): F[String] =
+  def get(tokenType: String)(fetch: => F[String]): F[String] =
     monad.flatMap(cell.get) { seen =>
       seen.tokens.get(tokenType) match
         case Some(token) => monad.unit(token)
-        case None        => permit.withPermit(fetchOnce(tokenType, seen.ended(tokenType)))
+        case None        => permit.withPermit(fetchOnce(tokenType, seen.ended(tokenType), fetch))
     }
 
   /** Forgets the token only while it still equals `stale`, so callers that all failed with the same
@@ -56,7 +58,7 @@ private[mediawiki4s] final class TokenWallet[F[_]](
   /** Runs inside the permit. `seenRound` is the number of fetches of this type that had ended when
     * the caller found the token absent: a failure recorded after that is the caller's own.
     */
-  private def fetchOnce(tokenType: String, seenRound: Long): F[String] =
+  private def fetchOnce(tokenType: String, seenRound: Long, fetch: => F[String]): F[String] =
     monad.flatMap(cell.get) { state =>
       state.tokens.get(tokenType) match
         case Some(token) => monad.unit(token)
@@ -65,17 +67,22 @@ private[mediawiki4s] final class TokenWallet[F[_]](
             case Some((round, failure)) if round > seenRound => monad.error(failure)
             case _                                           =>
               // By name, so that a fetch failing at once (as on `Identity`) is handled too.
-              def fetched = monad.flatMap(monad.suspend(fetch(tokenType))) { token =>
+              def fetched = monad.flatMap(monad.suspend(fetch)) { token =>
                 cell.modify(s => (s.succeeded(tokenType, token), token))
               }
-              monad.handleError(fetched) { case NonFatal(failure) =>
-                monad.flatMap(cell.modify(s => (s.failed(tokenType, failure), ()))) { _ =>
-                  monad.error(failure)
-                }
+              monad.handleError(fetched) {
+                case declined: TokenWallet.Declined => monad.error(declined)
+                case NonFatal(failure)              =>
+                  monad.flatMap(cell.modify(s => (s.failed(tokenType, failure), ()))) { _ =>
+                    monad.error(failure)
+                  }
               }
     }
 
 private[mediawiki4s] object TokenWallet:
+
+  /** The failure of a fetch that declined to run; never recorded or shared. */
+  final class Declined extends Exception("the token fetch declined to run") with NoStackTrace
 
   /** `rounds` counts the ended fetches per type; `failures` holds the last failed fetch of a type
     * with its round, until a fetch of that type succeeds or the wallet is cleared.

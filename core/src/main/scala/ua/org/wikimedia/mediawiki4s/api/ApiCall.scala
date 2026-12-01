@@ -1,8 +1,15 @@
 package ua.org.wikimedia.mediawiki4s.api
 
+import ua.org.wikimedia.mediawiki4s.WikiError
+
 trait ApiCall[+R]:
   def request: ApiRequest
   def decode(response: ApiResponse): R
+
+  /** What `Wiki.call` turns a [[ua.org.wikimedia.mediawiki4s.WikiError]] of the request into; a
+    * binding with its own errors overrides it. The default keeps the error.
+    */
+  def mapError(error: WikiError): WikiError = error
 
 object ApiCall:
   /** `request` is evaluated on every access. */

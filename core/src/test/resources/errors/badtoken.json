@@ -1,0 +1,1 @@
+{"errors":[{"code":"badtoken","text":"Invalid CSRF token.","module":"edit"}],"servedby":"mw-api-example"}

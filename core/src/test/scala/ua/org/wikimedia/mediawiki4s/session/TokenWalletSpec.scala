@@ -7,17 +7,27 @@ import scala.concurrent.duration.*
 import scala.util.Failure
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
-import sttp.monad.{FutureMonad, IdentityMonad}
+import sttp.monad.{FutureMonad, IdentityMonad, MonadError}
 import sttp.shared.Identity
 import ua.org.wikimedia.mediawiki4s.ApiError
 import ua.org.wikimedia.mediawiki4s.api.{ApiRuntime, Cell, Limiter}
 
 class TokenWalletSpec extends AnyFlatSpec with Matchers:
 
+  /** A wallet with one fetch for every `get`. */
+  private final class Fetching[F[_]](
+      fetch: String => F[String],
+      runtime: ApiRuntime[F],
+      monad: MonadError[F]
+  ):
+    val wallet: TokenWallet[F] = new TokenWallet[F](runtime, monad)
+    def get(tokenType: String): F[String] = wallet.get(tokenType)(fetch(tokenType))
+    export wallet.{clear, invalidate}
+
   /** A wallet on `Identity` whose fetch records the types asked for and numbers the tokens. */
   private final class Fixture(fail: Int => Option[Throwable] = _ => None):
     var calls: Vector[String] = Vector.empty
-    val wallet: TokenWallet[Identity] = new TokenWallet[Identity](
+    val wallet: Fetching[Identity] = new Fetching[Identity](
       tokenType => {
         calls :+= tokenType
         fail(calls.size).foreach(throw _)
@@ -29,8 +39,8 @@ class TokenWalletSpec extends AnyFlatSpec with Matchers:
 
   private def futureWallet(fetch: String => Future[String])(using
       ExecutionContext
-  ): TokenWallet[Future] =
-    new TokenWallet[Future](fetch, ApiRuntime.futureRuntime, new FutureMonad())
+  ): Fetching[Future] =
+    new Fetching[Future](fetch, ApiRuntime.futureRuntime, new FutureMonad())
 
   /** Fails instead of hanging when the body deadlocks. */
   private def within[A](body: => A): A =
@@ -148,7 +158,7 @@ class TokenWalletSpec extends AnyFlatSpec with Matchers:
             limiter.withPermit(fa)
     val boom = ApiError("readapidenied", "x")
     val fetchCount = new AtomicInteger(0)
-    val wallet = new TokenWallet[Identity](
+    val wallet = new Fetching[Identity](
       _ => {
         fetchCount.incrementAndGet()
         if !asked.await(10, TimeUnit.SECONDS) then fail("the callers never asked for the permit")
@@ -168,10 +178,29 @@ class TokenWalletSpec extends AnyFlatSpec with Matchers:
     finally pool.shutdownNow()
   }
 
+  "a declined fetch" should "fail its caller only, record nothing and let a waiting caller fetch" in {
+    // `parasitic` runs every step on the calling thread, so the second caller waits for the permit
+    // while the first one's fetch is pending.
+    given ExecutionContext = ExecutionContext.parasitic
+    val wallet = new TokenWallet[Future](ApiRuntime.futureRuntime, new FutureMonad())
+    val declining = Promise[String]()
+    var fetchCount = 0
+    val first = wallet.get("csrf")(declining.future)
+    val second = wallet.get("csrf") {
+      fetchCount += 1
+      Future.successful("csrf-2+\\")
+    }
+    second.isCompleted shouldBe false
+    declining.failure(new TokenWallet.Declined)
+    a[TokenWallet.Declined] should be thrownBy Await.result(first, 10.seconds)
+    Await.result(second, 10.seconds) shouldBe "csrf-2+\\"
+    fetchCount shouldBe 1
+  }
+
   "clear and invalidate" should "return at once when called from inside a fetch" in {
     // The fetch runs inside the wallet's permit, as a re-login during a token fetch does.
     var calls = 0
-    lazy val wallet: TokenWallet[Identity] = new TokenWallet[Identity](
+    lazy val wallet: Fetching[Identity] = new Fetching[Identity](
       tokenType => {
         calls += 1
         wallet.invalidate(tokenType, "csrf-0+\\")
@@ -188,7 +217,7 @@ class TokenWalletSpec extends AnyFlatSpec with Matchers:
 
   it should "return at once from inside a fetch on Future too" in {
     given ExecutionContext = ExecutionContext.global
-    lazy val wallet: TokenWallet[Future] = futureWallet { tokenType =>
+    lazy val wallet: Fetching[Future] = futureWallet { tokenType =>
       wallet.clear.flatMap(_ => wallet.invalidate(tokenType, "csrf-0+\\")).map(_ => "csrf-1+\\")
     }
     Await.result(wallet.get("csrf"), 10.seconds) shouldBe "csrf-1+\\"

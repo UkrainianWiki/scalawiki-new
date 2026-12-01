@@ -4,6 +4,9 @@ import scala.concurrent.duration.Duration
 import sttp.client4.{Backend, DefaultSyncBackend}
 import sttp.model.Uri
 import sttp.shared.Identity
+import ua.org.wikimedia.mediawiki4s.api.ApiRequest
+import ua.org.wikimedia.mediawiki4s.api.ParamValue.Multi
+import ua.org.wikimedia.mediawiki4s.session.Credentials
 import ua.org.wikimedia.mediawiki4s.testkit.TestWiki
 
 /** The disposable MediaWiki that `scripts/mediawiki-container.sh up` runs on the loopback
@@ -36,6 +39,48 @@ object ContainerWiki:
 
   def wiki(backend: Backend[Identity] = DefaultSyncBackend()): Wiki[Identity] =
     Wiki(config, backend)
+
+  /** The variables `scripts/mediawiki-container.sh env` exports for the generated bot password. */
+  val BotUserVariable = "MEDIAWIKI4S_CONTAINER_BOT_USER"
+  val BotPasswordVariable = "MEDIAWIKI4S_CONTAINER_BOT_PASSWORD"
+
+  /** The container's bot password, from the environment; an `IllegalStateException` names a
+    * variable that is unset or blank, never a value.
+    */
+  def credentials: Credentials.BotPassword =
+    def required(name: String): String =
+      sys.env
+        .get(name)
+        .filterNot(_.isBlank)
+        .getOrElse(throw IllegalStateException(s"$name is not set"))
+    Credentials.BotPassword(required(BotUserVariable), required(BotPasswordVariable))
+
+  /** The name `setup.sh` gives the container's wiki. */
+  val SiteName = "ExampleWiki"
+
+  /** Fails unless the endpoint answers as the container's wiki, so that a login or a write never
+    * reaches another service listening on the same port. Call it before the first of either.
+    */
+  def requireExampleWiki(wiki: Wiki[Identity]): Unit =
+    val general = wiki
+      .request(ApiRequest("query", "meta" -> Multi(Seq("siteinfo"))))
+      .body
+      .objOpt
+      .flatMap(_.get("query"))
+      .flatMap(_.objOpt)
+      .flatMap(_.get("general"))
+      .flatMap(_.objOpt)
+    val name = general.flatMap(_.get("sitename")).flatMap(_.strOpt)
+    if !name.contains(SiteName) then
+      throw IllegalStateException(s"the endpoint does not answer as $SiteName")
+
+  /** A wiki on the container, checked by [[requireExampleWiki]] and logged in with [[credentials]].
+    */
+  def loggedIn(backend: Backend[Identity] = DefaultSyncBackend()): Wiki[Identity] =
+    val logged = wiki(backend)
+    requireExampleWiki(logged)
+    logged.session.login(credentials)
+    logged
 
   /** A page title no earlier run has used. */
   def uniqueTitle(prefix: String): String = s"$prefix ${System.nanoTime}"

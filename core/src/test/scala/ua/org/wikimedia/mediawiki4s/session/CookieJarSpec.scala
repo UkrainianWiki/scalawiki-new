@@ -105,3 +105,18 @@ class CookieJarSpec extends AnyFlatSpec with Matchers:
   "cleared" should "drop every cookie and keep the endpoint" in {
     set("a=1").cleared.updated(Seq("b=2"), t0).header(t0) shouldBe Some("b=2")
   }
+
+  it should "start a new epoch, which updated keeps and the header does not show" in {
+    jar.epoch shouldBe 0
+    set("a=1").epoch shouldBe 0
+    val next = set("a=1").cleared
+    next.epoch shouldBe 1
+    next.cleared.epoch shouldBe 2
+    next.updated(Seq("b=2"), t0).epoch shouldBe 1
+    next.updated(Seq("b=2"), t0).header(t0) shouldBe Some("b=2")
+  }
+
+  it should "tell an empty jar after a clear from the fresh one: they are not equal" in {
+    jar.cleared.cookies shouldBe jar.cookies
+    jar.cleared should not be jar
+  }

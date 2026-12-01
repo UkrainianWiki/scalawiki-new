@@ -239,6 +239,37 @@ class PipelineSpec extends AnyFlatSpec with Matchers:
     backend.assertExhausted()
   }
 
+  it should "refuse two token parameters inside Future, sending nothing" in {
+    given ExecutionContext = ExecutionContext.global
+    val backend = ScriptedBackend.future()
+    val pipeline = new Pipeline(TestWiki.config, backend, VirtualTime[Future])
+    val twice = pipeline.run(
+      ApiRequest("logout", Vector("token" -> Single("a"), "token" -> Single("b")), post = true)
+    )
+    intercept[IllegalArgumentException](Await.result(twice, 5.seconds))
+    backend.sent shouldBe empty
+    backend.assertExhausted()
+  }
+
+  it should "refuse two token parameters on a dry run too, before onDryRun, naming no value" in {
+    val seen = ListBuffer.empty[ApiRequest]
+    val (pipeline, backend, _) =
+      fixture()(TestWiki.config.copy(dryRun = true, onDryRun = seen += _))
+    val e = intercept[IllegalArgumentException](
+      pipeline.run(
+        ApiRequest(
+          "edit",
+          Vector("token" -> Single("first-secret"), "token" -> Single("second-secret")),
+          write = true
+        )
+      )
+    )
+    e.getMessage should include("token")
+    e.getMessage should not include "secret"
+    seen shouldBe empty
+    backend.assertExhausted()
+  }
+
   it should "not send a write in a dry run, report it and let reads through" in {
     val seen = ListBuffer.empty[ApiRequest]
     val (pipeline, backend, time) =

@@ -26,6 +26,13 @@ object UserAgent:
 
   def fromEnv: UserAgent = from(sys.env)
 
+/** What a logged-in session asserts on every request: that it is logged in (`user`), or also that
+  * the account has the `bot` right (`bot`). The wiki refuses a request whose assertion fails.
+  */
+enum AssertAs(val value: String):
+  case User extends AssertAs("user")
+  case Bot extends AssertAs("bot")
+
 /** The configuration of one wiki.
   *
   * @param dryRun
@@ -34,6 +41,8 @@ object UserAgent:
   *   as usual.
   * @param onDryRun
   *   receives each write a dry run does not send; by default it is logged by `logDryRun`.
+  * @param assertAs
+  *   the `assert` value every request carries while the wiki's session has credentials.
   */
 final case class WikiConfig(
     endpoint: Uri,
@@ -44,7 +53,8 @@ final case class WikiConfig(
     writeInterval: FiniteDuration = 10.seconds,
     dryRun: Boolean = false,
     onWarning: ApiMessage => Unit = WikiConfig.logWarning,
-    onDryRun: ApiRequest => Unit = WikiConfig.logDryRun
+    onDryRun: ApiRequest => Unit = WikiConfig.logDryRun,
+    assertAs: AssertAs = AssertAs.User
 ):
   require(maxConcurrent >= 1 && maxConcurrent <= 3, s"maxConcurrent must be 1 to 3: $maxConcurrent")
 

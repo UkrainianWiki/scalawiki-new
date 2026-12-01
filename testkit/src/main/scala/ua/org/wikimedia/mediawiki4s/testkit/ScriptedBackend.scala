@@ -112,6 +112,18 @@ object Step:
   /** Exactly the parameters given. */
   def exact(params: (String, String)*)(reply: Reply): Step = Step(params.toMap, reply)
 
+  /** A request of a logged-in wiki: [[api]] plus `assert=user`. A pair given here replaces a
+    * default of the same name.
+    */
+  def user(params: (String, String)*)(reply: Reply): Step =
+    Step(Fixed + ("assert" -> "user") ++ params, reply)
+
+  /** A write of a logged-in wiki: [[user]] plus `token` = [[TestSession.CsrfToken]]. A pair given
+    * here replaces a default of the same name.
+    */
+  def write(params: (String, String)*)(reply: Reply): Step =
+    Step(Fixed + ("assert" -> "user") + ("token" -> TestSession.CsrfToken) ++ params, reply)
+
 final class ScriptMismatch(message: String) extends AssertionError(message)
 
 /** A backend that answers its requests from a script. Request n is compared with step n's parameter

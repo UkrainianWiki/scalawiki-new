@@ -17,7 +17,7 @@ import ua.org.wikimedia.mediawiki4s.testkit.*
 /** What the pipeline specs share: a pipeline over a scripted backend and virtual time, and the one
   * read most of their steps script.
   */
-private[api] object PipelineTesting:
+private[mediawiki4s] object PipelineTesting:
 
   def fixture(steps: Step*)(
       config: WikiConfig = TestWiki.config
@@ -88,8 +88,49 @@ private[api] object PipelineTesting:
       val before = pending.getAndUpdate(_.drop(1))
       before.headOption.getOrElse(throw new AssertionError("nothing is sleeping"))
 
+  /** A runtime that counts the callers waiting for a permit, over all its limiters, so that a spec
+    * can wait until callers have queued up instead of relying on scheduling. A caller counts from
+    * its call of `withPermit` until it is given the permit. Everything else is `underlying`'s;
+    * `awaitWaiting` only bounds how long a broken spec hangs.
+    */
+  final class CountingLimiters[F[_]](underlying: ApiRuntime[F]) extends ApiRuntime[F]:
+    private val lock = new Object
+    private var waiting = 0
+
+    def sleep(duration: FiniteDuration): F[Unit] = underlying.sleep(duration)
+    def monotonic: F[FiniteDuration] = underlying.monotonic
+    def unsafeCell[A](initial: A): Cell[F, A] = underlying.unsafeCell(initial)
+    def loop[S, B](initial: S)(step: S => F[Either[S, B]]): F[B] = underlying.loop(initial)(step)
+
+    def unsafeLimiter(permits: Int): Limiter[F] =
+      val limiter = underlying.unsafeLimiter(permits)
+      new Limiter[F]:
+        def withPermit[A](fa: => F[A]): F[A] =
+          change(1)
+          limiter.withPermit {
+            change(-1)
+            fa
+          }
+
+    private def change(by: Int): Unit = lock.synchronized {
+      waiting += by
+      lock.notifyAll()
+    }
+
+    /** Returns once at least `n` callers wait for a permit. */
+    def awaitWaiting(n: Int): Unit = lock.synchronized {
+      val deadline = System.nanoTime + 5.seconds.toNanos
+      while waiting < n do
+        val left = deadline - System.nanoTime
+        if left <= 0 then throw new AssertionError(s"$waiting callers wait for a permit, not $n")
+        lock.wait((left / 1000000).max(1))
+    }
+
   /** A `Future` backend that passes each request to `scripted` at once, so that it is recorded as
     * sent, and can hold back the answer to the n-th request until the spec completes a promise.
+    * `nextSend` reports a request once `scripted` has recorded and answered it (the scripted
+    * backend records inside `F`, after `send` returns), so that a request the spec issues after
+    * `nextSend` returned is recorded after it.
     */
   final class Held(scripted: ScriptedBackend[Future])(using ExecutionContext)
       extends Backend[Future]:
@@ -104,7 +145,7 @@ private[api] object PipelineTesting:
       gates.updateAndGet(_ + (n -> gate))
       gate
 
-    /** The number of the next request handed to this backend, once one is. */
+    /** The number of the next request handed to this backend, once `scripted` has recorded it. */
     def nextSend(): Int =
       Option(entered.poll(5, TimeUnit.SECONDS)).fold(throw new AssertionError("nothing was sent"))(
         _.intValue
@@ -112,8 +153,8 @@ private[api] object PipelineTesting:
 
     def send[T](request: GenericRequest[T, Any & Effect[Future]]): Future[Response[T]] =
       val n = sends.incrementAndGet()
-      entered.put(n)
       val answer = scripted.send(request)
+      answer.onComplete(_ => entered.put(n))
       gates.get.get(n).fold(answer)(gate => answer.flatMap(r => gate.future.map(_ => r)))
 
     def close(): Future[Unit] = Future.unit

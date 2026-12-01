@@ -11,12 +11,19 @@ import sttp.model.headers.CookieWithMeta
   * that is the endpoint's host or a parent of it, a `Path` that covers the endpoint's path, and
   * `Secure`. It holds at most `MaxNames` cookies. `toString` names the cookies but never shows a
   * value.
+  *
+  * `epoch` counts the clears: `cleared` starts a new one and `updated` keeps it. The pipeline
+  * applies an answer's cookies only while the jar is still in the epoch its request was sent in, so
+  * an answer that lands after a clear cannot bring back the session the clear ended. The epoch is
+  * part of equality: an empty jar after a clear is not equal to the fresh one, and nothing compares
+  * jars across a clear.
   */
 private[mediawiki4s] final case class CookieJar private (
     host: String,
     path: String,
     secure: Boolean,
-    cookies: Map[String, CookieJar.Stored]
+    cookies: Map[String, CookieJar.Stored],
+    epoch: Long
 ):
 
   /** The jar after the response's `Set-Cookie` values, received at `now`. Never throws: a value
@@ -42,11 +49,12 @@ private[mediawiki4s] final case class CookieJar private (
     val live = cookies.toVector.filter((_, stored) => stored.liveAt(now)).sortBy(_._1)
     Option.when(live.nonEmpty)(live.map((name, stored) => s"$name=${stored.value}").mkString("; "))
 
-  def cleared: CookieJar = copy(cookies = Map.empty)
+  /** No cookie, in a new epoch. */
+  def cleared: CookieJar = copy(cookies = Map.empty, epoch = epoch + 1)
 
   override def toString: String =
     val names = cookies.keys.toVector.sorted.mkString(", ")
-    s"CookieJar($host, $path, secure = $secure, cookies: $names)"
+    s"CookieJar($host, $path, secure = $secure, epoch = $epoch, cookies: $names)"
 
   /** When the cookie stops being sent: `Max-Age` (capped) wins over `Expires`; `None` for a session
     * cookie.
@@ -91,5 +99,6 @@ private[mediawiki4s] object CookieJar:
       endpoint.host.getOrElse("").toLowerCase(Locale.ROOT),
       endpoint.path.mkString("/", "/", ""),
       !endpoint.scheme.exists(_.equalsIgnoreCase("http")),
-      Map.empty
+      Map.empty,
+      epoch = 0
     )
