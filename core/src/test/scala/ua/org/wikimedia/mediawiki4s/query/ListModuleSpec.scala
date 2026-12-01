@@ -32,6 +32,14 @@ class ListModuleSpec extends AnyFlatSpec with Matchers:
     m.decodeBatch(response("""{"query":{}}""")) shouldBe Vector.empty
   }
 
+  it should "fail when the module's key is present but is not an array, and read null as no items" in {
+    val e = intercept[IllegalArgumentException](
+      m.decodeBatch(response("""{"query":{"embeddedin":{"title":"A"}}}"""))
+    )
+    e.getMessage should include("embeddedin")
+    m.decodeBatch(response("""{"query":{"embeddedin":null}}""")) shouldBe Vector.empty
+  }
+
   "params" should "be read on access" in {
     val lazyModule =
       ListModule[Int]("x", throw new IllegalArgumentException("no"))(_ => 1)

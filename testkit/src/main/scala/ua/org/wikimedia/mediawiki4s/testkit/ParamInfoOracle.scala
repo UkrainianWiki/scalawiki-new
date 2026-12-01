@@ -19,6 +19,38 @@ object ParamInfoOracle:
       paramViolations(name, value, modules)
     )
 
+  /** Checks the `generator=` parameter and the g-prefixed parameters of a generator.
+    *
+    * `params` holds only the generator's part of a query request: `generator` and the parameters of
+    * the module under a `g` before its prefix (`gcmlimit` for `cmlimit`). The `generator` value
+    * must be the name of `generator`, which must have `generator = true` and be an option of the
+    * `generator` parameter of `query`. Every other parameter must start with `g` and, with it
+    * removed, pass [[violations]] against `generator` alone. Empty when nothing is wrong, else one
+    * line per violation.
+    */
+  def generatorViolations(
+      params: Vector[(String, ParamValue)],
+      generator: ModuleInfo,
+      query: ModuleInfo
+  ): Vector[String] =
+    val named = params.collect { case ("generator", v) => v }
+    val nameViolations = named match
+      case Seq(Single(v)) if v == generator.name => Vector.empty
+      case Seq(v) => Vector(s"generator '$v' is not the module '${generator.name}'")
+      case other  =>
+        Vector(s"expected one 'generator' parameter but got ${other.size}")
+    val capable =
+      if generator.generator then Vector.empty
+      else Vector(s"module '${generator.name}' cannot be used as a generator")
+    val listed = query.parameters.find(_.name == "generator").map(_.`type`) match
+      case Some(ParameterType.OneOf(options)) if options.contains(generator.name) => Vector.empty
+      case _ => Vector(s"'${generator.name}' is not an option of the generator parameter of query")
+    val others = params.filterNot((k, _) => k == "generator").flatMap { (k, v) =>
+      if k.startsWith("g") then violations("query", Vector(k.drop(1) -> v), Seq(generator))
+      else Vector(s"generator parameter '$k' does not start with 'g'")
+    }
+    nameViolations ++ capable ++ listed ++ others
+
   private def actionViolations(action: String, modules: Seq[ModuleInfo]): Vector[String] =
     modules.find(_.name == "main").flatMap(_.parameters.find(_.name == "action")) match
       case Some(p) if !p.`type`.values.contains(action) =>

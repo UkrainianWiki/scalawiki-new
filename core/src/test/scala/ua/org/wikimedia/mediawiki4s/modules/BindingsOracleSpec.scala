@@ -37,15 +37,6 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
     )
     categoryMembers.foreach(r => check(r, "query", "categorymembers") shouldBe empty)
 
-    // the generator form: the same parameters under the module prefix with a `g`
-    val generated = modules("main", "json", "query", "categorymembers").map(m =>
-      if m.name == "categorymembers" then m.copy(prefix = "g" + m.prefix) else m
-    )
-    val generator = CategoryMembers(
-      CategoryMembersParams("Category:Example").limit(10).namespace(0, 14).`type`("page")
-    ).generatorParams
-    ParamInfoOracle.violations("query", generator, generated) shouldBe empty
-
     val meta =
       Revisions.ids ++ Revisions.timestamp ++ Revisions.user ++ Revisions.userid ++ Revisions.comment
     val wiki = Wiki(TestWiki.config, ScriptedBackend.sync())
@@ -180,6 +171,60 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
     )
     siteInfoRequests.foreach(r => check(r, "query", "siteinfo") shouldBe empty)
     siteInfoRequests.head.params.toMap.get("siprop") shouldBe Some(Multi(SiteInfo.DefaultProps))
+
+    val generator = CategoryMembers(
+      CategoryMembersParams("Category:Example").limit(10).namespace(0, 14).`type`("page")
+    ).generatorParams
+    ParamInfoOracle.generatorViolations(
+      generator,
+      modules("categorymembers").head,
+      modules("query").head
+    ) shouldBe empty
+
+    val flagship = wiki.query
+      .generator(CategoryMembers(CategoryMembersParams("Category:Example").namespace(6).limitMax))
+      .prop(Info(Info.default ++ Info.url ++ Info.protection ++ Info.talkid ++ Info.displaytitle))
+      .prop(Revisions(Revisions.ids ++ Revisions.timestamp ++ Revisions.content))
+      .prop(ImageInfo(ImageInfo.all))
+      .prop(CategoryInfo())
+      .redirects()
+      .requests(50)
+      .head
+    val (generatorPart, rest) = flagship.params.partition((k, _) =>
+      k == "generator" || k.startsWith("gcm") || k.startsWith("gei")
+    )
+    generatorPart.map(_._1) should contain("generator")
+    ParamInfoOracle.generatorViolations(
+      generatorPart,
+      modules("categorymembers").head,
+      modules("query").head
+    ) shouldBe empty
+    check(
+      flagship.copy(params = rest),
+      "query",
+      "info",
+      "revisions",
+      "imageinfo",
+      "categoryinfo"
+    ) shouldBe empty
+
+    check(
+      EmbeddedIn(
+        EmbeddedInParams("Template:Example").namespace(0, 6).limit(10).filterRedir("nonredirects")
+      ).request.continued(c("eicontinue")),
+      "query",
+      "embeddedin"
+    ) shouldBe empty
+    ParamInfoOracle.generatorViolations(
+      EmbeddedIn("Template:Example").generatorParams,
+      modules("embeddedin").head,
+      modules("query").head
+    ) shouldBe empty
+    check(
+      wiki.query.revIds(Seq(1L, 2L)).prop(Revisions(Revisions.ids)).requests(50).head,
+      "query",
+      "revisions"
+    ) shouldBe empty
   }
 
   "the oracle" should "report an unknown parameter, an unknown enum value and an unknown action" in {
@@ -201,4 +246,45 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
   it should "accept max for a limit-typed parameter" in {
     val ms = modules("main", "query", "revisions")
     ParamInfoOracle.violations("query", Vector("rvlimit" -> Single("max")), ms) shouldBe empty
+  }
+
+  it should "report a generator parameter the module lacks and a module that cannot generate" in {
+    ParamInfoOracle.generatorViolations(
+      Vector("generator" -> Single("categorymembers"), "gcmbogus" -> Single("x")),
+      modules("categorymembers").head,
+      modules("query").head
+    ) should have size 1
+    ParamInfoOracle.generatorViolations(
+      Vector("generator" -> Single("info")),
+      modules("info").head,
+      modules("query").head
+    ) should not be empty
+  }
+
+  it should "report a parameter without the generator prefix and a generator value of another module" in {
+    ParamInfoOracle.generatorViolations(
+      Vector("generator" -> Single("categorymembers"), "cmlimit" -> Single("5")),
+      modules("categorymembers").head,
+      modules("query").head
+    ) should not be empty
+    ParamInfoOracle.generatorViolations(
+      Vector("generator" -> Single("embeddedin")),
+      modules("categorymembers").head,
+      modules("query").head
+    ) should not be empty
+  }
+
+  it should "check the three values of eifilterredir" in {
+    Seq("all", "nonredirects", "redirects").foreach { v =>
+      check(
+        EmbeddedIn(EmbeddedInParams("Template:Example").filterRedir(v)).request,
+        "query",
+        "embeddedin"
+      ) shouldBe empty
+    }
+    check(
+      EmbeddedIn(EmbeddedInParams("Template:Example").filterRedir("bogus")).request,
+      "query",
+      "embeddedin"
+    ) should have size 1
   }
