@@ -52,7 +52,7 @@ Scala 3 wildcard imports skip givens, so the cats and zio imports need `{*, give
 5. **Bindings** (`modules/`): one file per API module, each with a `{Module}Params` class (private constructor, one fluent method per optional parameter, `toParams`) and an object named after the module. Required parameters go to the `Params` companion `apply`. `ParamInfo` and `SiteInfo` build an `ApiCall`. `CategoryMembers` and `EmbeddedIn` are `list=` modules (`ListModule`) and also generators (`GeneratorModule`), so one value serves `wiki.pager(...)` and `wiki.query.generator(...)`. `Revisions`, `ImageInfo`, `Info` and `CategoryInfo` are `prop=` modules (`PropModule`) for `.prop(...)`. `Revisions.history`, `Revisions.historyById` and `ImageInfo.history` page through the versions of one page or file; `ImageInfo.thumb` selects `thumburl`, `thumbwidth` and `thumbheight`, which the server fills when `ImageInfoParams.urlwidth` or `urlheight` is set.
 
 6. **Query engine** (`query/`): `wiki.query` returns a `QueryBuilder`. Choose a page set (`titles`, `pageIds`, `revIds` or `generator`), append modules with `.prop(module)` (each adds `(name: R)` to the row type; the same module twice does not compile) and optionally `.redirects()`. Then read:
-   - `pages`: complete pages, each emitted once at `batchcomplete`, as `PageResult` (`Found`, `Known`, `Missing`, `Invalid`, `Special`, `Interwiki`);
+   - `pages`: complete pages, each emitted at `batchcomplete`, once per chunk of the page set, as `PageResult` (`Found`, `Known`, `Missing`, `Invalid`, `Special`, `Interwiki`);
    - `fragments`: what each response holds, unmerged;
    - `batches`: one `QueryBatch` per complete batch, with its `TitleMap`; `titleMap` is the map alone.
 
