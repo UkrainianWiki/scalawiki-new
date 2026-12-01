@@ -128,8 +128,9 @@ class GeneratedParamsSpec extends AnyFlatSpec with Matchers:
     CoreSnapshot.info("logout").writerights shouldBe true
     generated.LoginParams().toRequest.write shouldBe false
     generated.LoginParams().toRequest.token shouldBe None
-    generated.LogoutParams().toRequest.write shouldBe false
-    generated.LogoutParams().toRequest.token shouldBe None
+    val logout = generated.LogoutParams.meta.request(Vector("token" -> Single("x")))
+    logout.write shouldBe false
+    logout.token shouldBe None
   }
 
   /** Redaction and the forced POST of the pipeline go by parameter name (`ApiRequest.isSecret`),

@@ -323,6 +323,28 @@ class RendererSpec extends AnyFlatSpec with Matchers:
     method should include("def using(value: String): ProbeParams")
   }
 
+  it should "give a session action's token no session-filled shape or scaladoc" in {
+    def logout(required: Boolean) = flat(
+      render(
+        action(
+          "logout",
+          param(1, "token").copy(required = required, sensitive = true, tokenType = Some("csrf"))
+        ).copy(mustBePosted = true, writeRights = true)
+      ).source
+    )
+    val required = logout(required = true)
+    required should include("def apply(token: String): LogoutParams")
+    required should not include "def token("
+    required should not include "the session supplies it"
+    required should include("tokenType = Some(\"csrf\")")
+    val optional = logout(required = false)
+    optional should include("def apply(): LogoutParams")
+    optional should include(
+      "/** `token`: string; sensitive. */ def token(value: String): LogoutParams"
+    )
+    optional should not include "the session supplies it"
+  }
+
   it should "make a required token without a token type an argument of apply" in {
     val m = action(
       "checktoken",

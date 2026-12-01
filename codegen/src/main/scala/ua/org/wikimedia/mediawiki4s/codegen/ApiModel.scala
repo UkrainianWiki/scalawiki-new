@@ -49,7 +49,9 @@ enum ParamRole:
   /** Set when wanted. */
   case OptionalSetter
 
-  /** The token the session resolves into the parameter `token`; a client may still set it. */
+  /** The token the session resolves into the parameter `token` (never in one of the
+    * `ApiModel.SessionActions`); a client may still set it.
+    */
   case FilledBySession
 
 final case class ApiParam(
@@ -119,12 +121,20 @@ object ApiModel:
 
   val TextTypes: Set[String] = Set("string", "text", "user", "title", "password", "raw")
 
+  /** The actions that log in or out. A client sends them as they are built: the session fills no
+    * token into them, and neither paces nor retries them as writes. Mirrors
+    * `Pipeline.SessionActions` of `core`, which `codegen` does not depend on; a test in `core`
+    * fails when the two differ.
+    */
+  val SessionActions: Set[String] = Set("login", "clientlogin", "logout")
+
   /** Internal modules and output formats are never generated (the pipeline fixes the format). */
   def isGenerated(module: SnapshotModule): Boolean =
     !module.internal && !module.group.contains("format")
 
   def module(snapshot: SnapshotModule, open: OpenEnums): ApiModule =
     val warnings = Vector.newBuilder[String]
+    val sessionAction = isSessionAction(snapshot)
     def build(p: SnapshotParam, templated: Boolean): ApiParam =
       val wireName = snapshot.prefix + p.name
       val kind = kindOf(snapshot.path, p, open)
@@ -138,7 +148,7 @@ object ApiModel:
         name = p.name,
         wireName = wireName,
         kind = kind,
-        role = roleOf(p, wireName, kind, templated),
+        role = roleOf(p, wireName, kind, templated, sessionAction),
         required = p.required,
         multi = p.multi,
         deprecated = p.deprecated,
@@ -208,18 +218,23 @@ object ApiModel:
       case "upload"                => ParamKind.Upload
       case other                   => ParamKind.Unknown(other)
 
-  /** The session resolves a token only into the parameter whose wire name is `token`, and only when
-    * that parameter has a token type; every other parameter is the caller's. A required parameter
-    * is an argument, except a templated one and one of a kind that has no single value to give
-    * (`boolean`, `limit`, `upload`).
+  /** Whether the module is one of the `SessionActions`. */
+  def isSessionAction(module: SnapshotModule): Boolean =
+    module.group.contains("action") && SessionActions(module.name)
+
+  /** The session resolves a token only into the parameter whose wire name is `token`, only when
+    * that parameter has a token type and never in a session action; every other parameter is the
+    * caller's. A required parameter is an argument, except a templated one and one of a kind that
+    * has no single value to give (`boolean`, `limit`, `upload`).
     */
   private def roleOf(
       p: SnapshotParam,
       wireName: String,
       kind: ParamKind,
-      templated: Boolean
+      templated: Boolean,
+      sessionAction: Boolean
   ): ParamRole =
-    if wireName == "token" && p.tokenType.isDefined then ParamRole.FilledBySession
+    if wireName == "token" && p.tokenType.isDefined && !sessionAction then ParamRole.FilledBySession
     else if !p.required || templated then ParamRole.OptionalSetter
     else
       kind match
