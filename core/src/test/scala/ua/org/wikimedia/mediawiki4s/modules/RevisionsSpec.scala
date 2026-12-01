@@ -147,7 +147,7 @@ class RevisionsSpec extends AnyFlatSpec with Matchers:
     result(2) match
       case Invalid(title0, reason) =>
         title0 shouldBe "Bad<Title"
-        reason should include("invalid characters")
+        reason.get should include("invalid characters")
       case other => fail(s"not the invalid page: $other")
     backend.assertExhausted()
   }

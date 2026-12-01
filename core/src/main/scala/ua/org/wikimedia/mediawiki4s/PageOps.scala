@@ -37,7 +37,7 @@ final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
         // `texts` turns `Known` into `Missing`; the arm keeps the match exhaustive.
         case Some(Missing(_, _)) | Some(Known(_, _, _, _)) => monad.unit(None)
         case Some(Invalid(t, reason))                      =>
-          monad.error(invalidTitle(t, s"Bad title \"$t\": $reason."))
+          monad.error(invalidTitle(t, badTitle(t, reason)))
         case Some(Special(t)) =>
           monad.error(invalidTitle(t, s"\"$t\" is a special page and has no text."))
         case Some(Interwiki(t, prefix)) =>
@@ -117,6 +117,14 @@ final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
       s"page \"$title\": $what",
       new NoSuchElementException(s"$what: \"$title\"")
     )
+
+  /** `Bad title "{title}": {reason}`, ending with one period, or `Bad title "{title}".` */
+  private def badTitle(title: String, reason: Option[String]): String =
+    reason.map(_.trim).filter(_.nonEmpty) match
+      case Some(r) =>
+        val end = if r.endsWith(".") || r.endsWith("!") || r.endsWith("?") then "" else "."
+        s"Bad title \"$title\": $r$end"
+      case None => s"Bad title \"$title\"."
 
   private def invalidTitle(title: String, info: String): ApiError =
     ApiError("invalidtitle", info, data = ujson.Obj("title" -> title))

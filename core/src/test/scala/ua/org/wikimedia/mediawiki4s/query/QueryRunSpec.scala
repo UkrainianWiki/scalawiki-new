@@ -116,7 +116,22 @@ class QueryRunSpec extends AnyFlatSpec with Matchers:
     val r = wiki.query.titles(input).pages.all
     r should have size 51
     r.count(_.isInstanceOf[Found[?]]) shouldBe 50
-    r.collect { case i: Invalid => i } shouldBe Vector(Invalid("Bad<Title", "bad title"))
+    r.collect { case i: Invalid => i } shouldBe Vector(Invalid("Bad<Title", Some("bad title")))
+    backend.assertExhausted()
+  }
+
+  it should "give an invalid title without a reason None and not fail its batch" in {
+    val (backend, wiki) = setup(
+      q("titles" -> "Example A|Bad<Title")(
+        Reply.json(
+          """{"batchcomplete":true,"query":{"pages":[{"pageid":1,"ns":0,"title":"Example A"},""" +
+            """{"title":"Bad<Title","invalid":true}]}}"""
+        )
+      )
+    )
+    val r = wiki.query.titles(Seq("Example A", "Bad<Title")).pages.all
+    r.map(_.title) shouldBe Vector(Some("Example A"), Some("Bad<Title"))
+    r(1) shouldBe Invalid("Bad<Title", None)
     backend.assertExhausted()
   }
 

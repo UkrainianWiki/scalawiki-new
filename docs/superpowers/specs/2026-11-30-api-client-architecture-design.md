@@ -422,7 +422,7 @@ object PageResult:
   /** No row in this wiki but readable: a file from a shared repository, a default message. */
   final case class Known[+R](ns: Int, title0: String, props: R, raw: ujson.Obj)
   final case class Missing(title0: Option[String], pageId: Option[Long])
-  final case class Invalid(title0: String, reason: String)
+  final case class Invalid(title0: String, reason: Option[String])
   final case class Special(title0: String)
   final case class Interwiki(title0: String, prefix: String)
 
