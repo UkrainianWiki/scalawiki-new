@@ -4,9 +4,12 @@ import ScalaText.code
 
 /** The Scala enum of one enumeration parameter, nested in the companion of its class: simple cases
   * with a wire-value array, and for an open enumeration a last case `Other(value)`, `known` and
-  * `of`. Inside the enum and its companion every outside name is written from `_root_`, because a
-  * case may be called `String`, `Vector` or `None`. Scala imports the cases into the enum's own
-  * body, so a case may also have the enum's name: the body reaches the companion through the class
+  * `of`. Scala imports the cases into the enum's own body and defines them in its companion, so in
+  * both a case shadows an outside name: the outside names the enum's text uses (`String`, `Array`,
+  * `Vector`) are written plainly unless one of this enum's own cases has that name, and only then
+  * from `_root_`. Nothing else shadows them there: a sibling enum's type that would is renamed
+  * (`Naming.ReservedTypes`) and the companion's own members are `apply` and `meta`. A case may also
+  * have the enum's name, so the body reaches the companion through the class
   * (`SamplesParams.Format.wires`), and no case may have the class's name.
   *
   * @param cases
@@ -29,6 +32,14 @@ private[codegen] final case class ScalaEnum(
   def sampleCase: Option[String] =
     cases.find(!_._2.deprecated).orElse(cases.headOption).map(_._1)
 
+  /** An outside name (a key of `Qualified`) as the enum writes it: plain, or from `_root_` when one
+    * of the enum's cases (`Other` is never one of these names) has it.
+    */
+  private def outside(name: String): String =
+    if cases.exists(_._1 == name) then Qualified(name) + name else name
+
+  private def string = outside("String")
+
   def render: String =
     val t = typeName
     val lines = Vector.newBuilder[String]
@@ -43,25 +54,25 @@ private[codegen] final case class ScalaEnum(
       if value.deprecated then lines += s"    ${ScalaText.Deprecated}"
       lines += s"    case $name"
     }
-    if open then lines += s"    case Other(value: $RootString)"
+    if open then lines += s"    case Other(value: $string)"
     lines ++= wire
     lines += ""
     lines += s"  object $t:"
     if cases.nonEmpty then
-      lines += s"    private val wires: _root_.scala.Array[$RootString] ="
-      lines += array("_root_.scala.Array", cases.map(c => Naming.stringLiteral(c._2.wire)))
+      lines += s"    private val wires: ${outside("Array")}[$string] ="
+      lines += array(outside("Array"), cases.map(c => Naming.stringLiteral(c._2.wire)))
     if open then
-      lines += s"    val known: $RootVector[$t] ="
-      lines += array(RootVector, cases.map(_._1))
-      lines += s"    def of(value: $RootString): $t ="
+      lines += s"    val known: ${outside("Vector")}[$t] ="
+      lines += array(outside("Vector"), cases.map(_._1))
+      lines += s"    def of(value: $string): $t ="
       lines += "      known.find(_.wire == value).getOrElse(Other(value))"
     lines.result().mkString("\n")
 
   private def wire: Vector[String] =
     val companion = s"$cls.$typeName"
-    val head = s"    def wire: $RootString ="
+    val head = s"    def wire: $string ="
     if !open then
-      Vector(ScalaText.define("    ", s"def wire: $RootString", s"$companion.wires(ordinal)"))
+      Vector(ScalaText.define("    ", s"def wire: $string", s"$companion.wires(ordinal)"))
     else
       val other = s"case $companion.Other(value)"
       if cases.isEmpty then Vector(s"$head this match", s"      $other => value")
@@ -80,8 +91,12 @@ private[codegen] final case class ScalaEnum(
 
 private[codegen] object ScalaEnum:
 
-  private val RootString = "_root_.java.lang.String"
-  private val RootVector = "_root_.scala.collection.immutable.Vector"
+  /** The package of each outside name the enum's text uses, from `_root_`. */
+  private val Qualified = Map(
+    "String" -> "_root_.java.lang.",
+    "Array" -> "_root_.scala.",
+    "Vector" -> "_root_.scala.collection.immutable."
+  )
 
   /** Names the cases. Two values with one case name stop the generation in a closed enumeration; in
     * an open one both are left out, named in a comment and reported.
