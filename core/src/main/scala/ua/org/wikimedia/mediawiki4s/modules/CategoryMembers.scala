@@ -1,8 +1,9 @@
 package ua.org.wikimedia.mediawiki4s.modules
 
-import ua.org.wikimedia.mediawiki4s.api.*
+import ua.org.wikimedia.mediawiki4s.api.ParamValue
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Multi, Single}
 import ua.org.wikimedia.mediawiki4s.model.CategoryMember
+import ua.org.wikimedia.mediawiki4s.query.{GeneratorModule, ListModule}
 import upickle.default.reader
 
 /** The parameters of `list=categorymembers`. https://www.mediawiki.org/wiki/API:Categorymembers
@@ -30,19 +31,14 @@ object CategoryMembersParams:
   def byPageId(pageId: Long): CategoryMembersParams =
     new CategoryMembersParams(Vector("cmpageid" -> Single(pageId.toString)))
 
-/** Response tier: fixed (`model.CategoryMember`). */
+/** Response tier: fixed (`model.CategoryMember`). One value is a `list=categorymembers` call for
+  * `wiki.pager` and the page set of `wiki.query.generator`.
+  */
 object CategoryMembers:
-  private val members = reader[List[CategoryMember]]
+  private val members = reader[CategoryMember]
 
-  def apply(params: CategoryMembersParams): PagedCall[CategoryMember] =
-    PagedCall(ApiRequest("query", ("list" -> Single("categorymembers")) +: params.toParams)) {
-      response =>
-        // an absent "query" or "categorymembers" means no members
-        response.body.obj
-          .get("query")
-          .flatMap(_.obj.get("categorymembers"))
-          .fold(Vector.empty[CategoryMember])(_.transform(members).toVector)
-    }
+  def apply(params: CategoryMembersParams): ListModule[CategoryMember] & GeneratorModule =
+    ListModule.generator("categorymembers", params.toParams)(_.transform(members))
 
-  def apply(title: String): PagedCall[CategoryMember] =
+  def apply(title: String): ListModule[CategoryMember] & GeneratorModule =
     apply(CategoryMembersParams(title).limitMax)

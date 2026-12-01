@@ -37,6 +37,15 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
     )
     categoryMembers.foreach(r => check(r, "query", "categorymembers") shouldBe empty)
 
+    // the generator form: the same parameters under the module prefix with a `g`
+    val generated = modules("main", "json", "query", "categorymembers").map(m =>
+      if m.name == "categorymembers" then m.copy(prefix = "g" + m.prefix) else m
+    )
+    val generator = CategoryMembers(
+      CategoryMembersParams("Category:Example").limit(10).namespace(0, 14).`type`("page")
+    ).generatorParams
+    ParamInfoOracle.violations("query", generator, generated) shouldBe empty
+
     val meta =
       Revisions.ids ++ Revisions.timestamp ++ Revisions.user ++ Revisions.userid ++ Revisions.comment
     val wiki = Wiki(TestWiki.config, ScriptedBackend.sync())
