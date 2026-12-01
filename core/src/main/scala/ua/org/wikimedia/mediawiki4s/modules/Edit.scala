@@ -96,6 +96,11 @@ sealed abstract class EditError(message: String) extends ModuleError(message)
 object EditError:
   final case class Conflict(info: String) extends EditError(s"edit conflict: $info")
   final case class AlreadyExists(info: String) extends EditError(s"page exists: $info")
+
+  /** An edit by title of a page that must exist (`nocreate`). An edit by page id of a page that
+    * does not exist answers `nosuchpageid`, which stays [[Other]]: do not rely on `Missing` for a
+    * page id.
+    */
   final case class Missing(info: String) extends EditError(s"page missing: $info")
   final case class Protected(info: String, cascade: Boolean) extends EditError(s"protected: $info")
   final case class SpamBlacklist(info: String, matches: List[String])

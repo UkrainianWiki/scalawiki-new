@@ -20,8 +20,10 @@ class EditSpec extends AnyFlatSpec with Matchers:
   private def step(reply: Reply) =
     Step.write("action" -> "edit", "title" -> "Sandbox", "text" -> "new")(reply)
 
-  private def run(reply: Reply) =
-    TestSession.loggedIn(TestSession.csrf(), step(reply)).wiki.call(call)
+  private def run(reply: Reply, config: WikiConfig = TestWiki.config) =
+    val fx = TestSession.loggedIn(config)(TestSession.csrf(), step(reply))
+    try fx.wiki.call(call)
+    finally fx.backend.assertExhausted()
 
   "EditParams" should "yield wire names in call order" in {
     EditParams("Sandbox")
@@ -89,21 +91,33 @@ class EditSpec extends AnyFlatSpec with Matchers:
     e.error.asInstanceOf[ApiError].code shouldBe "edit-failure"
   }
 
-  it should "map each API code to its EditError" in {
+  it should "map each API code to its EditError, keeping the API error as the cause" in {
     def failed(code: String) = intercept[EditError](run(err(code)))
-    failed("editconflict") shouldBe a[EditError.Conflict]
-    failed("pagedeleted") shouldBe a[EditError.Conflict]
-    failed("articleexists") shouldBe a[EditError.AlreadyExists]
-    failed("missingtitle") shouldBe a[EditError.Missing]
-    failed("protectedpage") should matchPattern { case EditError.Protected(_, false) => }
-    failed("cascadeprotected") should matchPattern { case EditError.Protected(_, true) => }
-    failed("blocked") shouldBe a[EditError.Blocked]
-    failed("autoblocked") shouldBe a[EditError.Blocked]
+    val cases = Seq[(String, EditError => Boolean)](
+      "editconflict" -> (_.isInstanceOf[EditError.Conflict]),
+      "pagedeleted" -> (_.isInstanceOf[EditError.Conflict]),
+      "articleexists" -> (_.isInstanceOf[EditError.AlreadyExists]),
+      "missingtitle" -> (_.isInstanceOf[EditError.Missing]),
+      "protectedpage" -> (_.isInstanceOf[EditError.Protected]),
+      "protectedtitle" -> (_.isInstanceOf[EditError.Protected]),
+      "protectednamespace" -> (_.isInstanceOf[EditError.Protected]),
+      "protectednamespace-interface" -> (_.isInstanceOf[EditError.Protected]),
+      "blocked" -> (_.isInstanceOf[EditError.Blocked]),
+      "autoblocked" -> (_.isInstanceOf[EditError.Blocked]),
+      "spamblacklist" -> (_.isInstanceOf[EditError.SpamBlacklist]),
+      "abusefilter-warning" -> (_.isInstanceOf[EditError.AbuseFilter]),
+      "nosuchpageid" -> (_.isInstanceOf[EditError.Other]),
+      "permissiondenied" -> (_.isInstanceOf[EditError.Other])
+    )
+    for (code, isCase) <- cases do
+      val e = failed(code)
+      withClue(code)(isCase(e) shouldBe true)
+      withClue(code)(e.getCause should matchPattern { case ApiError(`code`, _, _, _, _) => })
+    failed("protectedpage") shouldBe EditError.Protected("protectedpage", cascade = false)
+    failed("cascadeprotected") shouldBe EditError.Protected("cascadeprotected", cascade = true)
     failed("permissiondenied") should matchPattern {
       case EditError.Other(ApiError("permissiondenied", _, _, _, _)) =>
     }
-    for code <- Seq("editconflict", "articleexists", "protectedpage", "permissiondenied") do
-      failed(code).getCause shouldBe a[ApiError]
   }
 
   it should "read the matches of the spam blacklist and the filter of an abuse filter" in {
@@ -120,12 +134,18 @@ class EditSpec extends AnyFlatSpec with Matchers:
   it should "report ratelimited and readonly after the retries" in {
     val config = TestWiki.config.copy(retry = RetryPolicy(maxAttempts = 2))
     def twice(code: String) =
-      TestSession
-        .loggedIn(config)(TestSession.csrf(), step(err(code)), step(err(code)))
-        .wiki
-        .call(call)
-    intercept[EditError.RateLimited](twice("ratelimited")).attempts shouldBe 2
-    intercept[EditError](twice("readonly")) shouldBe EditError.ReadOnly(2)
+      val fx =
+        TestSession.loggedIn(config)(TestSession.csrf(), step(err(code)), step(err(code)))
+      try fx.wiki.call(call)
+      finally fx.backend.assertExhausted()
+    val limited = intercept[EditError.RateLimited](twice("ratelimited"))
+    limited.attempts shouldBe 2
+    limited.getCause should matchPattern {
+      case RetriesExhausted(2, ApiError("ratelimited", _, _, _, _)) =>
+    }
+    val readOnly = intercept[EditError](twice("readonly"))
+    readOnly shouldBe EditError.ReadOnly(2)
+    readOnly.getCause shouldBe a[RetriesExhausted]
   }
 
   it should "leave failures that are not API errors alone" in {
@@ -133,8 +153,10 @@ class EditSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "decode a dry run to the would-be request" in {
-    val wiki = Wiki(TestWiki.config.copy(dryRun = true), ScriptedBackend.sync())
+    val backend = ScriptedBackend.sync()
+    val wiki = Wiki(TestWiki.config.copy(dryRun = true), backend)
     wiki.call(call) shouldBe EditResult.DryRun(call.request)
+    backend.assertExhausted()
   }
 
   "ApiCall.mapError" should "default to the error itself" in {
