@@ -1,0 +1,159 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryAllPages",
+  "generator": true,
+  "group": "list",
+  "name": "allpages",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "from",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "to",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "prefix",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": 0,
+      "index": 5,
+      "multi": false,
+      "name": "namespace",
+      "required": false,
+      "type": "namespace"
+    },
+    {
+      "default": "all",
+      "index": 6,
+      "multi": false,
+      "name": "filterredir",
+      "required": false,
+      "type": [
+        "all",
+        "nonredirects",
+        "redirects"
+      ]
+    },
+    {
+      "default": "all",
+      "index": 7,
+      "multi": false,
+      "name": "filterlanglinks",
+      "required": false,
+      "type": [
+        "all",
+        "withlanglinks",
+        "withoutlanglinks"
+      ]
+    },
+    {
+      "index": 8,
+      "multi": false,
+      "name": "minsize",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 9,
+      "multi": false,
+      "name": "maxsize",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "highlimit": 500,
+      "index": 10,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prtype",
+      "required": false,
+      "type": [
+        "edit",
+        "move",
+        "upload"
+      ]
+    },
+    {
+      "highlimit": 500,
+      "index": 11,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prlevel",
+      "required": false,
+      "type": [
+        "",
+        "autoconfirmed",
+        "sysop"
+      ]
+    },
+    {
+      "default": "all",
+      "index": 12,
+      "multi": false,
+      "name": "prfiltercascade",
+      "required": false,
+      "type": [
+        "all",
+        "cascading",
+        "noncascading"
+      ]
+    },
+    {
+      "default": "all",
+      "index": 13,
+      "multi": false,
+      "name": "prexpiry",
+      "required": false,
+      "type": [
+        "all",
+        "definite",
+        "indefinite"
+      ]
+    },
+    {
+      "default": 10,
+      "highmax": 5000,
+      "index": 14,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    },
+    {
+      "default": "ascending",
+      "index": 15,
+      "multi": false,
+      "name": "dir",
+      "required": false,
+      "type": [
+        "ascending",
+        "descending"
+      ]
+    }
+  ],
+  "path": "query+allpages",
+  "prefix": "ap",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

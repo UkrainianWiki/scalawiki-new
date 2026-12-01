@@ -1,0 +1,99 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryFilearchive",
+  "group": "list",
+  "name": "filearchive",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "from",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "to",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "prefix",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "ascending",
+      "index": 4,
+      "multi": false,
+      "name": "dir",
+      "required": false,
+      "type": [
+        "ascending",
+        "descending"
+      ]
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "sha1",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "sha1base36",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "timestamp",
+      "highlimit": 500,
+      "index": 7,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "archivename",
+        "bitdepth",
+        "description",
+        "dimensions",
+        "mediatype",
+        "metadata",
+        "mime",
+        "parseddescription",
+        "sha1",
+        "size",
+        "timestamp",
+        "user"
+      ]
+    },
+    {
+      "default": 10,
+      "highmax": 5000,
+      "index": 8,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    },
+    {
+      "index": 9,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "string"
+    }
+  ],
+  "path": "query+filearchive",
+  "prefix": "fa",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

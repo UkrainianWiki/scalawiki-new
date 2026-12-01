@@ -1,0 +1,83 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryAllLinks",
+  "generator": true,
+  "group": "list",
+  "name": "allfileusages",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "from",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "to",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "prefix",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "unique",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "default": "title",
+      "highlimit": 500,
+      "index": 6,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "ids",
+        "title"
+      ]
+    },
+    {
+      "default": 10,
+      "highmax": 5000,
+      "index": 7,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    },
+    {
+      "default": "ascending",
+      "index": 8,
+      "multi": false,
+      "name": "dir",
+      "required": false,
+      "type": [
+        "ascending",
+        "descending"
+      ]
+    }
+  ],
+  "path": "query+allfileusages",
+  "prefix": "af",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

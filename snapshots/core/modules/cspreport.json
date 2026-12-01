@@ -1,0 +1,28 @@
+{
+  "classname": "MediaWiki\\Api\\ApiCSPReport",
+  "group": "action",
+  "internal": true,
+  "mustbeposted": true,
+  "name": "cspreport",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "reportonly",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "default": "internal",
+      "index": 2,
+      "multi": false,
+      "name": "source",
+      "required": false,
+      "type": "string"
+    }
+  ],
+  "path": "cspreport",
+  "prefix": "",
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

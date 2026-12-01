@@ -1,0 +1,182 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryAllImages",
+  "generator": true,
+  "group": "list",
+  "name": "allimages",
+  "parameters": [
+    {
+      "default": "name",
+      "index": 1,
+      "multi": false,
+      "name": "sort",
+      "required": false,
+      "type": [
+        "name",
+        "timestamp"
+      ]
+    },
+    {
+      "default": "ascending",
+      "index": 2,
+      "multi": false,
+      "name": "dir",
+      "required": false,
+      "type": [
+        "ascending",
+        "descending",
+        "newer",
+        "older"
+      ]
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "from",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "to",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "start",
+      "required": false,
+      "type": "timestamp"
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "end",
+      "required": false,
+      "type": "timestamp"
+    },
+    {
+      "default": "timestamp|url",
+      "highlimit": 500,
+      "index": 8,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "badfile",
+        "bitdepth",
+        "canonicaltitle",
+        "comment",
+        "commonmetadata",
+        "dimensions",
+        "extmetadata",
+        "mediatype",
+        "metadata",
+        "mime",
+        "parsedcomment",
+        "sha1",
+        "size",
+        "thumburls",
+        "timestamp",
+        "url",
+        "user",
+        "userid"
+      ]
+    },
+    {
+      "index": 9,
+      "multi": false,
+      "name": "prefix",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 10,
+      "multi": false,
+      "name": "minsize",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 11,
+      "multi": false,
+      "name": "maxsize",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 12,
+      "multi": false,
+      "name": "sha1",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 13,
+      "multi": false,
+      "name": "sha1base36",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 14,
+      "multi": false,
+      "name": "user",
+      "required": false,
+      "subtypes": [
+        "name",
+        "ip",
+        "temp",
+        "interwiki",
+        "id"
+      ],
+      "type": "user"
+    },
+    {
+      "default": "all",
+      "index": 15,
+      "multi": false,
+      "name": "filterbots",
+      "required": false,
+      "type": [
+        "all",
+        "bots",
+        "nobots"
+      ]
+    },
+    {
+      "highlimit": 500,
+      "index": 16,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "mime",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": 10,
+      "highmax": 5000,
+      "index": 17,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    }
+  ],
+  "path": "query+allimages",
+  "prefix": "ai",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

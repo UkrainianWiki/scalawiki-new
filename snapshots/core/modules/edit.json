@@ -1,0 +1,266 @@
+{
+  "classname": "MediaWiki\\Api\\ApiEditPage",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "edit",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "title",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "pageid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "section",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "sectiontitle",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "text",
+      "required": false,
+      "type": "text"
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "summary",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "highlimit": 500,
+      "index": 7,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "tags",
+      "required": false,
+      "type": []
+    },
+    {
+      "index": 8,
+      "multi": false,
+      "name": "minor",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 9,
+      "multi": false,
+      "name": "notminor",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 10,
+      "multi": false,
+      "name": "bot",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 11,
+      "multi": false,
+      "name": "baserevid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 12,
+      "multi": false,
+      "name": "basetimestamp",
+      "required": false,
+      "type": "timestamp"
+    },
+    {
+      "index": 13,
+      "multi": false,
+      "name": "starttimestamp",
+      "required": false,
+      "type": "timestamp"
+    },
+    {
+      "index": 14,
+      "multi": false,
+      "name": "recreate",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 15,
+      "multi": false,
+      "name": "createonly",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 16,
+      "multi": false,
+      "name": "nocreate",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "deprecated": true,
+      "index": 17,
+      "multi": false,
+      "name": "watch",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "deprecated": true,
+      "index": 18,
+      "multi": false,
+      "name": "unwatch",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "default": "preferences",
+      "index": 19,
+      "multi": false,
+      "name": "watchlist",
+      "required": false,
+      "type": [
+        "nochange",
+        "preferences",
+        "unwatch",
+        "watch"
+      ]
+    },
+    {
+      "index": 20,
+      "multi": false,
+      "name": "md5",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 21,
+      "multi": false,
+      "name": "prependtext",
+      "required": false,
+      "type": "text"
+    },
+    {
+      "index": 22,
+      "multi": false,
+      "name": "appendtext",
+      "required": false,
+      "type": "text"
+    },
+    {
+      "index": 23,
+      "min": 0,
+      "multi": false,
+      "name": "undo",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 24,
+      "min": 0,
+      "multi": false,
+      "name": "undoafter",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 25,
+      "multi": false,
+      "name": "redirect",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 26,
+      "multi": false,
+      "name": "contentformat",
+      "required": false,
+      "type": [
+        "application/json",
+        "application/octet-stream",
+        "application/unknown",
+        "application/x-binary",
+        "text/css",
+        "text/javascript",
+        "text/plain",
+        "text/unknown",
+        "text/x-wiki",
+        "unknown/unknown"
+      ]
+    },
+    {
+      "index": 27,
+      "multi": false,
+      "name": "contentmodel",
+      "required": false,
+      "type": [
+        "css",
+        "javascript",
+        "json",
+        "text",
+        "unknown",
+        "wikitext"
+      ]
+    },
+    {
+      "index": 28,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "csrf",
+      "type": "string"
+    },
+    {
+      "index": 29,
+      "multi": false,
+      "mustExist": false,
+      "name": "returnto",
+      "required": false,
+      "type": "title"
+    },
+    {
+      "default": "",
+      "index": 30,
+      "multi": false,
+      "name": "returntoquery",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "",
+      "index": 31,
+      "multi": false,
+      "name": "returntoanchor",
+      "required": false,
+      "type": "string"
+    }
+  ],
+  "path": "edit",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

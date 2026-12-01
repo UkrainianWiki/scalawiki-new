@@ -1,0 +1,129 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQuerySearch",
+  "generator": true,
+  "group": "list",
+  "name": "search",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "search",
+      "required": true,
+      "type": "string"
+    },
+    {
+      "allspecifier": "*",
+      "default": 0,
+      "highlimit": 500,
+      "index": 2,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "namespace",
+      "required": false,
+      "type": "namespace"
+    },
+    {
+      "default": 10,
+      "highmax": 5000,
+      "index": 3,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    },
+    {
+      "default": 0,
+      "index": 4,
+      "min": 0,
+      "multi": false,
+      "name": "offset",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "what",
+      "required": false,
+      "type": [
+        "nearmatch",
+        "text",
+        "title"
+      ]
+    },
+    {
+      "default": "totalhits|suggestion|rewrittenquery",
+      "highlimit": 500,
+      "index": 6,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "info",
+      "required": false,
+      "type": [
+        "rewrittenquery",
+        "suggestion",
+        "totalhits"
+      ]
+    },
+    {
+      "default": "size|wordcount|timestamp|snippet",
+      "deprecatedvalues": [
+        "hasrelated",
+        "score"
+      ],
+      "highlimit": 500,
+      "index": 7,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "categorysnippet",
+        "extensiondata",
+        "isfilematch",
+        "redirectsnippet",
+        "redirecttitle",
+        "sectionsnippet",
+        "sectiontitle",
+        "size",
+        "snippet",
+        "timestamp",
+        "titlesnippet",
+        "wordcount",
+        "hasrelated",
+        "score"
+      ]
+    },
+    {
+      "index": 8,
+      "multi": false,
+      "name": "interwiki",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 9,
+      "multi": false,
+      "name": "enablerewrites",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "default": "relevance",
+      "index": 10,
+      "multi": false,
+      "name": "sort",
+      "required": false,
+      "type": [
+        "relevance"
+      ]
+    }
+  ],
+  "path": "query+search",
+  "prefix": "sr",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

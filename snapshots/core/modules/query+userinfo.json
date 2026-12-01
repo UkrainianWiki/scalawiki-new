@@ -1,0 +1,49 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryUserInfo",
+  "group": "meta",
+  "name": "userinfo",
+  "parameters": [
+    {
+      "allspecifier": "*",
+      "highlimit": 500,
+      "index": 1,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "acceptlang",
+        "blockinfo",
+        "cancreateaccount",
+        "centralids",
+        "changeablegroups",
+        "editcount",
+        "email",
+        "groupmemberships",
+        "groups",
+        "hasmsg",
+        "implicitgroups",
+        "latestcontrib",
+        "options",
+        "ratelimits",
+        "realname",
+        "registrationdate",
+        "rights",
+        "theoreticalratelimits",
+        "unreadcount"
+      ]
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "attachedwiki",
+      "required": false,
+      "type": "string"
+    }
+  ],
+  "path": "query+userinfo",
+  "prefix": "ui",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

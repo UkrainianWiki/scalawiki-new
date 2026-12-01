@@ -1,0 +1,85 @@
+{
+  "classname": "MediaWiki\\Api\\ApiTag",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "tag",
+  "parameters": [
+    {
+      "highlimit": 500,
+      "index": 1,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "rcid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "highlimit": 500,
+      "index": 2,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "revid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "highlimit": 500,
+      "index": 3,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "logid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "highlimit": 500,
+      "index": 4,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "add",
+      "required": false,
+      "type": []
+    },
+    {
+      "highlimit": 500,
+      "index": 5,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "remove",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "",
+      "index": 6,
+      "multi": false,
+      "name": "reason",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "highlimit": 500,
+      "index": 7,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "tags",
+      "required": false,
+      "type": []
+    },
+    {
+      "index": 8,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "csrf",
+      "type": "string"
+    }
+  ],
+  "path": "tag",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

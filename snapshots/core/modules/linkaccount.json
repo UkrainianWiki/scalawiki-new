@@ -1,0 +1,66 @@
+{
+  "classname": "MediaWiki\\Api\\ApiLinkAccount",
+  "dynamicparameters": true,
+  "group": "action",
+  "mustbeposted": true,
+  "name": "linkaccount",
+  "parameters": [
+    {
+      "highlimit": 500,
+      "index": 1,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "requests",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "wikitext",
+      "index": 2,
+      "multi": false,
+      "name": "messageformat",
+      "required": false,
+      "type": [
+        "html",
+        "none",
+        "raw",
+        "wikitext"
+      ]
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "mergerequestfields",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "returnurl",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "csrf",
+      "type": "string"
+    }
+  ],
+  "path": "linkaccount",
+  "prefix": "link",
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

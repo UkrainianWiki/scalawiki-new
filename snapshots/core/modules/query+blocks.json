@@ -1,0 +1,126 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryBlocks",
+  "group": "list",
+  "name": "blocks",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "start",
+      "required": false,
+      "type": "timestamp"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "end",
+      "required": false,
+      "type": "timestamp"
+    },
+    {
+      "default": "older",
+      "index": 3,
+      "multi": false,
+      "name": "dir",
+      "required": false,
+      "type": [
+        "newer",
+        "older"
+      ]
+    },
+    {
+      "highlimit": 500,
+      "index": 4,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "ids",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "highlimit": 500,
+      "index": 5,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "users",
+      "required": false,
+      "subtypes": [
+        "name",
+        "ip",
+        "temp",
+        "cidr"
+      ],
+      "type": "user"
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "ip",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": 10,
+      "highmax": 5000,
+      "index": 7,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    },
+    {
+      "default": "id|user|by|timestamp|expiry|reason|flags",
+      "highlimit": 500,
+      "index": 8,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "by",
+        "byid",
+        "expiry",
+        "flags",
+        "id",
+        "range",
+        "reason",
+        "restrictions",
+        "timestamp",
+        "user",
+        "userid"
+      ]
+    },
+    {
+      "highlimit": 500,
+      "index": 9,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "show",
+      "required": false,
+      "type": [
+        "!account",
+        "!ip",
+        "!range",
+        "!temp",
+        "account",
+        "ip",
+        "range",
+        "temp"
+      ]
+    },
+    {
+      "index": 10,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "string"
+    }
+  ],
+  "path": "query+blocks",
+  "prefix": "bk",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

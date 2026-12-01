@@ -1,0 +1,199 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryRecentChanges",
+  "generator": true,
+  "group": "list",
+  "name": "recentchanges",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "start",
+      "required": false,
+      "type": "timestamp"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "end",
+      "required": false,
+      "type": "timestamp"
+    },
+    {
+      "default": "older",
+      "index": 3,
+      "multi": false,
+      "name": "dir",
+      "required": false,
+      "type": [
+        "newer",
+        "older"
+      ]
+    },
+    {
+      "allspecifier": "*",
+      "extranamespaces": [
+        -2,
+        -1
+      ],
+      "highlimit": 500,
+      "index": 4,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "namespace",
+      "required": false,
+      "type": "namespace"
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "user",
+      "required": false,
+      "subtypes": [
+        "name",
+        "ip",
+        "temp",
+        "interwiki",
+        "id"
+      ],
+      "type": "user"
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "excludeuser",
+      "required": false,
+      "subtypes": [
+        "name",
+        "ip",
+        "temp",
+        "interwiki",
+        "id"
+      ],
+      "type": "user"
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "tag",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "title|timestamp|ids",
+      "highlimit": 500,
+      "index": 8,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "comment",
+        "flags",
+        "ids",
+        "loginfo",
+        "parsedcomment",
+        "patrolled",
+        "redirect",
+        "sha1",
+        "sizes",
+        "tags",
+        "timestamp",
+        "title",
+        "user",
+        "userid"
+      ]
+    },
+    {
+      "highlimit": 500,
+      "index": 9,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "show",
+      "required": false,
+      "type": [
+        "!anon",
+        "!autopatrolled",
+        "!bot",
+        "!minor",
+        "!patrolled",
+        "!redirect",
+        "anon",
+        "autopatrolled",
+        "bot",
+        "minor",
+        "patrolled",
+        "redirect",
+        "unpatrolled"
+      ]
+    },
+    {
+      "default": 10,
+      "highmax": 5000,
+      "index": 10,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    },
+    {
+      "default": "edit|new|log|categorize",
+      "highlimit": 500,
+      "index": 11,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "type",
+      "required": false,
+      "type": [
+        "categorize",
+        "edit",
+        "external",
+        "log",
+        "new"
+      ]
+    },
+    {
+      "index": 12,
+      "multi": false,
+      "name": "toponly",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 13,
+      "multi": false,
+      "name": "title",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 14,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 15,
+      "multi": false,
+      "name": "generaterevisions",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 16,
+      "multi": false,
+      "name": "slot",
+      "required": false,
+      "type": [
+        "main"
+      ]
+    }
+  ],
+  "path": "query+recentchanges",
+  "prefix": "rc",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

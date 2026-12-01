@@ -1,0 +1,30 @@
+{
+  "classname": "MediaWiki\\Api\\ApiRemoveAuthenticationData",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "removeauthenticationdata",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "request",
+      "required": true,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "csrf",
+      "type": "string"
+    }
+  ],
+  "path": "removeauthenticationdata",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

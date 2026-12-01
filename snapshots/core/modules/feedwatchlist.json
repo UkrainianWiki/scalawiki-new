@@ -1,0 +1,117 @@
+{
+  "classname": "MediaWiki\\Api\\ApiFeedWatchlist",
+  "group": "action",
+  "name": "feedwatchlist",
+  "parameters": [
+    {
+      "default": "rss",
+      "index": 1,
+      "multi": false,
+      "name": "feedformat",
+      "required": false,
+      "type": [
+        "atom",
+        "rss"
+      ]
+    },
+    {
+      "default": 24,
+      "index": 2,
+      "max": 72,
+      "min": 1,
+      "multi": false,
+      "name": "hours",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "linktosections",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "allrev",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "wlowner",
+      "required": false,
+      "subtypes": [
+        "name"
+      ],
+      "type": "user"
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "wltoken",
+      "required": false,
+      "sensitive": true,
+      "type": "string"
+    },
+    {
+      "highlimit": 500,
+      "index": 7,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "wlshow",
+      "required": false,
+      "type": [
+        "!anon",
+        "!autopatrolled",
+        "!bot",
+        "!minor",
+        "!patrolled",
+        "!unread",
+        "anon",
+        "autopatrolled",
+        "bot",
+        "minor",
+        "patrolled",
+        "unread"
+      ]
+    },
+    {
+      "default": "edit|new|log|categorize",
+      "highlimit": 500,
+      "index": 8,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "wltype",
+      "required": false,
+      "type": [
+        "categorize",
+        "edit",
+        "external",
+        "log",
+        "new"
+      ]
+    },
+    {
+      "index": 9,
+      "multi": false,
+      "name": "wlexcludeuser",
+      "required": false,
+      "subtypes": [
+        "name",
+        "ip",
+        "temp",
+        "interwiki",
+        "id"
+      ],
+      "type": "user"
+    }
+  ],
+  "path": "feedwatchlist",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

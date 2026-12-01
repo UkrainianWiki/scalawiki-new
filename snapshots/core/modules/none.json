@@ -1,0 +1,11 @@
+{
+  "classname": "MediaWiki\\Api\\ApiFormatNone",
+  "group": "format",
+  "name": "none",
+  "parameters": [],
+  "path": "none",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

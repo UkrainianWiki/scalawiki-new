@@ -1,0 +1,136 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryInfo",
+  "group": "prop",
+  "name": "info",
+  "parameters": [
+    {
+      "deprecatedvalues": [
+        "preload",
+        "readable"
+      ],
+      "highlimit": 500,
+      "index": 1,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "associatedpage",
+        "displaytitle",
+        "editintro",
+        "linkclasses",
+        "notificationtimestamp",
+        "preloadcontent",
+        "protection",
+        "subjectid",
+        "talkid",
+        "url",
+        "varianttitles",
+        "visitingwatchers",
+        "watched",
+        "watchers",
+        "preload",
+        "readable"
+      ]
+    },
+    {
+      "default": "Main Page",
+      "index": 2,
+      "multi": false,
+      "mustExist": false,
+      "name": "linkcontext",
+      "required": false,
+      "type": "title"
+    },
+    {
+      "highlimit": 500,
+      "index": 3,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "testactions",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "boolean",
+      "index": 4,
+      "multi": false,
+      "name": "testactionsdetail",
+      "required": false,
+      "type": [
+        "boolean",
+        "full",
+        "quick"
+      ]
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "testactionsautocreate",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "preloadcustom",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "highlimit": 500,
+      "index": 7,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "preloadparams",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 8,
+      "multi": false,
+      "name": "preloadnewsection",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "default": "moreframes",
+      "index": 9,
+      "multi": false,
+      "name": "editintrostyle",
+      "required": false,
+      "type": [
+        "lessframes",
+        "moreframes"
+      ]
+    },
+    {
+      "highlimit": 500,
+      "index": 10,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "editintroskip",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 11,
+      "multi": false,
+      "name": "editintrocustom",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 12,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "string"
+    }
+  ],
+  "path": "query+info",
+  "prefix": "in",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

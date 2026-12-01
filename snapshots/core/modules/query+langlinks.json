@@ -1,0 +1,84 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryLangLinks",
+  "group": "prop",
+  "name": "langlinks",
+  "parameters": [
+    {
+      "highlimit": 500,
+      "index": 1,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "autonym",
+        "langname",
+        "url"
+      ]
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "lang",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "title",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "ascending",
+      "index": 4,
+      "multi": false,
+      "name": "dir",
+      "required": false,
+      "type": [
+        "ascending",
+        "descending"
+      ]
+    },
+    {
+      "default": "en",
+      "index": 5,
+      "multi": false,
+      "name": "inlanguagecode",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": 10,
+      "highmax": 5000,
+      "index": 6,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "deprecated": true,
+      "index": 8,
+      "multi": false,
+      "name": "url",
+      "required": false,
+      "type": "boolean"
+    }
+  ],
+  "path": "query+langlinks",
+  "prefix": "ll",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

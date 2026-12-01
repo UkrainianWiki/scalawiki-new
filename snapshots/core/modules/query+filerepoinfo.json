@@ -1,0 +1,33 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryFileRepoInfo",
+  "group": "meta",
+  "name": "filerepoinfo",
+  "parameters": [
+    {
+      "default": "canUpload|displayname|favicon|initialCapital|local|name|rootUrl|scriptDirUrl|thumbUrl|url",
+      "highlimit": 500,
+      "index": 1,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "canUpload",
+        "displayname",
+        "favicon",
+        "initialCapital",
+        "local",
+        "name",
+        "rootUrl",
+        "scriptDirUrl",
+        "thumbUrl",
+        "url"
+      ]
+    }
+  ],
+  "path": "query+filerepoinfo",
+  "prefix": "fri",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

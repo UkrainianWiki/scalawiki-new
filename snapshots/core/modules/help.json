@@ -1,0 +1,49 @@
+{
+  "classname": "MediaWiki\\Api\\ApiHelp",
+  "group": "action",
+  "name": "help",
+  "parameters": [
+    {
+      "default": "main",
+      "highlimit": 500,
+      "index": 1,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "modules",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "submodules",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "recursivesubmodules",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "wrap",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "toc",
+      "required": false,
+      "type": "boolean"
+    }
+  ],
+  "path": "help",
+  "prefix": "",
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

@@ -1,0 +1,42 @@
+{
+  "classname": "MediaWiki\\Api\\ApiCheckToken",
+  "group": "action",
+  "name": "checktoken",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "type",
+      "required": true,
+      "type": [
+        "createaccount",
+        "csrf",
+        "login",
+        "patrol",
+        "rollback",
+        "userrights",
+        "watch"
+      ]
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "type": "string"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "maxtokenage",
+      "required": false,
+      "type": "integer"
+    }
+  ],
+  "path": "checktoken",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

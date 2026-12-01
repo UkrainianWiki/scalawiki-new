@@ -1,0 +1,19 @@
+{
+  "classname": "MediaWiki\\Api\\ApiFormatJson",
+  "group": "format",
+  "name": "rawfm",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "wrappedhtml",
+      "required": false,
+      "type": "boolean"
+    }
+  ],
+  "path": "rawfm",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

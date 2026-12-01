@@ -1,0 +1,30 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryPagePropNames",
+  "group": "list",
+  "name": "pagepropnames",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": 10,
+      "highmax": 5000,
+      "index": 2,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    }
+  ],
+  "path": "query+pagepropnames",
+  "prefix": "ppn",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

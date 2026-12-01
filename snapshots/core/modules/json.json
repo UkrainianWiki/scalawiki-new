@@ -1,0 +1,45 @@
+{
+  "classname": "MediaWiki\\Api\\ApiFormatJson",
+  "group": "format",
+  "name": "json",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "callback",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "utf8",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "ascii",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "default": "1",
+      "index": 4,
+      "multi": false,
+      "name": "formatversion",
+      "required": false,
+      "type": [
+        "1",
+        "2",
+        "latest"
+      ]
+    }
+  ],
+  "path": "json",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

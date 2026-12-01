@@ -1,0 +1,66 @@
+{
+  "classname": "MediaWiki\\Api\\ApiMergeHistory",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "mergehistory",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "from",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "fromid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "to",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "toid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "timestamp",
+      "required": false,
+      "type": "timestamp"
+    },
+    {
+      "default": "",
+      "index": 6,
+      "multi": false,
+      "name": "reason",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "csrf",
+      "type": "string"
+    }
+  ],
+  "path": "mergehistory",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

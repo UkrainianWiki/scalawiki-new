@@ -1,0 +1,71 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryQueryPage",
+  "generator": true,
+  "group": "list",
+  "name": "querypage",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "page",
+      "required": true,
+      "type": [
+        "Ancientpages",
+        "BrokenRedirects",
+        "Deadendpages",
+        "DoubleRedirects",
+        "Fewestrevisions",
+        "ListDuplicatedFiles",
+        "Listredirects",
+        "Lonelypages",
+        "Longpages",
+        "MediaStatistics",
+        "Mostcategories",
+        "Mostimages",
+        "Mostinterwikis",
+        "Mostlinked",
+        "Mostlinkedcategories",
+        "Mostlinkedtemplates",
+        "Mostrevisions",
+        "Shortpages",
+        "Uncategorizedcategories",
+        "Uncategorizedimages",
+        "Uncategorizedpages",
+        "Uncategorizedtemplates",
+        "Unusedcategories",
+        "Unusedimages",
+        "Unusedtemplates",
+        "Unwatchedpages",
+        "Wantedcategories",
+        "Wantedfiles",
+        "Wantedpages",
+        "Wantedtemplates",
+        "Withoutinterwiki"
+      ]
+    },
+    {
+      "default": 0,
+      "index": 2,
+      "multi": false,
+      "name": "offset",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "default": 10,
+      "highmax": 5000,
+      "index": 3,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    }
+  ],
+  "path": "query+querypage",
+  "prefix": "qp",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

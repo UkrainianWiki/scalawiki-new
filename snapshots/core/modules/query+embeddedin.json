@@ -1,0 +1,78 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryBacklinks",
+  "generator": true,
+  "group": "list",
+  "name": "embeddedin",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "title",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "pageid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "allspecifier": "*",
+      "highlimit": 500,
+      "index": 4,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "namespace",
+      "required": false,
+      "type": "namespace"
+    },
+    {
+      "default": "ascending",
+      "index": 5,
+      "multi": false,
+      "name": "dir",
+      "required": false,
+      "type": [
+        "ascending",
+        "descending"
+      ]
+    },
+    {
+      "default": "all",
+      "index": 6,
+      "multi": false,
+      "name": "filterredir",
+      "required": false,
+      "type": [
+        "all",
+        "nonredirects",
+        "redirects"
+      ]
+    },
+    {
+      "default": 10,
+      "highmax": 5000,
+      "index": 7,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    }
+  ],
+  "path": "query+embeddedin",
+  "prefix": "ei",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

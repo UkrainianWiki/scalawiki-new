@@ -1,0 +1,76 @@
+{
+  "classname": "MediaWiki\\Api\\ApiUnblock",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "unblock",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "id",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "user",
+      "required": false,
+      "subtypes": [
+        "name",
+        "ip",
+        "temp",
+        "cidr",
+        "id"
+      ],
+      "type": "user"
+    },
+    {
+      "deprecated": true,
+      "index": 3,
+      "multi": false,
+      "name": "userid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "default": "",
+      "index": 4,
+      "multi": false,
+      "name": "reason",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "highlimit": 500,
+      "index": 5,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "tags",
+      "required": false,
+      "type": []
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "watchuser",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "csrf",
+      "type": "string"
+    }
+  ],
+  "path": "unblock",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

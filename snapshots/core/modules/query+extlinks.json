@@ -1,0 +1,83 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryExternalLinks",
+  "group": "prop",
+  "name": "extlinks",
+  "parameters": [
+    {
+      "default": 10,
+      "highmax": 5000,
+      "index": 1,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "",
+      "index": 3,
+      "multi": false,
+      "name": "protocol",
+      "required": false,
+      "type": [
+        "",
+        "bitcoin",
+        "ftp",
+        "ftps",
+        "geo",
+        "git",
+        "gopher",
+        "http",
+        "https",
+        "irc",
+        "ircs",
+        "magnet",
+        "mailto",
+        "matrix",
+        "mms",
+        "news",
+        "nntp",
+        "redis",
+        "sftp",
+        "sip",
+        "sips",
+        "sms",
+        "ssh",
+        "svn",
+        "tel",
+        "telnet",
+        "urn",
+        "worldwind",
+        "xmpp"
+      ]
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "query",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "deprecated": true,
+      "index": 5,
+      "multi": false,
+      "name": "expandurl",
+      "required": false,
+      "type": "boolean"
+    }
+  ],
+  "path": "query+extlinks",
+  "prefix": "el",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

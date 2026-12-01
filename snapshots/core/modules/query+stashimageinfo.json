@@ -1,0 +1,80 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryStashImageInfo",
+  "group": "prop",
+  "name": "stashimageinfo",
+  "parameters": [
+    {
+      "highlimit": 500,
+      "index": 1,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "filekey",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "deprecated": true,
+      "highlimit": 500,
+      "index": 2,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "sessionkey",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "timestamp|url",
+      "highlimit": 500,
+      "index": 3,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "badfile",
+        "bitdepth",
+        "canonicaltitle",
+        "commonmetadata",
+        "dimensions",
+        "extmetadata",
+        "metadata",
+        "mime",
+        "sha1",
+        "size",
+        "thumbmime",
+        "thumburls",
+        "timestamp",
+        "url"
+      ]
+    },
+    {
+      "default": -1,
+      "index": 4,
+      "multi": false,
+      "name": "urlwidth",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "default": -1,
+      "index": 5,
+      "multi": false,
+      "name": "urlheight",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "default": "",
+      "index": 6,
+      "multi": false,
+      "name": "urlparam",
+      "required": false,
+      "type": "string"
+    }
+  ],
+  "path": "query+stashimageinfo",
+  "prefix": "sii",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

@@ -1,0 +1,51 @@
+{
+  "classname": "MediaWiki\\Api\\ApiEmailUser",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "emailuser",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "target",
+      "required": true,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "subject",
+      "required": true,
+      "type": "string"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "text",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "ccme",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "csrf",
+      "type": "string"
+    }
+  ],
+  "path": "emailuser",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

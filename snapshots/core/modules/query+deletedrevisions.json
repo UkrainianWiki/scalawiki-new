@@ -1,0 +1,228 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryDeletedRevisions",
+  "generator": true,
+  "group": "prop",
+  "name": "deletedrevisions",
+  "parameters": [
+    {
+      "default": "ids|timestamp|flags|comment|user",
+      "deprecatedvalues": [
+        "parsetree"
+      ],
+      "highlimit": 500,
+      "index": 1,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "comment",
+        "content",
+        "contentmodel",
+        "flags",
+        "ids",
+        "parsedcomment",
+        "roles",
+        "sha1",
+        "size",
+        "slotsha1",
+        "slotsize",
+        "tags",
+        "timestamp",
+        "user",
+        "userid",
+        "parsetree"
+      ]
+    },
+    {
+      "allspecifier": "*",
+      "highlimit": 500,
+      "index": 2,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "slots",
+      "required": false,
+      "type": [
+        "main"
+      ]
+    },
+    {
+      "highmax": 5000,
+      "index": 4,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    },
+    {
+      "deprecated": true,
+      "index": 5,
+      "multi": false,
+      "name": "expandtemplates",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "deprecated": true,
+      "index": 6,
+      "multi": false,
+      "name": "generatexml",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "deprecated": true,
+      "index": 7,
+      "multi": false,
+      "name": "parse",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 8,
+      "multi": false,
+      "name": "section",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "deprecated": true,
+      "index": 9,
+      "multi": false,
+      "name": "diffto",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "deprecated": true,
+      "index": 10,
+      "multi": false,
+      "name": "difftotext",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "deprecated": true,
+      "index": 11,
+      "multi": false,
+      "name": "difftotextpst",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "deprecated": true,
+      "index": 12,
+      "multi": false,
+      "name": "contentformat",
+      "required": false,
+      "type": [
+        "application/json",
+        "application/octet-stream",
+        "application/unknown",
+        "application/x-binary",
+        "text/css",
+        "text/javascript",
+        "text/plain",
+        "text/unknown",
+        "text/x-wiki",
+        "unknown/unknown"
+      ]
+    },
+    {
+      "index": 13,
+      "multi": false,
+      "name": "start",
+      "required": false,
+      "type": "timestamp"
+    },
+    {
+      "index": 14,
+      "multi": false,
+      "name": "end",
+      "required": false,
+      "type": "timestamp"
+    },
+    {
+      "default": "older",
+      "index": 15,
+      "multi": false,
+      "name": "dir",
+      "required": false,
+      "type": [
+        "newer",
+        "older"
+      ]
+    },
+    {
+      "index": 16,
+      "multi": false,
+      "name": "tag",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 17,
+      "multi": false,
+      "name": "user",
+      "required": false,
+      "subtypes": [
+        "name",
+        "ip",
+        "temp",
+        "interwiki",
+        "id"
+      ],
+      "type": "user"
+    },
+    {
+      "index": 18,
+      "multi": false,
+      "name": "excludeuser",
+      "required": false,
+      "subtypes": [
+        "name",
+        "ip",
+        "temp",
+        "interwiki",
+        "id"
+      ],
+      "type": "user"
+    },
+    {
+      "index": 19,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "string"
+    }
+  ],
+  "path": "query+deletedrevisions",
+  "prefix": "drv",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [
+    {
+      "index": 3,
+      "multi": false,
+      "name": "contentformat-{slot}",
+      "required": false,
+      "templatevars": {
+        "slot": "slots"
+      },
+      "type": [
+        "application/json",
+        "application/octet-stream",
+        "application/unknown",
+        "application/x-binary",
+        "text/css",
+        "text/javascript",
+        "text/plain",
+        "text/unknown",
+        "text/x-wiki",
+        "unknown/unknown"
+      ]
+    }
+  ]
+}
