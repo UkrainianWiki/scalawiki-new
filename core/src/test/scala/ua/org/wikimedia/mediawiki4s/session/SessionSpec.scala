@@ -423,6 +423,34 @@ class SessionSpec extends AnyFlatSpec with Matchers:
     fx.backend.assertExhausted()
   }
 
+  it should "not take back the earlier account's cookie from an answer that lands after a failed switch" in {
+    given ExecutionContext = ExecutionContext.global
+    val scripted = ScriptedBackend.future(
+      (TestSession.login() ++ Seq(
+        Step.user("action" -> "query", "list" -> "allpages")(
+          Reply.jsonWithCookies("""{"batchcomplete":true}""", "examplewiki_session=s1; path=/")
+        ),
+        otherToken,
+        otherLogin(Reply.json(badPassword)),
+        qUser
+      ))*
+    )
+    val held = PipelineTesting.Held(scripted)
+    val gate = held.hold(4)
+    val wiki = Wiki(TestWiki.config.copy(maxConcurrent = 2), held)(using VirtualTime[Future])
+    def await[A](f: Future[A]): A = Await.result(f, 5.seconds)
+    await(wiki.session.login(TestSession.credentials))
+    val inFlight = wiki.request(q)
+    while held.nextSend() != 4 do ()
+    intercept[LoginFailed](await(wiki.session.login(other)))
+    gate.success(())
+    await(inFlight)
+    await(wiki.request(q)).batchComplete shouldBe true
+    scripted.sent.last.params.get("assert") shouldBe Some("user")
+    scripted.sent.last.headers.get("cookie") shouldBe None
+    scripted.assertExhausted()
+  }
+
   it should "use a fresh token when a login happened while its csrf fetch was answered" in {
     given ExecutionContext = ExecutionContext.global
     val scripted = ScriptedBackend.future(

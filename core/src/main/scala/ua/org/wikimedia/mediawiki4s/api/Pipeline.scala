@@ -264,9 +264,10 @@ private[mediawiki4s] object Pipeline:
 /** Sends requests of one wiki: one attempt after another until a response, a final failure or
   * `RetriesExhausted`, all inside a permit of the wiki's limiter; paced writes are also spaced by
   * `writeInterval`. Every attempt carries the wiki's cookies and, once set, its bearer token, and
-  * every answer's `Set-Cookie` headers are stored, whatever its status. A request with a body is
-  * never redirected: a 3xx answer to it fails with `HttpError`. On a `dryRun` configuration a write
-  * is not sent. Construction only allocates.
+  * every answer's `Set-Cookie` headers are stored, whatever its status, unless the cookie jar was
+  * cleared after its request was sent. A request with a body is never redirected: a 3xx answer to
+  * it fails with `HttpError`. On a `dryRun` configuration a write is not sent. Construction only
+  * allocates.
   *
   * Permits: a read takes a permit of the main limiter around its attempts and their retry waits. A
   * paced write first takes the single write permit, waits out `writeInterval` holding only that
@@ -394,11 +395,12 @@ private[mediawiki4s] final class Pipeline[F[_]](
     }
 
   /** One send with the session headers as they are now; the answer's cookies are stored before it
-    * is judged. A failure of the transport or of the answer is returned for classification; an
-    * `Error` (such as a test's script mismatch) is not caught.
+    * is judged, unless the jar was cleared since the attempt read it. A failure of the transport or
+    * of the answer is returned for classification; an `Error` (such as a test's script mismatch) is
+    * not caught.
     */
   private def once(http: Request[String]): F[Either[Failure, ApiResponse]] =
-    monad.flatMap(withSession(http)) { request =>
+    monad.flatMap(withSession(http)) { (request, epoch) =>
       val sent: F[Either[Failure, Response[String]]] =
         monad.handleError(monad.map(backend.send(request))(Right(_))) { case e: Exception =>
           monad.unit(Left((e, None)))
@@ -406,30 +408,38 @@ private[mediawiki4s] final class Pipeline[F[_]](
       monad.flatMap(sent) {
         case Left(failure)   => monad.unit(Left(failure))
         case Right(response) =>
-          monad.map(storeCookies(response))(_ => outcome(response, http.options.followRedirects))
+          monad.map(storeCookies(response, epoch)) { _ =>
+            outcome(response, http.options.followRedirects)
+          }
       }
     }
 
-  private def withSession(http: Request[String]): F[Request[String]] =
+  /** The attempt with the session headers, and the epoch of the jar its `Cookie` header came from:
+    * the jar is read once per attempt.
+    */
+  private def withSession(http: Request[String]): F[(Request[String], Long)] =
     monad.flatMap(cookies.get) { jar =>
       monad.map(bearer.get) { token =>
         val withCookies = http.header(HeaderNames.Cookie, jar.header(Instant.now()))
-        withCookies.header(HeaderNames.Authorization, token.map(t => s"Bearer $t"))
+        (withCookies.header(HeaderNames.Authorization, token.map(t => s"Bearer $t")), jar.epoch)
       }
     }
 
-  /** Stores the answer's `Set-Cookie` values, unless the HTTP client followed a redirect to another
-    * host. Without a redirect the answer is from the endpoint, whatever request metadata the
-    * backend attached to it.
+  /** Stores the answer's `Set-Cookie` values while the jar is still in `epoch`, the one its request
+    * was sent in; after a clear they belong to a session that is gone and are dropped. Nothing is
+    * stored either when the HTTP client followed a redirect to another host. Without a redirect the
+    * answer is from the endpoint, whatever request metadata the backend attached to it.
     */
-  private def storeCookies(response: Response[String]): F[Unit] =
+  private def storeCookies(response: Response[String], epoch: Long): F[Unit] =
     val setCookie = response.headers(HeaderNames.SetCookie)
     val elsewhere =
       response.history.nonEmpty && lowerHost(response.request.uri) != lowerHost(config.endpoint)
     if setCookie.isEmpty || elsewhere then monad.unit(())
     else
       val now = Instant.now()
-      cookies.modify(jar => (jar.updated(setCookie, now), ()))
+      cookies.modify { jar =>
+        (if jar.epoch == epoch then jar.updated(setCookie, now) else jar, ())
+      }
 
   private def lowerHost(uri: Uri): Option[String] = uri.host.map(_.toLowerCase(Locale.ROOT))
 

@@ -2,6 +2,8 @@ package ua.org.wikimedia.mediawiki4s.api
 
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
+import scala.concurrent.{Await, ExecutionContext, Future}
+import scala.concurrent.duration.*
 import sttp.capabilities.Effect
 import sttp.client4.{basicRequest, Backend, GenericRequest, Response, UriContext}
 import sttp.monad.MonadError
@@ -24,6 +26,26 @@ class PipelineSessionSpec extends AnyFlatSpec with Matchers:
     backend.sent(0).headers.get("cookie") shouldBe None
     backend.sent(1).headers("cookie") shouldBe "examplewiki_session=s1"
     backend.assertExhausted()
+  }
+
+  it should "drop the cookies of an answer that arrives after the jar was cleared" in {
+    given ExecutionContext = ExecutionContext.global
+    val scripted = ScriptedBackend.future(
+      qStep(Reply.jsonWithCookies("{}", "examplewiki_session=s1; path=/; HttpOnly")),
+      qStep(ok)
+    )
+    val held = Held(scripted)
+    val gate = held.hold(1)
+    val pipeline = new Pipeline(TestWiki.config, held, VirtualTime[Future])
+    val inFlight = pipeline.run(q)
+    held.nextSend() shouldBe 1
+    Await.result(pipeline.cookies.modify(jar => (jar.cleared, ())), 5.seconds)
+    gate.success(())
+    Await.result(inFlight, 5.seconds)
+    Await.result(pipeline.cookies.get, 5.seconds).header(java.time.Instant.now()) shouldBe None
+    Await.result(pipeline.run(q), 5.seconds)
+    scripted.sent(1).headers.get("cookie") shouldBe None
+    scripted.assertExhausted()
   }
 
   it should "keep a cookie that came with a 429 and send it on the retry" in {
