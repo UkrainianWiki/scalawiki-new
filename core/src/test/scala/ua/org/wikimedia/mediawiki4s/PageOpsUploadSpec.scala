@@ -6,8 +6,8 @@ import scala.concurrent.duration.*
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import sttp.client4.SttpClientException
-import ua.org.wikimedia.mediawiki4s.EditTesting.{read, saved, write}
-import ua.org.wikimedia.mediawiki4s.api.ApiRequest
+import ua.org.wikimedia.mediawiki4s.EditTesting.{exhausted, read, saved, write}
+import ua.org.wikimedia.mediawiki4s.api.{ApiRequest, ParamValue}
 import ua.org.wikimedia.mediawiki4s.model.{UploadResult, UploadWarning}
 import ua.org.wikimedia.mediawiki4s.model.UploadWarning.*
 import ua.org.wikimedia.mediawiki4s.modules.UploadOptions
@@ -36,6 +36,10 @@ class PageOpsUploadSpec extends AnyFlatSpec with Matchers:
 
   private val success = Reply.fixture("/upload", "success")
   private val warning = Reply.fixture("/upload", "warning")
+  private val badtoken = Reply.fixture("/errors", "badtoken")
+
+  /** The csrf token fetched after a `badtoken`. */
+  private val fresh = "csrf-2+\\"
 
   private def err(code: String) =
     Reply.json(s"""{"errors":[{"code":"$code","text":"$code","module":"upload"}]}""")
@@ -59,10 +63,6 @@ class PageOpsUploadSpec extends AnyFlatSpec with Matchers:
 
   private def uploads(fx: LoggedIn): Vector[SentRequest] =
     fx.sent.filter(_.params.get("action").contains("upload"))
-
-  private def exhausted[A](fx: LoggedIn)(body: => A): A =
-    try body
-    finally fx.backend.assertExhausted()
 
   "upload" should "send a small file as one multipart request with the type of its extension" in {
     val fx = TestSession.loggedIn(csrf, up("comment" -> "c", "text" -> "t")(success))
@@ -295,7 +295,7 @@ class PageOpsUploadSpec extends AnyFlatSpec with Matchers:
     uploads(fx) should have size 4
   }
 
-  it should "fail with the wiki's error and send nothing more when a later chunk's stash is refused" in {
+  it should "fail with the wiki's error and send nothing more when a later chunk is refused" in {
     val fx = TestSession.loggedIn(
       csrf,
       chunkStep(0)(cont(1024)),
@@ -306,6 +306,44 @@ class PageOpsUploadSpec extends AnyFlatSpec with Matchers:
     }
     e.code shouldBe "stashwrongowner"
     uploads(fx) should have size 2
+  }
+
+  it should "send a chunk refused with badtoken once more with a fresh token and go on" in {
+    val withFresh = "token" -> fresh
+    val fx = TestSession.loggedIn(
+      csrf,
+      chunkStep(0)(cont(1024)),
+      chunkStep(1024, "filekey" -> "k1")(badtoken),
+      TestSession.csrf(fresh),
+      chunkStep(1024, "filekey" -> "k1", withFresh)(cont(2048)),
+      chunkStep(2048, "filekey" -> "k1", withFresh)(stashed),
+      up("filekey" -> "k1", "comment" -> "c", "text" -> "t", withFresh)(success)
+    )
+    exhausted(fx)(fx.wiki.pages.upload("Example.png", bytes(2500), "t", "c", small)) shouldBe
+      a[UploadResult.Uploaded]
+    uploads(fx).map(r => (r.params.get("offset"), r.files.map(f => (f.name, f.size)))) shouldBe
+      Vector(
+        (Some("0"), Vector(("chunk", 1024))),
+        (Some("1024"), Vector(("chunk", 1024))),
+        (Some("1024"), Vector(("chunk", 1024))),
+        (Some("2048"), Vector(("chunk", 452))),
+        (None, Vector())
+      )
+    fx.sent should have size 7
+  }
+
+  it should "send a publication refused with badtoken once more with a fresh token" in {
+    val fx = TestSession.loggedIn(
+      (csrf +: chunked().dropRight(1)) ++ Seq(
+        up("filekey" -> "k1", "comment" -> "c", "text" -> "t")(badtoken),
+        TestSession.csrf(fresh),
+        up("filekey" -> "k1", "comment" -> "c", "text" -> "t", "token" -> fresh)(success)
+      )*
+    )
+    exhausted(fx)(fx.wiki.pages.upload("Example.png", bytes(2500), "t", "c", small)) shouldBe
+      a[UploadResult.Uploaded]
+    uploads(fx).map(_.files.size) shouldBe Vector(1, 1, 1, 0, 0)
+    fx.sent should have size 7
   }
 
   "a dry-run upload" should "send nothing and return the would-be first request" in {
@@ -320,7 +358,7 @@ class PageOpsUploadSpec extends AnyFlatSpec with Matchers:
       exhausted(fx)(fx.wiki.pages.upload("Example.png", bytes(2500), "", "c", small))
     )
     first.files.map(f => (f.name, f.bytes.length)) shouldBe Vector(("chunk", 1024))
-    first.params.toMap.get("offset").map(_.toString) shouldBe Some("Single(0)")
+    first.params.toMap.get("offset") shouldBe Some(ParamValue.Single("0"))
     fx.sent shouldBe empty
     seen.toList shouldBe List(direct, first)
   }

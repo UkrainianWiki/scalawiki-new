@@ -3,7 +3,8 @@ package ua.org.wikimedia.mediawiki4s
 import ua.org.wikimedia.mediawiki4s.testkit.*
 
 /** What the write specs share: the read of `Sandbox` that `wiki.pages` sends before a guarded edit,
-  * the guarded edit itself, the two answers an edit gets most often, and a count of the edits sent.
+  * the guarded edit itself, the two answers an edit gets most often, a count of the edits sent, and
+  * the end of every scripted write case.
   */
 private[mediawiki4s] object EditTesting:
 
@@ -41,3 +42,10 @@ private[mediawiki4s] object EditTesting:
 
   /** How many requests after the login are `action=edit`. */
   def edits(fx: LoggedIn): Int = edits(fx.sent)
+
+  /** `body`, then `fx.backend.assertExhausted()`, also when `body` fails: a script mismatch the
+    * code under test swallowed, or a step left unsent, fails the case.
+    */
+  def exhausted[A](fx: LoggedIn)(body: => A): A =
+    try body
+    finally fx.backend.assertExhausted()

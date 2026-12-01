@@ -184,9 +184,17 @@ final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
     * error, an unreadable answer) fails the upload, as does an offset that is not the end of the
     * chunk just sent, and the stash is published only after the last chunk was accepted. Each
     * request goes through the session on its own, so the session's repairs and the pipeline's
-    * retries of an outright refusal still apply to it. Under `config.dryRun` nothing is sent and
-    * the result is `UploadResult.DryRun` with the first request, a direct upload or the first
-    * chunk.
+    * retries of an outright refusal still apply to it. A chunked upload that fails or stops leaves
+    * its partial stash entry on the wiki, which expires it.
+    *
+    * A chunked upload is several requests, each bound to the session it is issued under, not one
+    * request bound to the session it started in. If the session is logged out or switched to
+    * another account between chunks, the wiki refuses the next request, because a stash belongs to
+    * the account that made it, and the upload fails. Do not log out or switch accounts while an
+    * upload is running.
+    *
+    * Under `config.dryRun` nothing is sent and the result is `UploadResult.DryRun` with the first
+    * request, a direct upload or the first chunk.
     */
   def upload(
       fileName: String,
