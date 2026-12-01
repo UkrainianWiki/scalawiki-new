@@ -2,10 +2,16 @@ package ua.org.wikimedia.mediawiki4s.model
 
 import java.time.Instant
 
-/** A block as `blockinfo` reports it. `expiry` is a timestamp or `infinite`. */
+/** A block as `blockinfo` reports it. `expiry` is a timestamp or `infinite`.
+  *
+  * @param id
+  *   `None` for a block without an id of its own (a composite or system block)
+  * @param by
+  *   `None` for a block without a blocker
+  */
 final case class UserBlock(
-    id: Long,
-    by: String,
+    id: Option[Long],
+    by: Option[String],
     reason: String,
     timestamp: Instant,
     expiry: String

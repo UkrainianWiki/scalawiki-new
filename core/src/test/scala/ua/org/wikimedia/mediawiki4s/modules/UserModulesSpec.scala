@@ -49,7 +49,7 @@ class UserModulesSpec extends AnyFlatSpec with Matchers:
         "ExampleBlocked",
         3L,
         standard,
-        Some(UserBlock(5L, "ExampleAdmin", "Example reason", timestamp, "infinite"))
+        Some(UserBlock(Some(5L), Some("ExampleAdmin"), "Example reason", timestamp, "infinite"))
       )
     )
     result should contain(UserLookup.MissingName("NoSuchUser"))
@@ -124,8 +124,10 @@ class UserModulesSpec extends AnyFlatSpec with Matchers:
     typeCheckErrors(
       """Users.byNames(Seq("A")).decodeBatch(response("{}")).collect { case UserLookup.Found(r) => r.editcount }"""
     ).head.message should include("value editcount is not a member of")
-    typeCheckErrors("Users.identity ++ Users.identity") should not be empty
-    typeCheckErrors("Users.editcount ++ Users.editcount") should not be empty
+    typeCheckErrors("Users.identity ++ Users.identity").head.message should
+      include("selected twice")
+    typeCheckErrors("Users.editcount ++ Users.editcount").head.message should
+      include("selected twice")
   }
 
   "AllUsers" should "decode users with the default and with a full selection" in {
@@ -175,13 +177,66 @@ class UserModulesSpec extends AnyFlatSpec with Matchers:
           |"blockedtimestamp":"2026-01-02T03:04:05Z","blockexpiry":"infinite"}]}}""".stripMargin
       )
     )
-    rows.map(r => (r.name, r.registration, r.block.map(_.id))) shouldBe
+    rows.map(r => (r.name, r.registration, r.block.flatMap(_.id))) shouldBe
       Vector(
         ("ExampleUser", None, None),
         ("ExampleBlocked", Some(Instant.parse("2020-01-02T03:04:05Z")), Some(5L))
       )
     list.params.map(_._1).toSet shouldBe Set("aulimit", "auprop")
     list.params.toMap.apply("auprop") shouldBe Multi(Seq("blockinfo", "registration"))
+  }
+
+  it should "read an empty or absent registration as None and a timestamp as Some" in {
+    val list = AllUsers(AllUsers.identity ++ AllUsers.registration)
+    val rows = list.decodeBatch(
+      response(
+        """{"query":{"allusers":[{"userid":1,"name":"ExampleUser","registration":""},
+          |{"userid":2,"name":"ExampleBot"},
+          |{"userid":3,"name":"ExampleBlocked","registration":"2020-01-02T03:04:05Z"}]}}""".stripMargin
+      )
+    )
+    rows.map(_.registration) shouldBe
+      Vector(None, None, Some(Instant.parse("2020-01-02T03:04:05Z")))
+    val active = AllUsers
+      .active(AllUsers.identity ++ AllUsers.registration)
+      .decodeBatch(
+        response(
+          """{"query":{"allusers":[{"userid":1,"name":"ExampleUser","registration":"","recentactions":1}]}}"""
+        )
+      )
+    active.map(a => (a.user.registration, a.recentActions)) shouldBe Vector((None, 1))
+  }
+
+  it should "read a block by its expiry, with an absent id or blocker as None" in {
+    val list = Users.byNames(Seq("A"), Users.identity ++ Users.block)
+    val items = list
+      .decodeBatch(
+        response(
+          """{"query":{"users":[
+            |{"userid":1,"name":"ExampleUser"},
+            |{"userid":2,"name":"ExampleBlocked","blockid":null,"blockedby":"ExampleAdmin",
+            |"blockedbyid":1004,"blockreason":"Example reason",
+            |"blockedtimestamp":"2026-01-02T03:04:05Z","blockexpiry":"infinite"},
+            |{"userid":3,"name":"ExampleBot","blockid":6,"blockedby":"","blockedbyid":0,
+            |"blockreason":"","blockedtimestamp":"2026-01-02T03:04:05Z","blockexpiry":"2027-01-02T03:04:05Z"}]}}""".stripMargin
+        )
+      )
+      .collect { case UserLookup.Found(r) => r.block }
+    items shouldBe Vector(
+      None,
+      Some(UserBlock(None, Some("ExampleAdmin"), "Example reason", timestamp, "infinite")),
+      Some(UserBlock(Some(6L), None, "", timestamp, "2027-01-02T03:04:05Z"))
+    )
+  }
+
+  it should "fail naming the list and the key for an invalid or missing item without it" in {
+    val list = Users.byNames(Seq("A"))
+    val invalid = the[IllegalArgumentException] thrownBy
+      list.decodeBatch(response("""{"query":{"users":[{"invalid":true}]}}"""))
+    invalid.getMessage should (include("users") and include("name"))
+    val missing = the[IllegalArgumentException] thrownBy
+      list.decodeBatch(response("""{"query":{"users":[{"missing":true}]}}"""))
+    missing.getMessage should (include("users") and include("userid"))
   }
 
   it should "follow the continuation" in {
@@ -232,7 +287,8 @@ class UserModulesSpec extends AnyFlatSpec with Matchers:
     typeCheckErrors(
       "AllUsers.active(Users.identity).decodeBatch(response(\"{}\")).head.user.groups"
     ).head.message should include("value groups is not a member of")
-    typeCheckErrors("AllUsers.editcount ++ Users.editcount") should not be empty
+    typeCheckErrors("AllUsers.editcount ++ Users.editcount").head.message should
+      include("selected twice")
   }
 
   "UserContribs" should "decode the selected fields" in {
@@ -344,6 +400,8 @@ class UserModulesSpec extends AnyFlatSpec with Matchers:
       "UserContribs.byUser(\"A\").decodeBatch(response(\"{}\")).head.tags"
     ).head.message should
       include("value tags is not a member of")
-    typeCheckErrors("UserContribs.user ++ UserContribs.user") should not be empty
-    typeCheckErrors("UserContribs.default ++ UserContribs.ids") should not be empty
+    typeCheckErrors("UserContribs.user ++ UserContribs.user").head.message should
+      include("selected twice")
+    typeCheckErrors("UserContribs.default ++ UserContribs.ids").head.message should
+      include("selected twice")
   }

@@ -37,9 +37,11 @@ object Users:
   val editcount: Fields["editcount" *: EmptyTuple, Long *: EmptyTuple] =
     required[Long]("editcount", Gate.anyOf("editcount"))
 
-  /** `prop=registration`: `None` for an account for which the wiki has no date. */
+  /** `prop=registration`: `None` for an account for which the wiki has no date: `list=users` sends
+    * null, `list=allusers` the empty string.
+    */
   val registration: Fields["registration" *: EmptyTuple, Option[Instant] *: EmptyTuple] =
-    optional[Instant]("registration", Gate.anyOf("registration"))
+    computed("registration", Gate.anyOf("registration"))(readRegistration)
 
   /** `prop=groups`. */
   val groups: Fields["groups" *: EmptyTuple, Vector[String] *: EmptyTuple] =
@@ -102,11 +104,11 @@ object Users:
       item: ujson.Value
   ): UserLookup[RowOf[N, V]] =
     val obj = objectOf(item, "users")
-    if present(obj, "invalid") then UserLookup.Invalid(obj("name").str)
+    if present(obj, "invalid") then UserLookup.Invalid(key(obj, "name").str)
     else if present(obj, "missing") then
       obj.value.get("name") match
         case Some(name) => UserLookup.MissingName(name.str)
-        case None       => UserLookup.MissingId(obj("userid").num.toLong)
+        case None       => UserLookup.MissingId(key(obj, "userid").num.toLong)
     else UserLookup.Found(fields.decode(obj))
 
   /** The item as an object, or a failure naming the list. */
@@ -118,13 +120,25 @@ object Users:
   private def present(obj: ujson.Obj, key: String): Boolean =
     obj.value.get(key).exists(v => v != ujson.False && v != ujson.Null)
 
+  private def key(obj: ujson.Obj, name: String): ujson.Value =
+    obj.value.get(name).filter(_ != ujson.Null).getOrElse {
+      throw IllegalArgumentException(s"users: item has no $name: ${obj.toString.take(200)}")
+    }
+
+  private def readRegistration(obj: ujson.Obj): Option[Instant] =
+    obj.value.get("registration").collect {
+      case ujson.Str(text) if text.nonEmpty => Instant.parse(text)
+    }
+
+  /** A block is present when the item has `blockexpiry`; `blockid` may be null, `blockedby` empty.
+    */
   private def readBlock(obj: ujson.Obj): Option[UserBlock] =
-    obj.value.get("blockid").filter(_ != ujson.Null).map { id =>
+    obj.value.get("blockexpiry").filter(_ != ujson.Null).map { expiry =>
       UserBlock(
-        id.num.toLong,
-        obj("blockedby").str,
+        obj.value.get("blockid").collect { case ujson.Num(n) => n.toLong },
+        obj.value.get("blockedby").collect { case ujson.Str(by) if by.nonEmpty => by },
         obj("blockreason").str,
         Instant.parse(obj("blockedtimestamp").str),
-        obj("blockexpiry").str
+        expiry.str
       )
     }
