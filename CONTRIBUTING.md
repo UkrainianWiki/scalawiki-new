@@ -56,15 +56,24 @@ follows no redirect, and fails when the wiki's version does not match the `media
 An unchanged wiki leaves the tree unchanged.
 
 The `generated` job of the `Build` workflow runs `sbt generateModules` on the pull request and fails
-when `git status` then shows any modified or untracked file. It uses the same Java (Temurin 21) as the
-`build` job, because the generator escapes characters by the JDK's Unicode tables. The job name
-`generated` is stable, so a branch ruleset can require it.
+when `git status` then shows any modified or untracked file: generated sources that differ from the
+snapshot, or a source file that is not formatted (`sbt generateModules` also formats). Run
+`sbt generateModules` locally on Java 21 (Temurin), the major version CI uses: the generator escapes
+characters by the JDK's Unicode tables, so another major could render a different file and the job
+would fail for a tree that is up to date. The job name `generated` is stable, so a branch ruleset can
+require it.
 
 The snapshot is refreshed by the `Snapshot refresh` workflow, which a maintainer starts by hand from
 the Actions page, on `main`. It starts the stock container, records `paraminfo`, regenerates, and
 when anything changed pushes the branch `snapshot-refresh`, opens or updates a pull request and
 starts `Build` and `Private strings` on that branch. It stages only `snapshots/` and the generated
-directories named by each `snapshots/*/set.json`, and fails if anything else is modified.
+directories named by each `snapshots/*/set.json`, and fails if anything else is modified. The branch
+is force-pushed on every run, so a commit of a person's on `snapshot-refresh` would be lost: the
+workflow refuses to push while the branch has a commit, not on `main`, whose author is not the
+workflow's own (`snapshot-refresh@example.org`). Merge or remove such commits before the next run;
+to fix a refresh, commit the fix to a branch of your own, not to `snapshot-refresh`. The pull
+request body names the run that made it and the MediaWiki version, which must be a plain
+`1.43.13`-style number.
 
 The repository owner has to enable "Allow GitHub Actions to create and approve pull requests"
 (Settings, Actions, General, Workflow permissions) before the workflow can open its pull request;
@@ -76,6 +85,10 @@ run fails before the setting exists):
   schedule:
     - cron: "17 4 * * 1"
 ```
+
+Also for the owner: no ruleset may block the workflow's token from creating or force-pushing
+`snapshot-refresh`, and, because that branch is force-pushed, a ruleset that requires approval
+should dismiss stale approvals on new pushes (or require approval of the most recent push).
 
 ### The name files
 

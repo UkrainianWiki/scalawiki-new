@@ -66,9 +66,10 @@ jobs:
         run: sbt -Dsbt.color=false generateModules
       - name: Fail on any difference
         run: |
-          if [ -n "$(git status --porcelain)" ]; then
+          out="$(git status --porcelain)"
+          if [ -n "$out" ]; then
             git status --short
             git diff --stat
-            echo "::error::Generated sources differ from the snapshot. Run 'sbt generateModules' and commit the result; never edit a generated file."
+            echo "::error::Generated sources differ from the snapshot, or a source file is not formatted (sbt generateModules also formats). Run 'sbt generateModules' and commit the result; never edit a generated file."
             exit 1
           fi
