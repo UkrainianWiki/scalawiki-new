@@ -98,8 +98,16 @@ object Naming:
     "None"
   )
 
-  /** A method name before backticks, and the template variables that become leading arguments. */
+  /** A method name before backticks, and the template variables that become leading arguments,
+    * named by the same rules (also before backticks).
+    */
   final case class Method(name: String, variables: Vector[String])
+
+  private def startsWithDigit(text: String): Boolean =
+    text.nonEmpty && Character.isDigit(text.codePointAt(0))
+
+  private def endsWithDigit(text: String): Boolean =
+    text.nonEmpty && Character.isDigit(text.codePointBefore(text.length))
 
   private def capitalise(word: String): String =
     if word.isEmpty then word
@@ -110,33 +118,72 @@ object Naming:
 
   private def pascal(words: Vector[String]): String = words.map(capitalise).mkString
 
-  /** The default class name of a module: its words capitalised and joined. */
+  /** Whether the text is one plain identifier: a Unicode identifier start, then identifier parts
+    * that are not ignorable characters.
+    */
+  private[codegen] def isIdentifier(text: String): Boolean =
+    val points = text.codePoints().toArray
+    points.nonEmpty && Character.isUnicodeIdentifierStart(points.head) &&
+    points.tail.forall(cp =>
+      Character.isUnicodeIdentifierPart(cp) && !Character.isIdentifierIgnorable(cp)
+    )
+
+  /** The backstop of every function that returns an identifier. */
+  private def checked(function: String, input: String, result: String): String =
+    if isIdentifier(result) then result
+    else
+      throw IllegalArgumentException(
+        s"$function(${stringLiteral(input)}) is not an identifier: ${stringLiteral(result)}"
+      )
+
+  /** The default class name of a module: its words capitalised and joined. Throws
+    * `IllegalArgumentException` for a name with no usable word, or one that starts with a digit.
+    */
   def className(moduleName: String): String =
-    val words = Words.split(moduleName)
-    require(words.nonEmpty, s"module name without a word: '$moduleName'")
-    pascal(words)
+    checked("className", moduleName, pascal(Words.split(moduleName)))
+
+  private def camel(words: Vector[String]): String =
+    val joined = words.head + pascal(words.tail)
+    if startsWithDigit(joined) then "p" + joined else joined
 
   /** Rules 1 to 3 of "Parameter to method": template variables, camel case, the digit prefix. */
   private def baseMethod(apiName: String): Method =
     val t = Words.template(apiName)
-    val words = t.words ++ t.variables
-    require(words.nonEmpty, s"parameter name without a word: '$apiName'")
-    val joined = words.head + pascal(words.tail)
-    Method(if joined.head.isDigit then "p" + joined else joined, t.variables)
+    val words = t.words ++ t.variables.flatten
+    if words.isEmpty then
+      throw IllegalArgumentException(s"parameter name without a word: ${stringLiteral(apiName)}")
+    val variables = t.variables.map(camel)
+    variables.diff(variables.distinct).headOption.foreach { v =>
+      throw IllegalArgumentException(
+        s"two variables of ${stringLiteral(apiName)} are both named '$v'"
+      )
+    }
+    Method(camel(words), variables)
 
-  /** Rules 1 to 4 of "Parameter to method"; keywords are left to `identifier`. */
+  /** Rules 1 to 4 of "Parameter to method"; keywords are left to `identifier`. Throws
+    * `IllegalArgumentException` for a name with no usable word.
+    */
   def method(apiName: String): Method =
     val base = baseMethod(apiName)
-    if ReservedMembers(base.name) then base.copy(name = base.name + "Param") else base
+    val name = if ReservedMembers(base.name) then base.name + "Param" else base.name
+    Method(
+      checked("method", apiName, name),
+      base.variables.map(checked("method", apiName, _))
+    )
 
-  /** Rule 5: a hard keyword in backticks. */
+  /** Rule 5: a hard keyword in backticks. Throws `IllegalArgumentException` when the name is not an
+    * identifier.
+    */
   def identifier(name: String): String =
+    checked("identifier", name, name)
     if HardKeywords(name) then s"`$name`" else name
 
-  /** The enum type of a parameter: its method name before rules 4 and 5, capitalised. */
+  /** The enum type of a parameter: its method name before rules 4 and 5, capitalised. Throws
+    * `IllegalArgumentException` for a name with no usable word.
+    */
   def enumType(apiName: String): String =
     val name = capitalise(baseMethod(apiName).name)
-    if ReservedTypes(name) then name + "Value" else name
+    checked("enumType", apiName, if ReservedTypes(name) then name + "Value" else name)
 
   /** The case name of an enumeration value, rules 1 to 5 of "Enum value to case". */
   def enumCase(wireValue: String): String =
@@ -147,10 +194,12 @@ object Naming:
       case Words.EnumValue.Named(negated, words) =>
         val joined = words
           .map(capitalise)
-          .reduceLeft((a, b) => if a.last.isDigit && b.head.isDigit then a + "_" + b else a + b)
+          .reduceLeft((a, b) =>
+            if endsWithDigit(a) && startsWithDigit(b) then a + "_" + b else a + b
+          )
         if negated then "Not" + joined else joined
-    val prefixed = if name.head.isDigit then "V" + name else name
-    if prefixed == "Other" then "OtherValue" else prefixed
+    val prefixed = if startsWithDigit(name) then "V" + name else name
+    checked("enumCase", wireValue, if prefixed == "Other" then "OtherValue" else prefixed)
 
   /** A Scala string literal of the text: `\`, `"` and the characters below U+0020 are escaped. */
   def stringLiteral(text: String): String =

@@ -27,6 +27,12 @@ class NameFilesSpec extends AnyFlatSpec with Matchers:
     an[IllegalArgumentException] should be thrownBy ModuleNames.parse("query+tokens\tTokenz")
   }
 
+  it should "refuse a name that is not an identifier starting with a capital" in {
+    val e = the[IllegalArgumentException] thrownBy ModuleNames.parse("\n2fa\t2fa")
+    e.getMessage should include("line 2")
+    an[IllegalArgumentException] should be thrownBy ModuleNames.parse("edit\tedit")
+  }
+
   it should "skip comments and blank lines but count them in line numbers" in {
     val e = the[IllegalArgumentException] thrownBy
       ModuleNames.parse("# c\n\nedit\tEdit\nrsd")
@@ -43,6 +49,34 @@ class NameFilesSpec extends AnyFlatSpec with Matchers:
     open.matches("query+categorymembers", "type") shouldBe false
     open.matches("query+tags", "prop") shouldBe false
     open.matches("query+search", "prop") shouldBe false
+  }
+
+  it should "match globs as the file says, anchored, with `?` one character and the rest literal" in {
+    val brief =
+      OpenEnums.parse("searchprofiles\t*\tprofile\nsearchprofiles\tquery+search\tq?profile")
+    brief.matches("query+search", "qiprofile") shouldBe true
+    brief.matches("query+search", "qprofile") shouldBe false
+    brief.matches("query+search", "qiiprofile") shouldBe false
+    brief.matches("query+search", "xqiprofile") shouldBe false
+    brief.matches("query+search", "qiprofilex") shouldBe false
+
+    val star = OpenEnums.parse("f\ta*\tp*q")
+    star.matches("a", "pq") shouldBe true
+    star.matches("abc", "pxxq") shouldBe true
+    star.matches("xa", "pq") shouldBe false
+
+    val literal = OpenEnums.parse("f\tquery+a.c\tp")
+    literal.matches("query+a.c", "p") shouldBe true
+    literal.matches("queryyabc", "p") shouldBe false
+    literal.matches("query+abc", "p") shouldBe false
+    for meta <- Seq("(", "[", "\\", "$", "^", "|", "{") do
+      val rule = OpenEnums.parse(s"f\tm$meta\tp")
+      rule.matches(s"m$meta", "p") shouldBe true
+      rule.matches("m", "p") shouldBe false
+  }
+
+  it should "ignore comments when it checks order and duplicates" in {
+    OpenEnums.parse("a\tb\tc\n# z\td\te\nb\tb\tc").matches("b", "c") shouldBe true
   }
 
   it should "reject a line without three fields" in {

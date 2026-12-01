@@ -51,6 +51,8 @@ object ModuleNames:
       val segments = Words.pathSegments(path)
       def joined(parts: Vector[String]) = parts.flatMap(Words.split).mkString.toLowerCase
       val allowed = Set(joined(segments.takeRight(1)), joined(segments))
+      if !Naming.isIdentifier(name) || !Character.isUpperCase(name.codePointAt(0)) then
+        throw TsvFile.bad(number, s"'$name' is not an identifier that starts with a capital: $name")
       if !allowed(name.toLowerCase) || name.exists(c => !c.isLetterOrDigit) then
         throw TsvFile.bad(
           number,
