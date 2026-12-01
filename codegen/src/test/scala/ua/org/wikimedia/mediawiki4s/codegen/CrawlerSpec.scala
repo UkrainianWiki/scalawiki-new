@@ -1,0 +1,325 @@
+package ua.org.wikimedia.mediawiki4s.codegen
+
+import java.io.ByteArrayOutputStream
+import java.nio.charset.StandardCharsets
+import java.nio.file.{Files, Path}
+import java.time.LocalDate
+
+import org.scalatest.BeforeAndAfterAll
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
+import sttp.client4.*
+import sttp.client4.testing.{ResponseStub, StubBody, SyncBackendStub}
+import sttp.model.{Method, StatusCode}
+
+import scala.collection.mutable.ArrayBuffer
+import scala.jdk.CollectionConverters.*
+
+class CrawlerSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll:
+
+  private val Agent = "ExampleBot/1.0 (https://example.org/ExampleBot)"
+  private val Endpoint = uri"http://localhost:8080/api.php"
+  private val Today = LocalDate.parse("2026-11-30")
+
+  /** A module object of source `MediaWiki` whose one parameter selects the given submodules. */
+  private def mod(path: String, submodules: (String, String)*): ujson.Value =
+    ujson.Obj(
+      "path" -> path,
+      "name" -> path.split('+').last,
+      "prefix" -> "",
+      "source" -> "MediaWiki",
+      "parameters" -> ujson.Arr(
+        ujson.Obj(
+          "index" -> 1,
+          "name" -> "module",
+          "type" -> ujson.Arr.from(submodules.map((name, _) => ujson.Str(name))),
+          "submodules" -> ujson.Obj.from(submodules.map((name, p) => name -> ujson.Str(p)))
+        )
+      )
+    )
+
+  private def json(value: ujson.Value, code: StatusCode = StatusCode.Ok): Response[StubBody] =
+    ResponseStub.adjust(ujson.write(value), code)
+
+  private def siteinfo(generator: String): ujson.Value =
+    ujson.Obj("query" -> ujson.Obj("general" -> ujson.Obj("generator" -> generator)))
+
+  private def paraminfo(modules: ujson.Value*): ujson.Value =
+    ujson.Obj("paraminfo" -> ujson.Obj("modules" -> ujson.Arr.from(modules)))
+
+  /** A stub wiki that keeps every request it receives. */
+  private final class FakeWiki(answer: GenericRequest[?, ?] => Response[StubBody]):
+    val requests: ArrayBuffer[GenericRequest[?, ?]] = ArrayBuffer.empty
+    def recorded: Vector[Map[String, String]] = requests.toVector.map(_.uri.paramsMap)
+    val backend: SyncBackend = SyncBackendStub.whenRequestMatchesPartial { case request =>
+      requests += request
+      answer(request)
+    }
+
+  /** Answers siteinfo with `generator`, the wildcard with `wildcard`, and any other paraminfo with
+    * the modules of `others` that it asks for.
+    */
+  private def wiki(generator: String, wildcard: Seq[ujson.Value], others: ujson.Value*): FakeWiki =
+    val byPath = others.map(m => m("path").str -> m).toMap
+    FakeWiki { request =>
+      val params = request.uri.paramsMap
+      (params.get("action"), params.get("modules")) match
+        case (Some("query"), _)                        => json(siteinfo(generator))
+        case (Some("paraminfo"), Some("main|main+**")) => json(paraminfo(wildcard*))
+        case (Some("paraminfo"), Some(list))           =>
+          json(paraminfo(list.split('|').toSeq.flatMap(byPath.get)*))
+        case _ => json(ujson.Obj(), StatusCode.BadRequest)
+    }
+
+  private val twoModules = Seq(mod("main", "query" -> "query"), mod("query"))
+
+  "crawl" should "read the version and every module of main+**" in {
+    val fake = wiki("MediaWiki 1.43.5", twoModules)
+    Crawler.crawl(Endpoint, Agent, fake.backend) shouldBe Crawl("1.43.5", twoModules.toVector)
+    fake.recorded shouldBe Vector(
+      Map(
+        "action" -> "query",
+        "meta" -> "siteinfo",
+        "siprop" -> "general",
+        "format" -> "json",
+        "formatversion" -> "2"
+      ),
+      Map(
+        "action" -> "paraminfo",
+        "modules" -> "main|main+**",
+        "helpformat" -> "none",
+        "format" -> "json",
+        "formatversion" -> "2"
+      )
+    )
+    fake.requests.map(_.method) shouldBe Seq(Method.GET, Method.GET)
+    fake.requests.map(_.headers.filter(_.is("User-Agent")).map(_.value)) shouldBe
+      Seq(Seq(Agent), Seq(Agent))
+    // a module path's + reaches the server as %2B, not as a space
+    fake.requests(1).uri.toString should include("modules=main%7Cmain%2B**")
+  }
+
+  it should "fetch a submodule the wildcard did not return" in {
+    val fake = wiki(
+      "MediaWiki 1.43.5",
+      Seq(mod("main", "query" -> "query"), mod("query", "users" -> "query+users")),
+      mod("query+users")
+    )
+    val crawl = Crawler.crawl(Endpoint, Agent, fake.backend)
+    crawl.modules.map(_("path").str) shouldBe Vector("main", "query", "query+users")
+    fake.recorded.size shouldBe 3
+    fake.recorded(2)("modules") shouldBe "query+users"
+    fake.recorded(2)("helpformat") shouldBe "none"
+  }
+
+  it should "ask for missing modules in batches of 50" in {
+    val names = (0 until 120).map(i => f"s$i%03d").reverse
+    val fake = wiki(
+      "MediaWiki 1.43.5",
+      Seq(mod("main", names.map(n => n -> n)*)),
+      names.map(mod(_))*
+    )
+    val crawl = Crawler.crawl(Endpoint, Agent, fake.backend)
+    crawl.modules.size shouldBe 121
+    fake.recorded.size shouldBe 5
+    val batches = fake.recorded.drop(2).map(_("modules").split('|').toVector)
+    batches.map(_.size) shouldBe Vector(50, 50, 20)
+    batches.foreach(batch => batch shouldBe batch.sorted)
+    batches.flatten shouldBe names.sorted.toVector
+  }
+
+  it should "hold a module once when a batch returns one it already has" in {
+    val fake = FakeWiki { request =>
+      request.uri.paramsMap.get("modules") match
+        case None                 => json(siteinfo("MediaWiki 1.43.5"))
+        case Some("main|main+**") => json(paraminfo(mod("main", "query" -> "query")))
+        case Some(_)              => json(paraminfo(mod("query"), mod("main", "query" -> "query")))
+    }
+    Crawler.crawl(Endpoint, Agent, fake.backend).modules.map(_("path").str) shouldBe
+      Vector("main", "query")
+  }
+
+  it should "fail when a module cannot be fetched or the wiki answers with an error" in {
+    val empty = FakeWiki { request =>
+      request.uri.paramsMap.get("modules") match
+        case None                 => json(siteinfo("MediaWiki 1.43.5"))
+        case Some("main|main+**") =>
+          json(paraminfo(mod("main", "query" -> "query"), mod("query", "users" -> "query+users")))
+        case Some(_) => json(ujson.Obj())
+    }
+    intercept[CrawlError](Crawler.crawl(Endpoint, Agent, empty.backend)).getMessage should
+      include("query+users")
+
+    val denied = FakeWiki { _ =>
+      json(ujson.read("""{"errors":[{"code":"readapidenied","text":"x","module":"main"}]}"""))
+    }
+    intercept[CrawlError](Crawler.crawl(Endpoint, Agent, denied.backend)).getMessage should
+      include("readapidenied")
+
+    val legacy = FakeWiki(_ => json(ujson.read("""{"error":{"code":"badvalue","info":"x"}}""")))
+    intercept[CrawlError](Crawler.crawl(Endpoint, Agent, legacy.backend)).getMessage should
+      include("badvalue")
+
+    val unavailable = FakeWiki(_ => json(ujson.Obj(), StatusCode.ServiceUnavailable))
+    intercept[CrawlError](Crawler.crawl(Endpoint, Agent, unavailable.backend)).getMessage should
+      include("503")
+
+    val refused = FakeWiki { request =>
+      throw new SttpClientException.ConnectException(
+        request,
+        new java.net.ConnectException("Connection refused")
+      )
+    }
+    intercept[CrawlError](Crawler.crawl(Endpoint, Agent, refused.backend)).getMessage should
+      include("localhost:8080")
+
+    val notJson = FakeWiki(_ => ResponseStub.adjust("<html>", StatusCode.Ok))
+    intercept[CrawlError](Crawler.crawl(Endpoint, Agent, notJson.backend))
+  }
+
+  it should "fail when siteinfo names no MediaWiki version" in {
+    val fake = wiki("SomethingElse 1.0", twoModules)
+    intercept[CrawlError](Crawler.crawl(Endpoint, Agent, fake.backend)).getMessage should
+      include("SomethingElse")
+  }
+
+  // snapshot
+
+  private val tempDirs = ArrayBuffer.empty[Path]
+
+  override protected def afterAll(): Unit =
+    def delete(path: Path): Unit =
+      if Files.isDirectory(path) then Files.list(path).iterator().asScala.toList.foreach(delete)
+      Files.delete(path)
+    tempDirs.foreach(delete)
+
+  private val coreSet: String =
+    val stream = getClass.getResourceAsStream("/core/set.json")
+    try new String(stream.readAllBytes(), StandardCharsets.UTF_8)
+    finally stream.close()
+
+  /** A temporary repository root holding `snapshots/core/set.json`. */
+  private def rootWith(setJson: String): Path =
+    val root = Files.createTempDirectory("crawler-spec")
+    tempDirs += root
+    val dir = root.resolve("snapshots").resolve("core")
+    Files.createDirectories(dir)
+    Files.writeString(dir.resolve("set.json"), setJson)
+    root
+
+  private val Enabled = Map("MEDIAWIKI4S_CONTAINER" -> "1")
+
+  /** Runs `snapshot` for the set `core`, returning its result and what it printed. */
+  private def snapshot(
+      root: Path,
+      endpoint: Option[String],
+      env: Map[String, String],
+      fake: FakeWiki
+  ): (Boolean, String) =
+    val out = ByteArrayOutputStream()
+    val changed = Console.withOut(out) {
+      Main.snapshot(root, "core", endpoint, env, fake.backend, Today)
+    }
+    (changed, out.toString(StandardCharsets.UTF_8))
+
+  "snapshot" should "refuse to run against the container unless enabled, and refuse another version" in {
+    val root = rootWith(coreSet)
+    val idle = wiki("MediaWiki 1.43.5", twoModules)
+    intercept[CrawlError](snapshot(root, None, Map.empty, idle)).getMessage should
+      include("MEDIAWIKI4S_CONTAINER=1")
+    idle.requests shouldBe empty
+
+    val newer = wiki("MediaWiki 1.44.0", twoModules)
+    intercept[CrawlError](snapshot(root, None, Enabled, newer)).getMessage should include("1.43")
+    Files.exists(root.resolve("snapshots/core/manifest.json")) shouldBe false
+    Files.exists(root.resolve("snapshots/core/modules")) shouldBe false
+  }
+
+  it should "refuse a container endpoint that is not on a loopback host, before any request" in {
+    val root = rootWith(coreSet)
+    val idle = wiki("MediaWiki 1.43.5", twoModules)
+    intercept[CrawlError](
+      snapshot(root, Some("https://example.org/w/api.php"), Enabled, idle)
+    ).getMessage should include("loopback")
+    intercept[CrawlError](
+      snapshot(
+        root,
+        None,
+        Enabled + ("MEDIAWIKI4S_CONTAINER_URL" -> "http://192.0.2.1/api.php"),
+        idle
+      )
+    ).getMessage should include("loopback")
+    idle.requests shouldBe empty
+  }
+
+  it should "write the set and report no change on a second run" in {
+    val root = rootWith(coreSet)
+    val first = wiki("MediaWiki 1.43.5", twoModules)
+    val (changed, printed) = snapshot(root, None, Enabled, first)
+    changed shouldBe true
+    printed should (include("2 modules") and include("1.43.5") and include("dropped keys: none"))
+    printed should (include("changed") and not include ("unchanged"))
+    val modules = root.resolve("snapshots/core/modules")
+    Files.list(modules).iterator().asScala.map(_.getFileName.toString).toVector.sorted shouldBe
+      Vector("main.json", "query.json")
+    first.requests.map(r => (r.uri.host, r.uri.port)).distinct shouldBe
+      Seq((Some("localhost"), Some(8080)))
+    first.requests.map(_.headers.filter(_.is("User-Agent")).map(_.value)).distinct shouldBe
+      Seq(Seq("mediawiki4s-codegen"))
+
+    val second = wiki("MediaWiki 1.43.5", twoModules)
+    val (again, printedAgain) = snapshot(root, None, Enabled, second)
+    again shouldBe false
+    printedAgain should include("unchanged")
+  }
+
+  it should "take the container endpoint from the argument, else the environment" in {
+    val root = rootWith(coreSet)
+    val env = Enabled ++ Map(
+      "MEDIAWIKI4S_CONTAINER_URL" -> "http://127.0.0.1:9090/api.php",
+      "MEDIAWIKI4S_USER_AGENT" -> Agent
+    )
+    val fromEnv = wiki("MediaWiki 1.43.5", twoModules)
+    snapshot(root, None, env, fromEnv)
+    fromEnv.requests.map(r => (r.uri.host, r.uri.port)).distinct shouldBe
+      Seq((Some("127.0.0.1"), Some(9090)))
+    fromEnv.requests.map(_.headers.filter(_.is("User-Agent")).map(_.value)).distinct shouldBe
+      Seq(Seq(Agent))
+
+    val fromArgument = wiki("MediaWiki 1.43.5", twoModules)
+    snapshot(root, Some("http://localhost:8181/api.php"), env, fromArgument)
+    fromArgument.requests.map(r => (r.uri.host, r.uri.port)).distinct shouldBe
+      Seq((Some("localhost"), Some(8181)))
+  }
+
+  it should "require an endpoint and a User-Agent for any other source, before any request" in {
+    val other = ujson.read(coreSet)
+    other("source") = "example-wiki"
+    other.obj.remove("mediawiki")
+    val root = rootWith(ujson.write(other))
+    val idle = wiki("MediaWiki 1.44.0", twoModules)
+    intercept[CrawlError](snapshot(root, None, Enabled, idle)).getMessage should include("endpoint")
+    intercept[CrawlError](
+      snapshot(root, Some("https://example.org/w/api.php"), Enabled, idle)
+    ).getMessage should include("MEDIAWIKI4S_USER_AGENT")
+    idle.requests shouldBe empty
+
+    val fake = wiki("MediaWiki 1.44.0", twoModules)
+    val env = Map("MEDIAWIKI4S_USER_AGENT" -> Agent)
+    snapshot(root, Some("https://example.org/w/api.php"), env, fake)._1 shouldBe true
+    fake.requests.map(r => r.uri.host).distinct shouldBe Seq(Some("example.org"))
+    fake.requests.map(_.headers.filter(_.is("User-Agent")).map(_.value)).distinct shouldBe
+      Seq(Seq(Agent))
+  }
+
+  it should "refuse a set without set.json" in {
+    val root = rootWith(coreSet)
+    val idle = wiki("MediaWiki 1.43.5", twoModules)
+    intercept[CrawlError](
+      Main.snapshot(root, "absent", None, Enabled, idle.backend, Today)
+    ).getMessage should include("snapshots/absent/set.json")
+    intercept[CrawlError](
+      Main.snapshot(root, "../core", None, Enabled, idle.backend, Today)
+    )
+    idle.requests shouldBe empty
+  }
