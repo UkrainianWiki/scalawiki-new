@@ -313,6 +313,24 @@ class PageOpsSpec extends AnyFlatSpec with Matchers:
     backend.assertExhausted()
   }
 
+  private val decomposed = "Cafe\u0301"
+  private val composed = "Caf\u00e9"
+
+  "exists" should "send the NFC form of a decomposed title and key the answer by the input" in {
+    val (backend, wiki) =
+      sync(exists(composed)(pages(s"""{"pageid":104,"ns":0,"title":"$composed"}""")))
+    wiki.pages.exists(Seq(decomposed)) shouldBe Map(decomposed -> true)
+    backend.assertExhausted()
+  }
+
+  it should "send one title for two spellings with the same NFC form and answer for both" in {
+    val (backend, wiki) =
+      sync(exists(composed)(pages(s"""{"pageid":104,"ns":0,"title":"$composed"}""")))
+    wiki.pages.exists(Seq(decomposed, composed)) shouldBe
+      Map(decomposed -> true, composed -> true)
+    backend.assertExhausted()
+  }
+
   "revisionIds" should "follow the generator's continuation" in {
     val base = Seq(
       "action" -> "query",

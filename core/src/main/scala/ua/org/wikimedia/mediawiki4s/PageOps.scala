@@ -1,5 +1,6 @@
 package ua.org.wikimedia.mediawiki4s
 
+import java.text.Normalizer
 import java.time.Instant
 import scala.util.control.NonFatal
 import ua.org.wikimedia.mediawiki4s.api.{Batch, Pager}
@@ -67,19 +68,22 @@ final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
       }
     }
 
-  /** Whether each input title names a page that exists, by its own spelling. A redirect exists; an
-    * invalid, missing, special or interwiki title does not.
+  /** Whether each input title names a page that exists, keyed by the input as given. Each title is
+    * sent in its NFC form, which the server would use anyway, so two spellings with the same NFC
+    * form are one value of the request and two keys of the answer. A redirect exists; an invalid,
+    * missing, special or interwiki title does not.
     */
   def exists(titles: Seq[String]): F[Map[String, Boolean]] =
     val inputs = titles.distinct
+    val sent = inputs.map(input => input -> Normalizer.normalize(input, Normalizer.Form.NFC)).toMap
     val start = inputs.map(_ -> false).toMap
-    wiki.query.titles(titles).batches.foldLeft(start) { (answers, batch) =>
+    wiki.query.titles(inputs.map(sent)).batches.foldLeft(start) { (answers, batch) =>
       val existing = batch.pages.collect {
         case Found(_, _, title, _, _) => title
         case Known(_, title, _, _)    => title
       }.toSet
       inputs.foldLeft(answers) { (acc, input) =>
-        if existing(batch.titles.resolve(input)) then acc.updated(input, true) else acc
+        if existing(batch.titles.resolve(sent(input))) then acc.updated(input, true) else acc
       }
     }
 

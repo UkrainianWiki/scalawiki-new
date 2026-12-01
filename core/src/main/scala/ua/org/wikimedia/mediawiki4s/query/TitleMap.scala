@@ -1,5 +1,8 @@
 package ua.org.wikimedia.mediawiki4s.query
 
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+
 /** How the titles a request named map to the titles of its result pages. */
 final case class TitleMap(
     normalized: Map[String, String],
@@ -41,14 +44,21 @@ object TitleMap:
         .getOrElse(Vector.empty)
     def opt(entry: ujson.Value, key: String): Option[String] =
       entry.obj.get(key).collect { case ujson.Str(s) => s }
+    // `fromencoded: true` marks a `from` the server percent-encoded (it held invalid or
+    // non-normalised data, such as a title not in NFC)
+    def from(entry: ujson.Value): String =
+      val raw = entry("from").str
+      if entry.obj.get("fromencoded").contains(ujson.Bool(true)) then
+        URLDecoder.decode(raw, StandardCharsets.UTF_8)
+      else raw
     def pairs(key: String): Map[String, String] =
-      entries(key).map(e => e("from").str -> e("to").str).toMap
+      entries(key).map(e => from(e) -> e("to").str).toMap
     TitleMap(
       pairs("normalized"),
       pairs("converted"),
       entries("redirects")
         .map(e =>
-          e("from").str -> Redirect(e("to").str, opt(e, "tofragment"), opt(e, "tointerwiki"))
+          from(e) -> Redirect(e("to").str, opt(e, "tofragment"), opt(e, "tointerwiki"))
         )
         .toMap
     )
