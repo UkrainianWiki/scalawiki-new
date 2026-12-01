@@ -10,6 +10,7 @@ import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Flag, Single}
 class ModuleMetaSpec extends AnyFlatSpec with Matchers:
 
   private val title = ParamMeta("title", "title", "string")
+  private val token = ParamMeta("token", "token", "string")
   private val secret = ParamMeta("password", "lgpassword", "password", sensitive = true)
 
   private def meta(
@@ -45,7 +46,7 @@ class ModuleMetaSpec extends AnyFlatSpec with Matchers:
     )
 
   "request" should "derive post, write and token from the module" in {
-    meta(ModuleGroup.Action, true, true, Some("csrf"), title).request(
+    meta(ModuleGroup.Action, true, true, Some("csrf"), title, token).request(
       Vector("title" -> Single("A"))
     ) shouldBe ApiRequest(
       "edit",
@@ -78,13 +79,28 @@ class ModuleMetaSpec extends AnyFlatSpec with Matchers:
       meta(ModuleGroup.Other("command"), false, false, None).request(Vector.empty)
   }
 
-  it should "not treat login and logout as writes, nor ask the session for a token" in {
+  it should "not treat login and logout as writes" in {
     val login = named("login", ModuleGroup.Action, true, true, Some("login"), secret)
     val r = login.request(Vector("lgpassword" -> Single("x")))
-    (r.post, r.write, r.token) shouldBe (true, false, None)
-    val logout = named("logout", ModuleGroup.Action, false, true, Some("csrf"))
-    val o = logout.request(Vector.empty)
-    (o.write, o.token) shouldBe (false, None)
+    (r.post, r.write) shouldBe (true, false)
+    val logout = named("logout", ModuleGroup.Action, false, true, Some("csrf"), token)
+    logout.request(Vector.empty).write shouldBe false
+  }
+
+  it should "ask for a token only when the module has a parameter named token" in {
+    val lgtoken = ParamMeta("token", "lgtoken", "string")
+    val createtoken = ParamMeta("token", "createtoken", "string")
+    val edit = named("edit", ModuleGroup.Action, true, true, Some("csrf"), title, token)
+    edit.request(Vector.empty).token shouldBe Some("csrf")
+    val create =
+      named("createaccount", ModuleGroup.Action, true, true, Some("createaccount"), createtoken)
+    create.request(Vector.empty).token shouldBe None
+    val login = named("login", ModuleGroup.Action, true, true, Some("login"), lgtoken, secret)
+    login.request(Vector.empty).token shouldBe None
+    val logout = named("logout", ModuleGroup.Action, false, true, Some("csrf"), token)
+    logout.request(Vector.empty).token shouldBe None
+    val noParam = named("other", ModuleGroup.Action, true, true, Some("csrf"), title)
+    noParam.request(Vector.empty).token shouldBe None
   }
 
   it should "send a write module without a token type as a write with no token" in {

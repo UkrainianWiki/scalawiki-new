@@ -62,9 +62,10 @@ final case class ModuleMeta(
     * (the pipeline also forces POST by parameter name). `write` follows `writeRights`, except for
     * the session actions (`login`, `clientlogin`, `logout`): paraminfo marks them as needing write
     * rights, but the pipeline treats them as unpaced, never-retried, dry-run-exempt requests.
-    * `token` is the token type, never a value; the session resolves it. A session action, and a
-    * module whose token type is `login` (which only the login flow can obtain), ask for none,
-    * because the session cannot supply a token before it exists.
+    * `token` is the token type, never a value, and only when the module is not a session action and
+    * has a parameter whose wire name is exactly `token`: the session resolves a token only into a
+    * parameter of that name, so a module whose token parameter is named otherwise (`createtoken`,
+    * `lgtoken`, `logintoken`) gets `None` and the caller supplies its own.
     */
   def request(
       params: Vector[(String, ParamValue)],
@@ -73,6 +74,7 @@ final case class ModuleMeta(
     if group != ModuleGroup.Action then
       throw new IllegalArgumentException(s"$path is not an action module (group $group)")
     val sensitive = sensitiveNames
+    // By name: safe because only the Action group reaches here, where `name` is the action.
     val session = Pipeline.SessionActions(name)
     ApiRequest(
       name,
@@ -80,7 +82,7 @@ final case class ModuleMeta(
       files,
       post = mustBePosted || params.exists(p => sensitive(p._1)),
       write = writeRights && !session,
-      token = if session || tokenType.contains("login") then None else tokenType
+      token = if session || !parameters.exists(_.wireName == "token") then None else tokenType
     )
 
 trait ModuleSet:
