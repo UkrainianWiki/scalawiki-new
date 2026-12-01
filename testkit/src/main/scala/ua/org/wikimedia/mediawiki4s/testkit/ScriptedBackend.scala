@@ -110,12 +110,14 @@ final class ScriptMismatch(message: String) extends AssertionError(message)
 
 /** A backend that answers its requests from a script. Request n is compared with step n's parameter
   * map; a difference, or a request past the end, fails the send in `F` with [[ScriptMismatch]].
-  * Every request is recorded in `sent`, a mismatched one too.
+  * Every request is recorded in `sent`, a mismatched one too, and the first mismatch is kept, so
+  * that `assertExhausted()` reports it even when the code under test swallowed it.
   */
 final class ScriptedBackend[F[_]] private (val monad: MonadError[F], steps: Vector[Step])
     extends Backend[F]:
 
   private val log = new AtomicReference(Vector.empty[SentRequest])
+  private val first = new AtomicReference(Option.empty[ScriptMismatch])
 
   private val stub: Backend[F] =
     BackendStub[F](monad).whenAnyRequest.thenRespondF((request: GenericRequest[?, ?]) =>
@@ -126,8 +128,12 @@ final class ScriptedBackend[F[_]] private (val monad: MonadError[F], steps: Vect
 
   def remaining: Int = (steps.size - log.get.size).max(0)
 
-  /** Fails with [[ScriptMismatch]] when steps remain. */
+  /** The first request that did not match its step, if any. */
+  def firstMismatch: Option[ScriptMismatch] = first.get
+
+  /** Rethrows the first mismatch, if any; else fails with [[ScriptMismatch]] when steps remain. */
   def assertExhausted(): Unit =
+    first.get.foreach(e => throw e)
     val used = log.get.size
     if used < steps.size then
       throw new ScriptMismatch(
@@ -144,14 +150,14 @@ final class ScriptedBackend[F[_]] private (val monad: MonadError[F], steps: Vect
     val index = log.updateAndGet(_ :+ record).size - 1
     steps.lift(index) match
       case None =>
-        monad.error(
+        fail(
           new ScriptMismatch(
             s"request ${index + 1} is past the end of the script (${steps.size} steps): " +
               s"${record.method} ${record.uri} ${record.params}"
           )
         )
       case Some(step) if step.expected != record.params =>
-        monad.error(mismatch(index + 1, step, record))
+        fail(mismatch(index + 1, step, record))
       case Some(step) =>
         step.reply match
           case Reply.Respond(code, body, headers) =>
@@ -162,6 +168,10 @@ final class ScriptedBackend[F[_]] private (val monad: MonadError[F], steps: Vect
             )
             monad.unit(response.copy(request = request.onlyMetadata))
           case Reply.Fail(error) => monad.error(error)
+
+  private def fail[T](error: ScriptMismatch): F[T] =
+    first.compareAndSet(None, Some(error))
+    monad.error(error)
 
   private def mismatch(number: Int, step: Step, record: SentRequest): ScriptMismatch =
     val expected = step.expected
