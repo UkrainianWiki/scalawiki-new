@@ -51,7 +51,9 @@ final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
   /** The text of each page's current revision, in response order, batch after batch. A page known
     * without a local row is `Missing`; a found page without a revision, or whose current revision
     * has no readable main-slot text (hidden or missing), fails with [[DecodeError]] naming the
-    * page. No `redirects` is sent: a redirect page gives its own text (`#REDIRECT [[…]]`).
+    * page. No `redirects` is sent: a redirect page gives its own text (`#REDIRECT [[…]]`). A page
+    * is given once per chunk of `titles`: two spellings of one title in different chunks give it
+    * twice.
     */
   def texts(titles: Seq[String]): Pager[F, PageResult[PageText]] =
     val fields = Revisions.ids ++ Revisions.timestamp ++ Revisions.content

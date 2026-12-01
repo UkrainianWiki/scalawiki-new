@@ -56,7 +56,7 @@ Scala 3 wildcard imports skip givens, so the cats and zio imports need `{*, give
    - `fragments`: what each response holds, unmerged;
    - `batches`: one `QueryBatch` per complete batch, with its `TitleMap`; `titleMap` is the map alone.
 
-   Explicit page sets are split by the multi-value limit (50) and by a module's `pageLimit`. A continuation these pagers hand out is a complete resume token: the server keys plus the reserved key `mediawiki4s-batch` (an offset into the page set, never sent), so a stored `continuation.params` resumes in a fresh pager, also on another `Wiki`. A prop module may decline its own continuation (`PropModule.declinedContinuation`); `imageinfo` declines `iistart`, so a page's `imageinfo` holds at most `iilimit` versions per file, and `ImageInfo.history(title, fields)` returns one file's full upload history. The flagship call, as it compiles:
+   Explicit page sets are split by the multi-value limit (50) and by a module's `pageLimit`. A continuation that `pages` or `batches` hands out, or that `fragments` hands out at a batch boundary, is a complete resume token for any of the three: the server keys plus the reserved key `mediawiki4s-batch` (a position in the page set, never sent), so a stored `continuation.params` resumes in a fresh pager, also on another `Wiki`. A token that `fragments` takes inside a batch is marked (`/partial`) and resumes `fragments` only; `pages` and `batches` refuse it inside `F`. A prop module may decline its own continuation (`PropModule.declinedContinuation`); `imageinfo` declines `iistart`, so a page's `imageinfo` holds at most `iilimit` versions per file, and `ImageInfo.history(title, fields)` returns one file's full upload history. The flagship call, as it compiles:
 
    ```scala
    wiki.query
@@ -79,7 +79,7 @@ Scala 3 wildcard imports skip givens, so the cats and zio imports need `{*, give
 
 - A `prop=` module: `modules/{Module}.scala` with a `{Module}Params` class (follow `Info.scala`) and an object with one `Fields` value per prop value. The label is the response key; an id for which the server sends 0 for none uses `optionalId`; `Gate.Always` marks fields sent by default and `Gate.anyOf` a field that several props bring. `apply` returns a `PropModule["{name}", ...]`. Its `decode` must tolerate a page without the module's keys, because the engine decodes every fragment, also of pages that end up missing; use `fields.decodeArray(page, key)` when the data is an array of rows. A module whose server-side continuation depends on how many pages a request holds declares `declinedContinuation`. Set `pageLimit` when the module caps the pages of one request whatever the multi-value limit is (`Revisions` with content: 50).
 - A `list=` module: `ListModule.apply`, or `ListModule.generator` when `paraminfo` marks the module as a generator. Parameter names carry the module prefix. Do not name a continuation key; the pager follows the whole `continue` object.
-- A call-style module (`ApiCall` or `PagedCall`): follow `CategoryMembers.scala` or `SiteInfo.scala`.
+- A call-style module: follow `SiteInfo.scala` for an `ApiCall` and `Revisions.history` for a plain `PagedCall`.
 - Add a model in `model/` with upickle readers when the response needs one. A model that other sources can produce gets a pure `toRecord`, with a `recordFields` selection when its fields are chosen per call.
 - Add fixtures under `core/src/test/resources/{module}/`, and a spec in `core/src/test/scala/ua/org/wikimedia/mediawiki4s/modules/` scripted with `ScriptedBackend` and `Step.api` (see `CategoryMembersSpec`).
 - Record the module's `paraminfo` under `core/src/test/resources/paraminfo/` and add a line to `BindingsOracleSpec`, which checks every binding's parameters and enum values, generator forms included, with `ParamInfoOracle.violations` and `generatorViolations`.
@@ -90,7 +90,7 @@ Scala 3 wildcard imports skip givens, so the cats and zio imports need `{*, give
 - `scalatest` (FlatSpec style). Offline tests load fixtures from `core/src/test/resources/{module}/` with `Fixtures.load` (the kit) or `TestFixtures.loadFixture`.
 - Offline specs script the exact parameter map of each request with `ScriptedBackend` (`Step.api` adds the fixed parameters, `Step.exact` does not) and run on `ScriptedBackend.sync` or `ScriptedBackend.future`. `VirtualTime` stands in for sleeps and the clock, so retry waits are asserted without waiting. `TestWiki.config` is the neutral configuration (`example.org`, a User-Agent with a contact, no `maxlag`, warnings ignored). End a scripted spec with `assertExhausted()`.
 - Compile-time tests use `scala.compiletime.testing.typeCheckErrors`; rows are read by field name. `FlagshipSpec` is the offline test of the flagship call.
-- Live tests are tagged `Integration` and run only with `MEDIAWIKI4S_INTEGRATION=1` (`FlagshipIntegrationSpec`, `CategoryMembersIntegrationSpec`).
+- Live tests are tagged `Integration` and run only with `MEDIAWIKI4S_INTEGRATION=1` (the `*IntegrationSpec` classes).
 
 ### Roadmap
 
@@ -118,9 +118,11 @@ plan in the same commit.
 - The multi-value limit is 50 until Project 3 reads `apihighlimits`.
 - `badrevids` are not reported; the raw tier has them.
 - `TitleCodec` leaves percent sequences, relative paths, bidi marks and talk-namespace rules to the server and is more lenient than it; it applies the 255-byte limit (512 for `Special:`).
-- `wiki.pages.exists` answers `false` for a special page.
+- `wiki.pages.exists` compares NFC forms (it sends each title in NFC and keys the answer by the input as given) and answers `false` for a special page.
+- `wiki.pages.texts` fails its step when a found page's main-slot text is hidden.
+- `pages` emits a page once per chunk of the page set: the same page reached from two chunks (51 titles where the 51st is another spelling of the 1st, two redirects to one target in different chunks) is emitted in each, and `wiki.pages.texts` inherits it.
 - `imageinfo` returns a file short when one file's versions overflow the response size (the declined `iistart`).
-- `ImageInfoParams.prop` is ignored by the binding; the selection decides.
+- The `prop` method of `RevisionsParams`, `InfoParams` and `ImageInfoParams` is ignored by the bindings; the selection decides.
 - Enum-valued parameters are plain strings until Project 4 generates them.
 
 ## Looking Up Library Sources

@@ -5,8 +5,9 @@ import java.util.Locale
 
 /** Parses and formats titles for one wiki. A pure value built from [[SiteInfo]] or from its
   * namespaces, aliases and interwiki prefixes. The server stays the authority on normalisation:
-  * relative paths, percent sequences, tilde runs and the 512-byte allowance of `Special:` are left
-  * to it. A title of a namespace the site does not list is formatted without a prefix.
+  * relative paths, percent sequences and tilde runs are left to it. The length limit is applied
+  * here: 255 bytes, 512 for a `Special:` title. A title of a namespace the site does not list is
+  * formatted without a prefix.
   */
 final class TitleCodec private (
     byId: Map[Int, Namespace],
