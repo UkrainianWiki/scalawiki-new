@@ -5,7 +5,9 @@ import org.scalatest.matchers.should.Matchers
 import scala.collection.mutable.ListBuffer
 import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.concurrent.duration.*
-import sttp.client4.SttpClientException
+import sttp.capabilities.Effect
+import sttp.client4.{Backend, GenericRequest, Response, SttpClientException}
+import sttp.monad.MonadError
 import sttp.shared.Identity
 import ua.org.wikimedia.mediawiki4s.*
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.*
@@ -25,12 +27,17 @@ class PipelineSpec extends AnyFlatSpec with Matchers:
   private def qStep(reply: Reply): Step = Step.api("action" -> "query", "list" -> "allpages")(reply)
   private def fx(directory: String, name: String) = TestFixtures.loadFixture(directory, name)
 
-  /** Records the permits of each limiter built and every permit taken. */
+  /** Records the permits of each limiter built and every permit taken; `events` records each
+    * permit's enter and exit and each sleep, in order.
+    */
   private final class CountingRuntime(underlying: ApiRuntime[Identity])
       extends ApiRuntime[Identity]:
     val limiterPermits: ListBuffer[Int] = ListBuffer.empty
     var permitsTaken: Int = 0
-    def sleep(duration: FiniteDuration): Identity[Unit] = underlying.sleep(duration)
+    val events: ListBuffer[String] = ListBuffer.empty
+    def sleep(duration: FiniteDuration): Identity[Unit] =
+      events += "sleep"
+      underlying.sleep(duration)
     def monotonic: Identity[FiniteDuration] = underlying.monotonic
     def unsafeCell[A](initial: A): Cell[Identity, A] = underlying.unsafeCell(initial)
     def unsafeLimiter(permits: Int): Limiter[Identity] =
@@ -39,7 +46,12 @@ class PipelineSpec extends AnyFlatSpec with Matchers:
       new Limiter[Identity]:
         def withPermit[A](fa: => Identity[A]): Identity[A] =
           permitsTaken += 1
-          limiter.withPermit(fa)
+          limiter.withPermit {
+            events += "enter"
+            val result = fa
+            events += "exit"
+            result
+          }
     def loop[S, B](initial: S)(step: S => Identity[Either[S, B]]): Identity[B] =
       underlying.loop(initial)(step)
 
@@ -223,6 +235,79 @@ class PipelineSpec extends AnyFlatSpec with Matchers:
     backend.assertExhausted()
   }
 
+  it should "refuse a write on a dry-run configuration before a permit, sending nothing" in {
+    val backend = ScriptedBackend.sync(qStep(ok))
+    val time = VirtualTime[Identity]
+    val runtime = new CountingRuntime(time)
+    val pipeline = new Pipeline(TestWiki.config.copy(dryRun = true), backend, runtime)
+    val e = intercept[IllegalStateException](pipeline.run(ApiRequest("purge", write = true)))
+    e.getMessage should include("not sent")
+    (backend.sent, time.slept, runtime.permitsTaken) shouldBe (Vector.empty, Vector.empty, 0)
+    pipeline.run(q).batchComplete shouldBe true
+    backend.assertExhausted()
+  }
+
+  it should "fail a dry-run write inside Future, not when called" in {
+    given ExecutionContext = ExecutionContext.global
+    val backend = ScriptedBackend.future()
+    val pipeline = new Pipeline(TestWiki.config.copy(dryRun = true), backend, VirtualTime[Future])
+    val result = pipeline.run(ApiRequest("purge", write = true))
+    intercept[IllegalStateException](Await.result(result, 5.seconds))
+    backend.sent shouldBe empty
+  }
+
+  it should "send and wait for a retry inside the permit" in {
+    val scripted = ScriptedBackend.sync(qStep(Reply.status(429)), qStep(ok))
+    val runtime = new CountingRuntime(VirtualTime[Identity])
+    val backend = new Backend[Identity]:
+      val monad: MonadError[Identity] = scripted.monad
+      def send[T](request: GenericRequest[T, Any & Effect[Identity]]): Response[T] =
+        runtime.events += "send"
+        scripted.send(request)
+      def close(): Unit = ()
+    new Pipeline(TestWiki.config, backend, runtime).run(q).batchComplete shouldBe true
+    runtime.events.toList shouldBe List("enter", "send", "sleep", "send", "exit")
+  }
+
+  it should "wait only for the remainder of writeInterval since the previous write" in {
+    val (pipeline, backend, time) = fixture(
+      Step.api("action" -> "purge")(ok),
+      qStep(Reply.status(429, "", Seq("Retry-After" -> "7"))),
+      qStep(ok),
+      Step.api("action" -> "purge")(ok),
+      Step.api("action" -> "purge")(ok)
+    )()
+    val purge = ApiRequest("purge", write = true)
+    pipeline.run(purge)
+    pipeline.run(q)
+    pipeline.run(purge)
+    pipeline.run(purge)
+    time.slept shouldBe Vector(7.seconds, 3.seconds, 10.seconds)
+    backend.assertExhausted()
+  }
+
+  it should "fail a write answered with a body that is not JSON at once" in {
+    val (pipeline, backend, time) = fixture(Step.api("action" -> "purge")(Reply.json("<html>")))()
+    intercept[DecodeError](pipeline.run(ApiRequest("purge", write = true)))
+    (backend.sent.size, time.slept) shouldBe (1, Vector.empty)
+  }
+
+  it should "send a single title with a pipe as one U+001F value, by GET and by form POST" in {
+    val request = ua.org.wikimedia.mediawiki4s.modules.Revisions.byTitles(Seq("A|B")).request
+    val step = Step.api(
+      "action" -> "query",
+      "prop" -> "revisions",
+      "rvprop" -> "ids|timestamp|user|userid|comment",
+      "titles" -> "\u001fA|B"
+    )(ok)
+    val (pipeline, backend, _) = fixture(step, step)()
+    pipeline.run(request)
+    pipeline.run(request.copy(post = true))
+    backend.sent.map(_.method) shouldBe Vector("GET", "POST")
+    backend.sent.map(_.params("titles")) shouldBe Vector("\u001fA|B", "\u001fA|B")
+    backend.assertExhausted()
+  }
+
   "retryDelay" should "retry only what the rules name, and never an Error such as a mismatch" in {
     val policy = RetryPolicy()
     val dbError = ApiError("internal_api_error_DBQueryError", "")
@@ -282,6 +367,31 @@ class PipelineSpec extends AnyFlatSpec with Matchers:
         val e = new SttpClientException.ConnectException(request, cause)
         Pipeline.retryDelay(policy, false, e, None, 1) shouldBe None
       }
+  }
+
+  "retryNotice" should "name the action, the reason, the wait and the attempt, and no value" in {
+    val secret = "Secret_Title_42"
+    val request = sttp.client4.basicRequest.get(
+      sttp.model.Uri.unsafeParse(s"https://example.org/w/api.php?titles=$secret&token=$secret")
+    )
+    val connect =
+      new SttpClientException.ConnectException(request, new java.net.ConnectException(secret))
+    val http = Pipeline.retryNotice("query", HttpError(429, None, secret), 5.seconds, 1, 10)
+    val api =
+      Pipeline.retryNotice(
+        "edit",
+        ApiError("ratelimited", s"slow down $secret"),
+        120.seconds,
+        7,
+        10
+      )
+    val transport = Pipeline.retryNotice("query", connect, 10.seconds, 2, 10)
+    http should (include("query") and include("429") and include("5 s") and include("1 of 10"))
+    api should (include("edit") and include("ratelimited") and include("120 s") and include(
+      "7 of 10"
+    ))
+    transport should (include("ConnectException") and include("10 s") and include("2 of 10"))
+    Seq(http, api, transport).foreach(_ should not include secret)
   }
 
   "run" should "fail a write at once on a 503" in {

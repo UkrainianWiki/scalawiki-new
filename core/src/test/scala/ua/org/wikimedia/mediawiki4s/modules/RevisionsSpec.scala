@@ -103,6 +103,26 @@ class RevisionsSpec extends AnyFlatSpec with Matchers:
     backend.sent.last.params.keySet should not contain "rvlimit"
   }
 
+  "historyByTitle" should "ask for rvlimit=max unless the params set a limit" in {
+    val backend = ScriptedBackend.sync(
+      base("titles" -> "Main Page", "rvlimit" -> "max")(fixture("page2_no_content")),
+      base("titles" -> "Main Page", "rvlimit" -> "3")(fixture("page2_no_content"))
+    )
+    wiki(backend).pager(Revisions.historyByTitle("Main Page")).all should have size 1
+    wiki(backend)
+      .pager(Revisions.historyByTitle("Main Page", Revisions.metadata.limit(3)))
+      .all should have size 1
+    backend.assertExhausted()
+  }
+
+  "historyByPageId" should "ask for rvlimit=max unless the params set a limit" in {
+    val backend = ScriptedBackend.sync(
+      base("pageids" -> "15580374", "rvlimit" -> "max")(fixture("page2_no_content"))
+    )
+    wiki(backend).pager(Revisions.historyByPageId(15580374L)).all should have size 1
+    backend.assertExhausted()
+  }
+
   "historyByTitle" should "stop after one request when limit 1 is reached" in {
     val backend =
       ScriptedBackend.sync(base("titles" -> "Main Page", "rvlimit" -> "1")(fixture("page1")))

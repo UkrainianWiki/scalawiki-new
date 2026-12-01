@@ -32,7 +32,7 @@ final class Wiki[F[_]] private (
   /** Every response of the request, following its continuation. */
   def pager(request: ApiRequest): Pager[F, ApiResponse] =
     Pager.fromStep(monad, runtime) { continuation =>
-      monad.map(monad.suspend(pipeline.run(continued(request, continuation)))) { response =>
+      monad.map(monad.suspend(pipeline.run(withContinuation(request, continuation)))) { response =>
         Batch(Vector(response), response.continuation, response.warnings)
       }
     }
@@ -40,7 +40,7 @@ final class Wiki[F[_]] private (
   /** The items of every response of `call.request`, which is read when a step runs. */
   def pager[A](call: PagedCall[A]): Pager[F, A] =
     Pager.fromStep(monad, runtime) { continuation =>
-      monad.flatMap(monad.suspend(pipeline.run(continued(call.request, continuation)))) {
+      monad.flatMap(monad.suspend(pipeline.run(withContinuation(call.request, continuation)))) {
         response =>
           monad.map(guarded(call.decodeBatch(response))) { items =>
             Batch(items, response.continuation, response.warnings)
@@ -48,14 +48,17 @@ final class Wiki[F[_]] private (
       }
     }
 
-  private def continued(request: ApiRequest, continuation: Option[Continuation]): ApiRequest =
+  private def withContinuation(
+      request: ApiRequest,
+      continuation: Option[Continuation]
+  ): ApiRequest =
     continuation.fold(request)(request.continued)
 
   private def guarded[R](decode: => R): F[R] =
     try monad.unit(decode)
     catch
       case e: WikiError => monad.error(e)
-      case NonFatal(e)  => monad.error(DecodeError(String.valueOf(e.getMessage), e))
+      case NonFatal(e)  => monad.error(DecodeError(Option(e.getMessage).getOrElse(e.toString), e))
 
 object Wiki:
 

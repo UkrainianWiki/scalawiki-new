@@ -284,6 +284,12 @@ lazy val integrationSettings = Seq(
 
 ### Task 4: Pipeline rules for writes: token last, session actions, unpaced writes, dry run
 
+**What Project 1 left here (added after its final review, 2026-12-01):**
+- **An interim dry-run gate.** `Pipeline.run` fails a write inside `F` with an `IllegalStateException` while `config.dryRun` is set, before a permit is taken and before anything is sent; `PipelineSpec` pins it. This task replaces the gate and that test with the dry-run interpreter below; no write may be sent in between.
+- **Retry waits are logged**, one INFO line per wait built by `Pipeline.retryNotice`; keep it for the repair-once retries this project adds, and never pass a token or a parameter value to it.
+- **`ScriptedBackend.firstMismatch`** exists and `assertExhausted()` rethrows it, so a repair or conflict loop that swallows a mismatch is caught; end every new spec with `assertExhausted()`.
+- **Permit order of a paced write (decide here).** Today a write that waits for `writeInterval` holds a permit of the main limiter while it sleeps, so with the default single permit every read of the same wiki stalls behind a paced write. Take the write permit and do the pacing wait first, and the main permit only around the send and its retry waits; reads never take the write permit, so the lock order stays single. Add a spec: with `maxConcurrent = 1`, a read issued while a write is waiting for pacing is sent before that write.
+
 **Files:**
 - Modify: `MAIN/api/Pipeline.scala`, `MAIN/WikiConfig.scala`
 - Test: `TEST/api/PipelineEncodingSpec.scala`, `TEST/api/PipelineSpec.scala` (extend both)

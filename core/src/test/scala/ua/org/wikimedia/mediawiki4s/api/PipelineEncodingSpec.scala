@@ -24,6 +24,7 @@ class PipelineEncodingSpec extends AnyFlatSpec with Matchers:
 
   it should "switch to the U+001F form when a value contains a pipe" in {
     encodeValue(Multi(Seq("A|B", "C"))) shouldBe "\u001fA|B\u001fC"
+    encodeValue(Multi(Seq("A|B"))) shouldBe "\u001fA|B"
   }
 
   it should "reject a value that contains U+001F" in {

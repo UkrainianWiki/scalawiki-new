@@ -11,6 +11,7 @@ final case class RetryPolicy(
     maxDelay: FiniteDuration = 120.seconds,
     lagFloor: FiniteDuration = 5.seconds
 ):
+  require(maxAttempts >= 1, s"maxAttempts must be at least 1: $maxAttempts")
 
   /** The wait after `failedAttempts` failures: `initialDelay * 2^(failedAttempts - 1)`, at most
     * `maxDelay`.

@@ -64,6 +64,17 @@ class ScriptedBackendSpec extends AnyFlatSpec with Matchers:
     intercept[ScriptMismatch](basicRequest.get(a1).send(backend))
   }
 
+  it should "rethrow a mismatch that the caller swallowed from assertExhausted" in {
+    val backend = one
+    val error = intercept[ScriptMismatch](basicRequest.get(a2).send(backend))
+    backend.remaining shouldBe 0
+    backend.firstMismatch shouldBe Some(error)
+    intercept[ScriptMismatch](backend.assertExhausted()) should be theSameInstanceAs error
+    intercept[ScriptMismatch](basicRequest.get(a1).send(backend))
+    backend.firstMismatch shouldBe Some(error)
+    one.firstMismatch shouldBe None
+  }
+
   it should "reply with a status and headers, and fail like a transport" in {
     val slow = ScriptedBackend.sync(
       Step.exact("a" -> "1")(Reply.status(429, "slow down", Seq("Retry-After" -> "7")))

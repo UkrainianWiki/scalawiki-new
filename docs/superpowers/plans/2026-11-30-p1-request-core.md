@@ -10,6 +10,15 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-api-client-architecture-design.md` ("Cross-project contract" is binding; "Project 1: request core" is the scope).
 
+**Status:** executed on 2026-12-01; all 18 tasks done, each reviewed, then one whole-branch review with one fix wave. Where the code differs from a task's text, the code and the spec are right:
+
+- **Task 7:** a write is retried on a transport failure only when the cause is a genuine failure to connect (`java.net.ConnectException`, `UnknownHostException`, `NoRouteToHostException`, `PortUnreachableException`, `HttpConnectTimeoutException`), not on every `SttpClientException.ConnectException`: sttp also uses that class for protocol errors that can follow a sent request.
+- **Task 6:** `VirtualTime` records only sleeps with a positive duration; `ScriptedBackend` remembers its first mismatch (`firstMismatch`) and `assertExhausted()` rethrows it.
+- **Task 11:** `Revisions.historyByTitle` and `historyByPageId` send `rvlimit=max` when the params set no limit.
+- **Task 15:** the five adapter cases live once in `TEST/api/PagerAdapterBehaviours.scala`; each stream module's spec supplies only its runner and adapter.
+- **After the final review:** a write on a dry-run configuration fails inside `F` until Project 3 implements dry run; each retry wait is logged at INFO; `RetryPolicy` requires `maxAttempts >= 1`.
+- **Left open on purpose:** see "Known gaps" in `CLAUDE.md`.
+
 ## Global Constraints
 
 - Names and signatures of the spec's "Cross-project contract" are used verbatim, with one correction: the fixed parameter is `errorformat=plaintext` (the recorded `main` paraminfo lists `bc, html, none, plaintext, raw, wikitext`; `plain` is not a value).
@@ -105,7 +114,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   `request` is by-name and evaluated on every access. `DecodeError` and `RetriesExhausted` pass `cause` / `last` to `initCause`.
 - `ApiError("code", "info")` keeps compiling, so `HttpClient` is untouched.
 
-- [ ] **Step 1: Write the failing tests.** `ApiRequestSpec`:
+- [x] **Step 1: Write the failing tests.** `ApiRequestSpec`:
   - `"ApiRequest.apply" should "accept parameters as varargs"`: `ApiRequest("query", "list" -> Single("categorymembers")).params shouldBe Vector("list" -> Single("categorymembers"))`; `ApiRequest("query").params shouldBe empty`.
   - `"param" should "replace a parameter of the same name in place and append a new one"`: `ApiRequest("query", "a" -> Single("1"), "b" -> Single("2")).param("a", Single("3")).param("c", Flag).params shouldBe Vector("a" -> Single("3"), "b" -> Single("2"), "c" -> Flag)`.
   - `it should "omit None and a flag that is off"`: `ApiRequest("query").param("a", None).flag("b", on = false).params shouldBe empty`; `ApiRequest("query").param("a", Some(Flag)).flag("b", on = true).params.map(_._1) shouldBe Vector("a", "b")`.
@@ -117,10 +126,10 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   - `"ApiError" should "keep the two-argument form and its message"`: `ApiError("badtoken", "Invalid CSRF token.").getMessage shouldBe "badtoken: Invalid CSRF token."`; `ApiError("x", "y") shouldBe ApiError("x", "y", None, ujson.Null, Nil)`.
   - `"RetriesExhausted" should "carry the last failure as its cause"`: with `last = HttpError(429, None, "")`, `RetriesExhausted(10, last).getCause shouldBe last` and `.getMessage shouldBe "gave up after 10 attempts"`.
   - `"HttpError.parseRetryAfter" should "read seconds and an HTTP date, and reject anything else"`: with `now = Instant.parse("2026-01-01T00:00:00Z")`: `"7"` gives `Some(7.seconds)`; `"Thu, 01 Jan 2026 00:00:30 GMT"` gives `Some(30.seconds)`; `"Wed, 31 Dec 2025 23:59:00 GMT"` gives `Some(0.seconds)`; `"soon"` gives `None`.
-- [ ] **Step 2:** Run `sbt "core/testOnly *ApiRequestSpec *WikiErrorSpec"`. Expected: does not compile (`ApiRequest` not found).
-- [ ] **Step 3:** Implement the four files as listed under Interfaces and delete `MAIN/ApiError.scala`.
-- [ ] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: the 9 new tests and every existing test pass.
-- [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: request, response and error values of the request core"`.
+- [x] **Step 2:** Run `sbt "core/testOnly *ApiRequestSpec *WikiErrorSpec"`. Expected: does not compile (`ApiRequest` not found).
+- [x] **Step 3:** Implement the four files as listed under Interfaces and delete `MAIN/ApiError.scala`.
+- [x] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: the 9 new tests and every existing test pass.
+- [x] **Step 5:** Commit: `git add -A core && git commit -m "feat: request, response and error values of the request core"`.
 
 ### Task 2: `WikiConfig`, `UserAgent`, `RetryPolicy`
 
@@ -150,7 +159,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
 - `WikimediaDomains` is exactly `wikipedia.org, wikimedia.org, wiktionary.org, wikibooks.org, wikinews.org, wikiquote.org, wikisource.org, wikiversity.org, wikivoyage.org, wikidata.org, wikifunctions.org, mediawiki.org`.
 - `WikiConfig` requires `1 <= maxConcurrent <= 3`.
 
-- [ ] **Step 1: Write the failing tests.** `WikiConfigSpec` (`agent` = `"ExampleBot/1.0 (https://example.org/ExampleBot)"`):
+- [x] **Step 1: Write the failing tests.** `WikiConfigSpec` (`agent` = `"ExampleBot/1.0 (https://example.org/ExampleBot)"`):
   - `"UserAgent.Default" should "name the project page and no contact"`: `.value should startWith("mediawiki4s/")`; `.value should include("/scalawiki-new")`; `.value should not include "@"`; `.hasContact shouldBe false`; `HttpClient.DefaultUserAgent shouldBe UserAgent.Default.value`.
   - `"UserAgent.from" should "prefer a MEDIAWIKI4S_USER_AGENT that is not blank"`: `from(Map("MEDIAWIKI4S_USER_AGENT" -> agent)) shouldBe UserAgent(agent)`; with value `"  "` and with `Map.empty` it is `UserAgent.Default`.
   - `"hasContact" should "need a contact, not just another name"`: `UserAgent(agent).hasContact shouldBe true`; `UserAgent("ExampleBot/1.0 (bot@example.org)").hasContact shouldBe true`; `UserAgent("ExampleBot/1.0").hasContact shouldBe false`.
@@ -160,10 +169,10 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
 
   `RetryPolicySpec`:
   - `"backoff" should "double from initialDelay and stop at maxDelay"`: `(1 to 7).map(RetryPolicy().backoff) shouldBe Seq(5, 10, 20, 40, 80, 120, 120).map(_.seconds)`; `RetryPolicy().backoff(1000) shouldBe 120.seconds`.
-- [ ] **Step 2:** Run `sbt "core/testOnly *WikiConfigSpec *RetryPolicySpec"`. Expected: does not compile.
-- [ ] **Step 3:** Implement. `backoff` must not overflow for a large attempt count (compare before multiplying).
-- [ ] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: all pass, including the old `HttpClientUserAgentSpec`.
-- [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: WikiConfig, UserAgent and RetryPolicy"`.
+- [x] **Step 2:** Run `sbt "core/testOnly *WikiConfigSpec *RetryPolicySpec"`. Expected: does not compile.
+- [x] **Step 3:** Implement. `backoff` must not overflow for a large attempt count (compare before multiplying).
+- [x] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: all pass, including the old `HttpClientUserAgentSpec`.
+- [x] **Step 5:** Commit: `git add -A core && git commit -m "feat: WikiConfig, UserAgent and RetryPolicy"`.
 
 ### Task 3: Parameter encoding and transport choice
 
@@ -190,7 +199,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   - `encode`: `action` first, then the request's parameters in order without any whose name is a fixed one, then `fixedParams`. A request with `token = Some(t)` and no `token` parameter is an `IllegalArgumentException` naming `t`.
   - `transport`: `PostMultipart` when `files` is not empty; `PostForm` when `post` or `write` is set or the URL-encoded form of `encoded` (`k=v` joined with `&`, UTF-8) is longer than `MaxGetBytes`; else `Get`.
 
-- [ ] **Step 1: Write the failing tests** (`import Pipeline.*`; `config = WikiConfig.forHost("example.org")`; `keys(r, c = config)` = `encode(r, c).map(_._1)`; `t(r)` = `transport(r, encode(r, config))`):
+- [x] **Step 1: Write the failing tests** (`import Pipeline.*`; `config = WikiConfig.forHost("example.org")`; `keys(r, c = config)` = `encode(r, c).map(_._1)`; `t(r)` = `transport(r, encode(r, config))`):
   - `"encodeValue" should "join values with a pipe"`: `Multi(Seq("a", "b"))` gives `"a|b"`; `Single("a|b")` gives `"a|b"`; `Flag` and `Multi(Nil)` give `""`.
   - `it should "switch to the U+001F form when a value contains a pipe"`: `encodeValue(Multi(Seq("A|B", "C"))) shouldBe "\u001fA|B\u001fC"`.
   - `it should "reject a value that contains U+001F"`: `encodeValue(Multi(Seq("a\u001fb")))` throws `IllegalArgumentException`.
@@ -198,10 +207,10 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   - `it should "omit maxlag when unset, for exempt actions and for a meta-only query"`: no `maxlag` key in `keys(ApiRequest("query"), config.copy(maxLag = None))`, in `keys(ApiRequest(a))` for every `a` in `NoMaxLagActions`, and in `keys(ApiRequest("query", "meta" -> Multi(Seq("siteinfo"))))`; `keys(ApiRequest("query", "meta" -> Multi(Seq("siteinfo")), "list" -> Multi(Seq("allpages")))) should contain("maxlag")`.
   - `it should "refuse a token type it cannot resolve"`: `encode(ApiRequest("edit", token = Some("csrf")), config)` throws `IllegalArgumentException`.
   - `"transport" should "choose GET, a form POST or multipart"`: `t(ApiRequest("query")) shouldBe Transport.Get`; `ApiRequest("parse", post = true)` and `ApiRequest("purge", write = true)` give `PostForm`; `ApiRequest("query", "titles" -> Multi((1 to 60).map(i => s"Title number $i with a long name")))` gives `PostForm`; `ApiRequest("upload", files = Vector(FilePart("file", "Example.png", "image/png", Array[Byte](1, 2))))` gives `PostMultipart`.
-- [ ] **Step 2:** Run `sbt "core/testOnly *PipelineEncodingSpec"`. Expected: does not compile.
-- [ ] **Step 3:** Implement the four functions.
-- [ ] **Step 4:** Run `sbt "core/test" scalafmtCheckAll`. Expected: PASS.
-- [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: parameter encoding, fixed parameters and GET/POST choice"`.
+- [x] **Step 2:** Run `sbt "core/testOnly *PipelineEncodingSpec"`. Expected: does not compile.
+- [x] **Step 3:** Implement the four functions.
+- [x] **Step 4:** Run `sbt "core/test" scalafmtCheckAll`. Expected: PASS.
+- [x] **Step 5:** Commit: `git add -A core && git commit -m "feat: parameter encoding, fixed parameters and GET/POST choice"`.
 
 ### Task 4: Response decoding
 
@@ -217,7 +226,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   3. a non-empty `errors` array: `ApiError(code, text, module, data, others)` from the first entry, the rest as `ApiMessage` in `others`; a legacy `error` object: `ApiError(code, info)`;
   4. otherwise `ApiResponse(body, warnings, continuation, batchComplete)`: `warnings` from a `warnings` array (any other shape gives none), `continuation` from `continue`, `batchComplete` when `batchcomplete` is `true`. An absent `data` is `ujson.Null`.
 
-- [ ] **Step 1: Create the fixtures** (hand-made: these conditions cannot be produced on demand).
+- [x] **Step 1: Create the fixtures** (hand-made: these conditions cannot be produced on demand).
 
 ```json
 // RES/errors/several.json
@@ -228,7 +237,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
 {"batchcomplete":true,"warnings":[{"code":"unrecognizedvalues","text":"Unrecognized value for parameter \"list\": foo","data":{"values":["foo"]},"module":"query"}],"query":{}}
 ```
 
-- [ ] **Step 2: Write the failing tests** (`decode(body, status = 200, retryAfter = None)` = `Pipeline.decode(status, retryAfter, body, Instant.parse("2026-01-01T00:00:00Z"))`):
+- [x] **Step 2: Write the failing tests** (`decode(body, status = 200, retryAfter = None)` = `Pipeline.decode(status, retryAfter, body, Instant.parse("2026-01-01T00:00:00Z"))`):
   - `"decode" should "return body, continuation and batchcomplete of a success"`: for `r = decode(fx("/categorymembers", "page1")).toOption.get`: `r.continuation.map(_.params) shouldBe Some(Map("cmcontinue" -> "page|TOKEN123|456", "continue" -> "||"))`; `r.batchComplete shouldBe false`; `r.body("query")("categorymembers").arr should have size 2`. For `page2`: `(continuation, batchComplete) shouldBe (None, true)`.
   - `it should "turn several errors with HTTP 200 into one ApiError that carries the rest"`: for `e = decode(fx("/errors", "several")).left.toOption.get.asInstanceOf[ApiError]`: `(e.code, e.module) shouldBe ("badvalue", Some("query"))`; `e.info should include("bogus")`; `e.data("values")(0).str shouldBe "bogus"`; `e.others.map(m => (m.code, m.module, m.data)) shouldBe List(("missingparam", Some("query+info"), ujson.Null))`.
   - `it should "read a legacy single error object"`: `decode(fx("/errors", "invalidcategory")) shouldBe Left(ApiError("invalidcategory", "The category name you entered is not valid."))`.
@@ -236,10 +245,10 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   - `it should "report a status outside 2xx as HttpError with Retry-After parsed"`: `decode("<html>busy</html>", 429, Some("7")) shouldBe Left(HttpError(429, Some(7.seconds), "<html>busy</html>"))`; `decode("", 503) shouldBe Left(HttpError(503, None, ""))`.
   - `it should "report a body that is not a JSON object as DecodeError"`: `decode("<html>")` and `decode("[1]")` are `Left` of a `DecodeError`.
   - `it should "treat an empty errors array as success"`: `decode("""{"errors":[],"batchcomplete":true}""").isRight shouldBe true`.
-- [ ] **Step 3:** Run `sbt "core/testOnly *PipelineDecodingSpec"`. Expected: does not compile (`decode` missing).
-- [ ] **Step 4:** Implement `decode`.
-- [ ] **Step 5:** Run `sbt "core/test" scalafmtCheckAll`. Expected: PASS.
-- [ ] **Step 6:** Commit: `git add -A core && git commit -m "feat: decode errors, warnings and continuation of errorformat=plaintext"`.
+- [x] **Step 3:** Run `sbt "core/testOnly *PipelineDecodingSpec"`. Expected: does not compile (`decode` missing).
+- [x] **Step 4:** Implement `decode`.
+- [x] **Step 5:** Run `sbt "core/test" scalafmtCheckAll`. Expected: PASS.
+- [x] **Step 6:** Commit: `git add -A core && git commit -m "feat: decode errors, warnings and continuation of errorformat=plaintext"`.
 
 ### Task 5: `ApiRuntime` for `Identity` and `Future`
 
@@ -260,7 +269,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
     def run[A](fa: => F[A]): A          // runs the effect and rethrows its failure
   ```
 
-- [ ] **Step 1: Write the failing tests.** In `ApiRuntimeBehaviours`, inherited by every instance's spec:
+- [x] **Step 1: Write the failing tests.** In `ApiRuntimeBehaviours`, inherited by every instance's spec:
   - `"loop" should "run 100000 steps without growing the stack"`: `run(runtime.loop(0)(i => monad.unit(if i < 100000 then Left(i + 1) else Right(i)))) shouldBe 100000`.
   - `"unsafeCell" should "apply modify and return its result"`: for `cell = runtime.unsafeCell(1)`: `run(cell.modify(a => (a + 1, a))) shouldBe 1`; `run(cell.get) shouldBe 2`.
   - `"unsafeLimiter" should "release its permit after a failure"`: for `limiter = runtime.unsafeLimiter(1)`: `run(limiter.withPermit(monad.error[Int](new IllegalStateException("x"))))` and `run(limiter.withPermit[Int](throw new IllegalStateException("y")))` both throw `IllegalStateException`; then `run(limiter.withPermit(monad.unit(7))) shouldBe 7`.
@@ -268,10 +277,10 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
 
   In `IdentityRuntimeSpec` (8 threads) and `FutureRuntimeSpec` (8 futures on `ExecutionContext.global`), one more each:
   - `"unsafeLimiter" should "never run more than its permits at once"`: each task, inside `withPermit` of a 2-permit limiter, increments an `AtomicInteger`, records the maximum seen, waits 20 ms and decrements; `maxInFlight shouldBe 2`.
-- [ ] **Step 2:** Run `sbt "core/testOnly *RuntimeSpec"`. Expected: does not compile.
-- [ ] **Step 3:** Implement the trait, the two instances and `ApiRuntimeBehaviours`.
-- [ ] **Step 4:** Run `sbt "core/testOnly *RuntimeSpec" scalafmtCheckAll`. Expected: 10 tests pass.
-- [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: ApiRuntime with Identity and Future instances"`.
+- [x] **Step 2:** Run `sbt "core/testOnly *RuntimeSpec"`. Expected: does not compile.
+- [x] **Step 3:** Implement the trait, the two instances and `ApiRuntimeBehaviours`.
+- [x] **Step 4:** Run `sbt "core/testOnly *RuntimeSpec" scalafmtCheckAll`. Expected: 10 tests pass.
+- [x] **Step 5:** Commit: `git add -A core && git commit -m "feat: ApiRuntime with Identity and Future instances"`.
 
 ### Task 6: The `testkit` project
 
@@ -339,7 +348,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   // root: .aggregate(core, testkit, cats, zio, pekko)
   ```
 
-- [ ] **Step 1: Write the failing tests.** Requests are sent with sttp directly, for example `basicRequest.get(uri"https://example.org/w/api.php?a=1&b=x%2By").response(asStringAlways).send(backend)`; `one` = `ScriptedBackend.sync(Step.exact("a" -> "1")(Reply.json("{}")))`.
+- [x] **Step 1: Write the failing tests.** Requests are sent with sttp directly, for example `basicRequest.get(uri"https://example.org/w/api.php?a=1&b=x%2By").response(asStringAlways).send(backend)`; `one` = `ScriptedBackend.sync(Step.exact("a" -> "1")(Reply.json("{}")))`.
   - `"ScriptedBackend" should "answer a matching GET and record it"`: script `Step.exact("a" -> "1", "b" -> "x+y")(Reply.json("{}"))`, the GET above with `User-Agent: ExampleBot/1.0`: `response.body shouldBe "{}"`; `(sent.method, sent.params, sent.headers("user-agent")) shouldBe ("GET", Map("a" -> "1", "b" -> "x+y"), "ExampleBot/1.0")`; `sent.uri should include("b=x%2By")`; `backend.assertExhausted()` passes.
   - `it should "read parameters from a form body and from multipart text parts"`: after `.post(uri).body(Seq("a" -> "1"), "utf-8")`: `(sent.method, sent.params) shouldBe ("POST", Map("a" -> "1"))`. After `.multipartBody(multipart("a", "1"), multipart("file", Array[Byte](1, 2, 3)).fileName("Example.png").contentType("image/png"))`: `sent.params shouldBe Map("a" -> "1")`; `sent.files shouldBe Vector(SentFile("file", "Example.png", "image/png", 3))`.
   - `it should "fail with ScriptMismatch on a different parameter map, naming the step and the key"`: sending `?a=2` to `one` throws `ScriptMismatch` whose message includes `"step 1"` and `"a"`.
@@ -349,10 +358,10 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   - `"ScriptedBackend.future" should "fail the Future on a mismatch"`: `ScriptedBackend.future(Step.exact("a" -> "1")(Reply.json("{}")))`, send `?a=2`: the `Future` fails with `ScriptMismatch`.
   - `"VirtualTime" should "record sleeps and advance its clock without waiting"`: for `time = VirtualTime[Identity]`, after `time.sleep(5.seconds)` and `time.sleep(10.seconds)`: `time.slept shouldBe Vector(5.seconds, 10.seconds)`; `time.monotonic shouldBe 15.seconds`.
   - `"TestWiki.config" should "be neutral and send no maxlag"`: `endpoint.toString shouldBe "https://example.org/w/api.php"`; `(maxLag, userAgent.hasContact) shouldBe (None, true)`.
-- [ ] **Step 2:** Run `sbt "core/testOnly *ScriptedBackendSpec"`. Expected: does not compile.
-- [ ] **Step 3:** Change `build.sbt` as above and implement the four kit files; `TestFixtures.loadFixture` becomes `Fixtures.load`.
-- [ ] **Step 4:** Run `sbt test testkit/compile scalafmtCheckAll`. Expected: all pass; `testkit` compiles on its own.
-- [ ] **Step 5:** Commit: `git add -A build.sbt core testkit && git commit -m "feat: testkit project with a scripted backend and virtual time"`.
+- [x] **Step 2:** Run `sbt "core/testOnly *ScriptedBackendSpec"`. Expected: does not compile.
+- [x] **Step 3:** Change `build.sbt` as above and implement the four kit files; `TestFixtures.loadFixture` becomes `Fixtures.load`.
+- [x] **Step 4:** Run `sbt test testkit/compile scalafmtCheckAll`. Expected: all pass; `testkit` compiles on its own.
+- [x] **Step 5:** Commit: `git add -A build.sbt core testkit && git commit -m "feat: testkit project with a scripted backend and virtual time"`.
 
 ### Task 7: Pipeline execution: transport, retry, `maxlag`, limiter, write pacing
 
@@ -378,7 +387,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   - The whole of `run`, waits included, holds a permit of one limiter built with `runtime.unsafeLimiter(config.maxConcurrent)`. A write also holds the permit of a second, one-permit limiter and first sleeps until `writeInterval` has passed on `runtime.monotonic` since the previous write finished.
   - Warnings of a response are passed to `config.onWarning` in order. Before the first request of a pipeline, once, `onWarning(ApiMessage("mediawiki4s-user-agent-contact", …, None, ujson.Null))` when `isWikimediaHost(endpoint host)` and not `userAgent.hasContact`.
 
-- [ ] **Step 1: Write the failing tests.** `fixture(steps*)(config = TestWiki.config)` gives `(pipeline, backend, time)` with `backend = ScriptedBackend.sync(steps*)`, `time = VirtualTime[Identity]`, `pipeline = new Pipeline(config, backend, time)`. `q` = `ApiRequest("query", "list" -> Single("allpages"))`; `ok` = `Reply.json("""{"batchcomplete":true}""")`; `qStep(reply)` = `Step.api("action" -> "query", "list" -> "allpages")(reply)`; `seen` is a buffer filled by `onWarning`.
+- [x] **Step 1: Write the failing tests.** `fixture(steps*)(config = TestWiki.config)` gives `(pipeline, backend, time)` with `backend = ScriptedBackend.sync(steps*)`, `time = VirtualTime[Identity]`, `pipeline = new Pipeline(config, backend, time)`. `q` = `ApiRequest("query", "list" -> Single("allpages"))`; `ok` = `Reply.json("""{"batchcomplete":true}""")`; `qStep(reply)` = `Step.api("action" -> "query", "list" -> "allpages")(reply)`; `seen` is a buffer filled by `onWarning`.
   - `"run" should "send a read as GET with the User-Agent and the fixed parameters"`: script `Step.api("action" -> "paraminfo", "modules" -> "query+categorymembers")(ok)`: `sent.method shouldBe "GET"`; `sent.headers("user-agent") shouldBe TestWiki.userAgent.value`; `sent.uri should include("modules=query%2Bcategorymembers")`.
   - `it should "send maxlag when configured, and never for paraminfo"`: `config.copy(maxLag = Some(5))`, script `Step.exact("action" -> "query", "list" -> "allpages", "format" -> "json", "formatversion" -> "2", "errorformat" -> "plaintext", "maxlag" -> "5")(ok)` then `Step.api("action" -> "paraminfo")(ok)`; both run; `backend.assertExhausted()`.
   - `it should "POST a non-write with the promise header and a write without it"`: run `ApiRequest("parse", post = true)` then `ApiRequest("purge", write = true)`: `backend.sent.map(_.method) shouldBe Vector("POST", "POST")`; `backend.sent(0).headers.get("promise-non-write-api-action") shouldBe Some("true")`; `backend.sent(1).headers.get("promise-non-write-api-action") shouldBe None`.
@@ -394,10 +403,10 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   - `it should "warn once about a missing contact on a Wikimedia host"`: `WikiConfig.forHost("test.wikipedia.org").copy(userAgent = UserAgent.Default, maxLag = None, onWarning = seen += _)`, two requests: `seen.map(_.code) shouldBe List("mediawiki4s-user-agent-contact")`. With `TestWiki.userAgent` on that host, and with `UserAgent.Default` on `example.org`: `seen shouldBe empty`.
   - `it should "run every request inside a permit of a limiter with maxConcurrent permits"`: a counting `ApiRuntime[Identity]` wrapper, private to this spec, records `unsafeLimiter` arguments and `withPermit` calls; with `config.copy(maxConcurrent = 3)` and two reads: `limiterPermits should contain(3)`; `permitsTaken shouldBe 2`.
   - `it should "fail inside Future, not when called, and retry there too"`: with `ScriptedBackend.future` and `VirtualTime[Future]`: `run(ApiRequest("edit", token = Some("csrf")))` returns a `Future` failed with `IllegalArgumentException`; a 429 then `ok` succeeds and `Await.result(time.slept, 5.seconds) shouldBe Vector(5.seconds)`.
-- [ ] **Step 2:** Run `sbt "core/testOnly *PipelineSpec"`. Expected: does not compile (`class Pipeline` missing).
-- [ ] **Step 3:** Implement `retryDelay` and `class Pipeline`.
-- [ ] **Step 4:** Run `sbt "core/test" scalafmtCheckAll`. Expected: PASS; the suite takes no real waits (under 5 s).
-- [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: pipeline execution with retry, maxlag, limiter and write pacing"`.
+- [x] **Step 2:** Run `sbt "core/testOnly *PipelineSpec"`. Expected: does not compile (`class Pipeline` missing).
+- [x] **Step 3:** Implement `retryDelay` and `class Pipeline`.
+- [x] **Step 4:** Run `sbt "core/test" scalafmtCheckAll`. Expected: PASS; the suite takes no real waits (under 5 s).
+- [x] **Step 5:** Commit: `git add -A core && git commit -m "feat: pipeline execution with retry, maxlag, limiter and write pacing"`.
 
 ### Task 8: `Pager`
 
@@ -416,7 +425,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   ```
 - Rules: `step` runs the given function inside `monad.suspend`, and fails with `DecodeError` when the batch's `next` equals the continuation it was called with. `all`, `take` and `foldLeft` run on `runtime.loop`. `take(n)` returns the first `n` items held and makes no request for `n <= 0`. `iterator` requests a batch only when the previous one is used up.
 
-- [ ] **Step 1: Write the failing tests.** `pager(pages, perPage)` builds a `Pager[Identity, Int]` with `fromStep(IdentityMonad, ApiRuntime.identityRuntime)`: call *k* (0-based, read from the `continue` key) returns items `k*perPage until (k+1)*perPage` and `next = Some(Continuation(Map("continue" -> (k+1).toString)))` unless it is the last page; `calls` counts invocations.
+- [x] **Step 1: Write the failing tests.** `pager(pages, perPage)` builds a `Pager[Identity, Int]` with `fromStep(IdentityMonad, ApiRuntime.identityRuntime)`: call *k* (0-based, read from the `continue` key) returns items `k*perPage until (k+1)*perPage` and `next = Some(Continuation(Map("continue" -> (k+1).toString)))` unless it is the last page; `calls` counts invocations.
   - `"all" should "collect every batch in order"`: `pager(3, 2).all shouldBe Vector(0, 1, 2, 3, 4, 5)`; `calls shouldBe 3`.
   - `it should "survive a continuation of 20000 responses on Identity"`: `pager(20000, 1).all should have size 20000`.
   - `"take" should "stop requesting once n items are held"`: `pager(10, 2).take(3) shouldBe Vector(0, 1, 2)`; `calls shouldBe 2`.
@@ -426,10 +435,10 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   - `"iterator" should "request batches lazily"`: `val it = pager(10, 2).iterator`; `calls shouldBe 0`; `it.take(3).toList shouldBe List(0, 1, 2)`; `calls shouldBe 2`.
   - `"step" should "fail with DecodeError when the continuation does not advance"`: a pager whose step always returns `Batch(Vector(1), Some(Continuation(Map("continue" -> "x"))), Nil)`: `.all` throws `DecodeError`.
   - `it should "not run the step function until asked"`: `fromStep(…)(_ => throw new IllegalArgumentException("x"))` does not throw; its `.all` throws `IllegalArgumentException`.
-- [ ] **Step 2:** Run `sbt "core/testOnly *PagerSpec"`. Expected: does not compile.
-- [ ] **Step 3:** Implement `Batch`, `Pager` and `object Pager`.
-- [ ] **Step 4:** Run `sbt "core/test" scalafmtCheckAll`. Expected: PASS, no `StackOverflowError`.
-- [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: Pager, the one continuation loop"`.
+- [x] **Step 2:** Run `sbt "core/testOnly *PagerSpec"`. Expected: does not compile.
+- [x] **Step 3:** Implement `Batch`, `Pager` and `object Pager`.
+- [x] **Step 4:** Run `sbt "core/test" scalafmtCheckAll`. Expected: PASS, no `StackOverflowError`.
+- [x] **Step 5:** Commit: `git add -A core && git commit -m "feat: Pager, the one continuation loop"`.
 
 ### Task 9: The closed `Wiki`
 
@@ -456,18 +465,18 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   ```
 - Rules: `call` and both `pager`s read `call.request` inside `F`; an exception thrown by `decode` or `decodeBatch` that is not a `WikiError` becomes `DecodeError`. A pager step sends `request.continued(c)`; its `Batch` carries the response's continuation and warnings; `pager(request)` yields one `ApiResponse` per step.
 
-- [ ] **Step 1:** Rename the old class to `LegacyWiki` everywhere it is used. Run `sbt test`. Expected: every existing test passes, unchanged in number.
-- [ ] **Step 2: Write the failing tests** (`backend = ScriptedBackend.sync(steps*)`, `wiki = Wiki(TestWiki.config, backend)`; `bad` = `PagedCall[Int](throw new IllegalArgumentException("no targets"))(_ => Vector.empty)`):
+- [x] **Step 1:** Rename the old class to `LegacyWiki` everywhere it is used. Run `sbt test`. Expected: every existing test passes, unchanged in number.
+- [x] **Step 2: Write the failing tests** (`backend = ScriptedBackend.sync(steps*)`, `wiki = Wiki(TestWiki.config, backend)`; `bad` = `PagedCall[Int](throw new IllegalArgumentException("no targets"))(_ => Vector.empty)`):
   - `"request" should "reach any module and return the raw response"`: script `Step.api("action" -> "query", "meta" -> "siteinfo")(Reply.json("""{"batchcomplete":true,"query":{"general":{"sitename":"Example"}}}"""))`: `wiki.request(ApiRequest("query", "meta" -> Single("siteinfo"))).body("query")("general")("sitename").str shouldBe "Example"`.
   - `"call" should "decode the response and wrap a decoder failure in DecodeError"`: two steps `Step.api("action" -> "query")(Reply.json("""{"batchcomplete":true}"""))`: `wiki.call(ApiCall(ApiRequest("query"))(_.batchComplete)) shouldBe true`; `wiki.call(ApiCall(ApiRequest("query"))(_.body("absent").str))` throws `DecodeError`.
   - `"pager(request)" should "feed every continue key back and yield one response per step"`: `Step.api("action" -> "query", "list" -> "categorymembers", "cmtitle" -> "Category:Example")(Reply.fixture("/categorymembers", "page1"))`, then the same parameters plus `"cmcontinue" -> "page|TOKEN123|456", "continue" -> "||"` replying `page2`: `wiki.pager(request).all.map(_.batchComplete) shouldBe Vector(false, true)`; `backend.assertExhausted()`.
   - `"pager(call)" should "not read the request until a step runs"`: `val p = wiki.pager(bad)` does not throw; `p.all` throws `IllegalArgumentException`; `backend.sent shouldBe empty`.
   - `it should "give a failed Future for the same call on a Future backend"`: `Wiki(TestWiki.config, ScriptedBackend.future()).pager(bad).all` is a `Future` failed with `IllegalArgumentException`.
   - `"Wiki(host, backend)" should "derive the endpoint from the host"`: `Wiki("example.org", ScriptedBackend.sync()).config.endpoint.toString shouldBe "https://example.org/w/api.php"`.
-- [ ] **Step 3:** Run `sbt "core/testOnly *WikiSpec"`. Expected: does not compile (`Wiki` not found).
-- [ ] **Step 4:** Implement `MAIN/Wiki.scala`.
-- [ ] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: all pass in all modules.
-- [ ] **Step 6:** Commit: `git add -A core cats zio pekko && git commit -m "feat: closed Wiki with request, call and pager; park the old one as LegacyWiki"`.
+- [x] **Step 3:** Run `sbt "core/testOnly *WikiSpec"`. Expected: does not compile (`Wiki` not found).
+- [x] **Step 4:** Implement `MAIN/Wiki.scala`.
+- [x] **Step 5:** Run `sbt test scalafmtCheckAll`. Expected: all pass in all modules.
+- [x] **Step 6:** Commit: `git add -A core cats zio pekko && git commit -m "feat: closed Wiki with request, call and pager; park the old one as LegacyWiki"`.
 
 ### Task 10: `CategoryMembers` binding
 
@@ -495,7 +504,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   ```
 - The request is `ApiRequest("query", ("list" -> Single("categorymembers")) +: params.toParams)`; multi-valued parameters are `Multi`. An absent `query` or `categorymembers` decodes to no members.
 
-- [ ] **Step 1: Write the failing tests.** `first` = `Step.api("action" -> "query", "list" -> "categorymembers", "cmtitle" -> "Category:Test", "cmlimit" -> "max")`; `second` = `first` plus `"cmcontinue" -> "page|TOKEN123|456", "continue" -> "||"`; `members` = `wiki.pager(CategoryMembers("Category:Test"))`.
+- [x] **Step 1: Write the failing tests.** `first` = `Step.api("action" -> "query", "list" -> "categorymembers", "cmtitle" -> "Category:Test", "cmlimit" -> "max")`; `second` = `first` plus `"cmcontinue" -> "page|TOKEN123|456", "continue" -> "||"`; `members` = `wiki.pager(CategoryMembers("Category:Test"))`.
   - `"CategoryMembers" should "follow the whole continuation and keep member order"`: `first(page1)`, `second(page2)`: `members.all.map(_.title) shouldBe Vector("Article One", "Article Two", "Article Three", "Category:Subcategory")`; `.map(_.pageid) shouldBe Vector(1L, 2L, 3L, 4L)`; `backend.assertExhausted()`.
   - `it should "stop after the first response when two members are taken"`: `first(page1)` only: `members.take(2).map(_.title) shouldBe Vector("Article One", "Article Two")`.
   - `it should "decode a query without categorymembers as no members"`: `first(no_members)`: `members.all shouldBe empty`.
@@ -503,10 +512,10 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   - `"CategoryMembersParams" should "yield prefixed wire names"`: ``CategoryMembersParams("Category:Test").limit(10).namespace(0, 14).`type`("page", "subcat").toParams shouldBe Vector("cmtitle" -> Single("Category:Test"), "cmlimit" -> Single("10"), "cmnamespace" -> Multi(Seq("0", "14")), "cmtype" -> Multi(Seq("page", "subcat")))``; `CategoryMembersParams.byPageId(7L).toParams shouldBe Vector("cmpageid" -> Single("7"))`.
 
   The integration spec keeps the host and category of the deleted one, `taggedAs Integration`: `Wiki(host).pager(CategoryMembers(category)).all` has more than 1000 members, each with `pageid > 0` and a title.
-- [ ] **Step 2:** Run `sbt "core/testOnly ua.org.wikimedia.mediawiki4s.modules.CategoryMembersSpec"`. Expected: does not compile.
-- [ ] **Step 3:** Implement the binding; delete the old specs listed above.
-- [ ] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
-- [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: CategoryMembers as a module binding"`.
+- [x] **Step 2:** Run `sbt "core/testOnly ua.org.wikimedia.mediawiki4s.modules.CategoryMembersSpec"`. Expected: does not compile.
+- [x] **Step 3:** Implement the binding; delete the old specs listed above.
+- [x] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
+- [x] **Step 5:** Commit: `git add -A core && git commit -m "feat: CategoryMembers as a module binding"`.
 
 ### Task 11: `Revisions` binding
 
@@ -541,7 +550,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   - `history*` is the single-target request whose items are that page's revisions, so `pager.take(n)` stops at `n` revisions.
   - `merge` joins fragments keyed by page id, else by title, in first-seen order, concatenating `revisions`.
 
-- [ ] **Step 1: Write the failing tests.** `base(pairs*)` = `Step.api` of `"action" -> "query", "prop" -> "revisions", "rvprop" -> "ids|timestamp|user|userid|comment"` plus `pairs`; `cont(token)` = the pairs `"rvcontinue" -> token, "continue" -> "||"`, and `cont` = `cont("20231027145510|1182154321")`; `page1With(token)` = the `page1` fixture text with its `rvcontinue` value replaced by `token` (a reply that repeats the continuation it was sent would trip the guard of Task 8); `all(call)` = `wiki.pager(call).all`.
+- [x] **Step 1: Write the failing tests.** `base(pairs*)` = `Step.api` of `"action" -> "query", "prop" -> "revisions", "rvprop" -> "ids|timestamp|user|userid|comment"` plus `pairs`; `cont(token)` = the pairs `"rvcontinue" -> token, "continue" -> "||"`, and `cont` = `cont("20231027145510|1182154321")`; `page1With(token)` = the `page1` fixture text with its `rvcontinue` value replaced by `token` (a reply that repeats the continuation it was sent would trip the guard of Task 8); `all(call)` = `wiki.pager(call).all`.
   - `"byTitles" should "emit one fragment per response and merge to one page"`: `base("titles" -> "Main Page")(page1)`, the same plus `cont` replying `page2`: for `fragments = all(Revisions.byTitles(Seq("Main Page")))`: `fragments.map(_.title) shouldBe Vector("Main Page", "Main Page")`; `(fragments.head.pageid, fragments.head.ns) shouldBe (Some(15580374L), Some(0))`; `Revisions.merge(fragments)` has size 1 and `.head.revisions.map(_.revid) shouldBe List(1182154321L, 1182154000L)`.
   - `"byPageIds" should "send pageids and merge by page id"`: `base("pageids" -> "15580374")(page1)`, the same plus `cont` (`page2`): `Revisions.merge(all(Revisions.byPageIds(Seq(15580374L)))).head.revisions should have size 2`.
   - `"withContent" should "ask for content with rvslots=main"`: `Step.api("action" -> "query", "prop" -> "revisions", "rvprop" -> "ids|timestamp|user|userid|comment|content", "rvslots" -> "main", "titles" -> "A")(page2)`: every revision of `all(Revisions.byTitles(Seq("A"), Revisions.withContent))` has `content.isDefined`.
@@ -557,10 +566,10 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   - `it should "fail with ApiError(invalidparammix)"`: `base("titles" -> "A|B")(Reply.fixture("/errors", "invalidparammix"))`: `code shouldBe "invalidparammix"`; `info should include("rvlimit")`.
 
   The integration spec keeps the three live cases of the deleted one on the same host and title: `historyByTitle(title, metadata.limit(500))` is not empty; `historyByTitle(title, withContent.limit(1))` taken 1 has content; `byTitles(Seq(title, "Main Page"), withContent)` merged has 2 pages with content.
-- [ ] **Step 2:** Run `sbt "core/testOnly ua.org.wikimedia.mediawiki4s.modules.RevisionsSpec"`. Expected: does not compile.
-- [ ] **Step 3:** Implement the binding; delete the old specs listed above.
-- [ ] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
-- [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: Revisions as a module binding with whole-continue continuation"`.
+- [x] **Step 2:** Run `sbt "core/testOnly ua.org.wikimedia.mediawiki4s.modules.RevisionsSpec"`. Expected: does not compile.
+- [x] **Step 3:** Implement the binding; delete the old specs listed above.
+- [x] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
+- [x] **Step 5:** Commit: `git add -A core && git commit -m "feat: Revisions as a module binding with whole-continue continuation"`.
 
 ### Task 12: `ImageInfo` binding
 
@@ -586,17 +595,17 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   ```
 - Rules: `iiprop` is the props' parts sorted; `iilimit` is always sent; 1 to 50 titles, checked when `request` is read; a page is `missing` only when it is `missing` and not `known`; `merge` joins by title in first-seen order, concatenating `infos`.
 
-- [ ] **Step 1: Write the failing tests.** `ii(titles, pairs*)` = `Step.api` of `"action" -> "query", "prop" -> "imageinfo", "titles" -> titles` plus `pairs`; `cont` = `"iicontinue" -> "A.jpg|20240101000000", "continue" -> "||"`.
+- [x] **Step 1: Write the failing tests.** `ii(titles, pairs*)` = `Step.api` of `"action" -> "query", "prop" -> "imageinfo", "titles" -> titles` plus `pairs`; `cont` = `"iicontinue" -> "A.jpg|20240101000000", "continue" -> "||"`.
   - `"ImageInfo" should "give results per file, merge across iicontinue and mark missing files"`: `ii("File:A.jpg|File:Missing.jpg", "iiprop" -> "timestamp", "iilimit" -> "3")(multi_page1)`, the same plus `cont` (`multi_page2`): for `result = ImageInfo.merge(wiki.pager(ImageInfo(Seq("File:A.jpg", "File:Missing.jpg"), Props.timestamp, limit = 3)).all)`: `result.map(_.title) shouldBe Vector("File:A.jpg", "File:Missing.jpg")`; `result(0).infos.map(_.timestamp) shouldBe List("2024-03-01T00:00:00Z", "2024-02-01T00:00:00Z", "2024-01-01T00:00:00Z")`; `(result(0).missing, result(1).missing, result(1).infos) shouldBe (false, true, Nil)`; `backend.assertExhausted()`.
   - `it should "place a file first seen in a later response after earlier files"`: three titles, second reply `late_page2`: merged titles are `Vector("File:A.jpg", "File:Missing.jpg", "File:B.jpg")` with `infos` sizes `Vector(3, 0, 1)`.
   - `it should "not mark a file from a shared repository as missing"`: `ii("File:Shared.jpg", "iiprop" -> "user", "iilimit" -> "1")(shared)`: `head.missing shouldBe false`; `head.infos.map(_.user) shouldBe List("ExampleUploader")`.
   - `it should "send sorted iiprop and iilimit=1 by default"`: `ii("File:Albert_Einstein_Head.jpg", "iiprop" -> "sha1|url", "iilimit" -> "1")(basic)` for `Props.url ++ Props.sha1`; `backend.assertExhausted()`.
   - `it should "fail inside the pager for no title and for more than 50"`: `.all` of `ImageInfo(Nil, Props.timestamp)` and of `ImageInfo((1 to 51).map(i => s"File:$i.jpg"), Props.timestamp)` throws `IllegalArgumentException`; `backend.sent shouldBe empty`.
   - Carried over with their assertions unchanged, each against `basic` through `wiki.pager(ImageInfo(…)).all.head.infos.head`: `"expose requested fields via named tuple"`, `"support combined props with numeric types"`, `"parse metadata list"`, `"parse numeric and nested metadata values"`, `"parse extmetadata hidden flag"`, and `"Props.++" should "reject duplicate props"`.
-- [ ] **Step 2:** Run `sbt "core/testOnly ua.org.wikimedia.mediawiki4s.modules.ImageInfoSpec"`. Expected: does not compile.
-- [ ] **Step 3:** Implement the binding; delete `TEST/action/ImageInfoSpec.scala`.
-- [ ] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS (11 cases in the new spec).
-- [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: ImageInfo as a module binding"`.
+- [x] **Step 2:** Run `sbt "core/testOnly ua.org.wikimedia.mediawiki4s.modules.ImageInfoSpec"`. Expected: does not compile.
+- [x] **Step 3:** Implement the binding; delete `TEST/action/ImageInfoSpec.scala`.
+- [x] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS (11 cases in the new spec).
+- [x] **Step 5:** Commit: `git add -A core && git commit -m "feat: ImageInfo as a module binding"`.
 
 ### Task 13: Complete `ParamInfo` model and binding
 
@@ -655,7 +664,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   ```
 - A file that needs both imports the binding and refers to the model as `model.ParamInfo`.
 
-- [ ] **Step 1: Write the failing tests.** `TEST/model/ParamInfoSpec.scala` keeps its six cases and adds (`params(fixture)` = the first module's parameters keyed by name):
+- [x] **Step 1: Write the failing tests.** `TEST/model/ParamInfoSpec.scala` keeps its six cases and adds (`params(fixture)` = the first module's parameters keyed by name):
   - `it should "read module-level keys"`: for `cm` = the `categorymembers` module: `(cm.group, cm.generator, cm.readrights, cm.mustbeposted) shouldBe (Some("list"), true, true, false)`; `(cm.source, cm.templatedparameters) shouldBe (Some("MediaWiki"), Nil)`; the `main` module has `group shouldBe None`.
   - `it should "read limits, defaults, deprecation and the all specifier"`: for `ps = params("categorymembers")`: `(ps("limit").min, ps("limit").max, ps("limit").highmax, ps("limit").default) shouldBe (Some(1L), Some(500L), Some(5000L), Some("10"))`; ``ps("limit").`type` shouldBe ParameterType.Named("limit")``; `ps("namespace").allspecifier shouldBe Some("*")`; `ps("startsortkey").deprecated shouldBe true`; ``ps("prop").`type` shouldBe ParameterType.OneOf(List("ids", "sortkey", "sortkeyprefix", "timestamp", "title", "type"))``.
   - `it should "read submodules, internal and deprecated values, and sensitivity"`: for `q = params("query")`: `q("prop").submodules("revisions") shouldBe "query+revisions"`; `q("generator").submoduleparamprefix shouldBe Some("g")`; `q("prop").internalvalues` and `q("list").deprecatedvalues` are not empty. For `m = params("main")`: `m("centralauthtoken").sensitive shouldBe true`; `m("assertuser").subtypes shouldBe List("name", "temp")`.
@@ -670,10 +679,10 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   - `it should "percent-encode the plus of a submodule path"`: after the `query+categorymembers` call, `backend.sent.head.uri should include("modules=query%2Bcategorymembers")`.
 
   The integration spec keeps the four live cases on the same host: `Wiki(host).call(ParamInfo(path)).modules.head` has the expected `name`, parameters, and `source shouldBe Some("MediaWiki")`.
-- [ ] **Step 2:** Run `sbt "core/testOnly *ParamInfoSpec"`. Expected: does not compile.
-- [ ] **Step 3:** Complete the model (tolerant readers for `default` and `dynamicparameters`) and add the binding; delete the two old specs.
-- [ ] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
-- [ ] **Step 5:** Commit: `git add -A core && git commit -m "feat: complete ParamInfo model and ParamInfo binding"`.
+- [x] **Step 2:** Run `sbt "core/testOnly *ParamInfoSpec"`. Expected: does not compile.
+- [x] **Step 3:** Complete the model (tolerant readers for `default` and `dynamicparameters`) and add the binding; delete the two old specs.
+- [x] **Step 4:** Run `sbt test scalafmtCheckAll`. Expected: PASS.
+- [x] **Step 5:** Commit: `git add -A core && git commit -m "feat: complete ParamInfo model and ParamInfo binding"`.
 
 ### Task 14: Paraminfo oracle
 
@@ -692,7 +701,7 @@ Test steps below give each test as its name, then the assertions it makes. Fixtu
   ```
 - Rules: `action` must be a value of the `action` parameter of the module named `main`, when one is given. Each parameter name must equal `prefix + name` of a parameter of one of `modules`. For a `ParameterType.OneOf`, every value sent must be one of its options. `Multi` needs `multi`, with at most `lowlimit` values; `Flag` needs type `boolean`.
 
-- [ ] **Step 1: Record the fixtures.** This step needs the network once; `MEDIAWIKI4S_USER_AGENT` holds the operator's agent.
+- [x] **Step 1: Record the fixtures.** This step needs the network once; `MEDIAWIKI4S_USER_AGENT` holds the operator's agent.
 
 ```bash
 for m in json query+revisions query+imageinfo; do
@@ -705,17 +714,17 @@ done
 
 Sanitise: read each file; a paraminfo response names no account, so the only expected host is the wiki's own in `licenselink`. Replace anything else that names a person or account.
 
-- [ ] **Step 2: Write the failing tests.** `modules(names*)` reads the named fixtures from `/paraminfo` and returns their `ModuleInfo`s; `check(request, names*)` = `ParamInfoOracle.violations(request.action, request.params ++ Pipeline.fixedParams(request, WikiConfig.forHost("example.org")), modules(("main" +: "json" +: names)*))`; `all18` = the eighteen members of `Props` joined with `++`; `c(key)` = `Continuation(Map(key -> "x", "continue" -> "||"))`.
+- [x] **Step 2: Write the failing tests.** `modules(names*)` reads the named fixtures from `/paraminfo` and returns their `ModuleInfo`s; `check(request, names*)` = `ParamInfoOracle.violations(request.action, request.params ++ Pipeline.fixedParams(request, WikiConfig.forHost("example.org")), modules(("main" +: "json" +: names)*))`; `all18` = the eighteen members of `Props` joined with `++`; `c(key)` = `Continuation(Map(key -> "x", "continue" -> "||"))`.
   - `"every binding" should "send only parameters and enum values that paraminfo lists"`: `check(…) shouldBe empty` for each of:
     - ``CategoryMembers(CategoryMembersParams("Category:Example").limit(10).namespace(0, 14).`type`("page", "subcat", "file")).request``, `CategoryMembers("Category:Example").request.continued(c("cmcontinue"))` and `CategoryMembers(CategoryMembersParams.byPageId(1L)).request`, with `"query", "categorymembers"`;
     - `Revisions.byTitles(Seq("A"), Revisions.withContent.limit(5)).request.continued(c("rvcontinue"))`, `Revisions.byPageIds(Seq(1L, 2L)).request` and `Revisions.historyByPageId(1L).request`, with `"query", "revisions"`;
     - `ImageInfo(Seq("File:Example.jpg"), all18, limit = 3).request.continued(c("iicontinue"))`, with `"query", "imageinfo"`;
     - `ParamInfo("query+revisions").request`, with `"paraminfo"`.
   - `"the oracle" should "report an unknown parameter, an unknown enum value and an unknown action"`: with `ms = modules("main", "query", "revisions")`, each of these has size 1: `violations("query", Vector("rvbogus" -> Single("x")), ms)`; `violations("query", Vector("rvprop" -> Multi(Seq("ids", "nonsense"))), ms)`; `violations("nosuchaction", Vector.empty, ms)`; `violations("query", Vector("errorformat" -> Single("plain")), ms)`.
-- [ ] **Step 3:** Run `sbt "core/testOnly *BindingsOracleSpec"`. Expected: does not compile (`ParamInfoOracle` missing).
-- [ ] **Step 4:** Implement `ParamInfoOracle`. If the first test reports a violation, the binding is wrong, not the fixture: fix the binding.
-- [ ] **Step 5:** Run `sbt test testkit/compile scalafmtCheckAll`. Expected: PASS.
-- [ ] **Step 6:** Commit: `git add -A core testkit && git commit -m "test: check every binding against recorded paraminfo"`.
+- [x] **Step 3:** Run `sbt "core/testOnly *BindingsOracleSpec"`. Expected: does not compile (`ParamInfoOracle` missing).
+- [x] **Step 4:** Implement `ParamInfoOracle`. If the first test reports a violation, the binding is wrong, not the fixture: fix the binding.
+- [x] **Step 5:** Run `sbt test testkit/compile scalafmtCheckAll`. Expected: PASS.
+- [x] **Step 6:** Commit: `git add -A core testkit && git commit -m "test: check every binding against recorded paraminfo"`.
 
 ### Task 15: Effect runtimes and stream adapters (`cats`, `zio`, `pekko`)
 
@@ -744,7 +753,7 @@ Sanitise: read each file; a paraminfo response names no account, so the only exp
   - pekko: `Source.unfoldAsync[Option[Option[Continuation]], Vector[A]](Some(None))(…).mapConcat(identity)`; the `Future` is mapped on `ExecutionContext.parasitic`, so `source` takes no implicit parameter.
 - No file under `cats`, `zio` or `pekko` names a module, an action or a continuation key.
 
-- [ ] **Step 1: Write the failing tests.** `CatsRuntimeSpec extends ApiRuntimeBehaviours[IO]` and `ZioRuntimeSpec extends ApiRuntimeBehaviours[Task]` inherit the four cases of Task 5 and each add `"unsafeLimiter" should "never run more than its permits at once"` (8 tasks in parallel through a 2-permit limiter; `maxInFlight shouldBe 2`). The three syntax specs hold the same five cases, with `adapt(pager)` = `.stream.compile.toList.unsafeRunSync()` / `runZStream(pager.zstream)` / `runSource(pager.source)`, `backend = ScriptedBackend(monad)(steps*)`, `wiki = Wiki(TestWiki.config, backend)`, and `first`, `second` the two steps of Task 10:
+- [x] **Step 1: Write the failing tests.** `CatsRuntimeSpec extends ApiRuntimeBehaviours[IO]` and `ZioRuntimeSpec extends ApiRuntimeBehaviours[Task]` inherit the four cases of Task 5 and each add `"unsafeLimiter" should "never run more than its permits at once"` (8 tasks in parallel through a 2-permit limiter; `maxInFlight shouldBe 2`). The three syntax specs hold the same five cases, with `adapt(pager)` = `.stream.compile.toList.unsafeRunSync()` / `runZStream(pager.zstream)` / `runSource(pager.source)`, `backend = ScriptedBackend(monad)(steps*)`, `wiki = Wiki(TestWiki.config, backend)`, and `first`, `second` the two steps of Task 10:
   - `"the adapter" should "emit every item across the continuation in order"`: `first(page1)`, `second(page2)`: `adapt(wiki.pager(CategoryMembers("Category:Test"))).map(_.title) shouldBe List("Article One", "Article Two", "Article Three", "Category:Subcategory")`.
   - `it should "not request a page that is not consumed"`: `first(page1)` only, the adapter's own `take(2)`: titles are `List("Article One", "Article Two")`; `backend.sent should have size 1`.
   - `it should "fail the stream, not its construction, when the request cannot be built"`: building the stream of `wiki.pager(Revisions.byTitles(Nil))` does not throw; running it fails with `IllegalArgumentException`.
@@ -752,12 +761,12 @@ Sanitise: read each file; a paraminfo response names no account, so the only exp
   - `"Wiki" should "retry inside the effect with the module's runtime"`: `time = VirtualTime[F]` over the module's runtime, `Wiki(TestWiki.config, backend)(using time)`, script `Step.api("action" -> "query")(Reply.status(429))` then `Step.api("action" -> "query")(Reply.json("{}"))`: `run(wiki.request(ApiRequest("query"))).body shouldBe ujson.Obj()`; `run(time.slept) shouldBe Vector(5.seconds)`.
 
   `CatsIntegrationSpec` keeps the two live cases of the deleted cats integration specs, `taggedAs Integration`, on the same hosts: `wiki.pager(CategoryMembers(category)).stream.take(1000)` has 1000 members; `wiki.pager(Revisions.byTitles(Seq(title), Revisions.metadata.limit(2))).stream.take(1)` is one page with that title and revisions.
-- [ ] **Step 2:** Run `sbt cats/test zio/test pekko/test`. Expected: the new specs do not compile.
-- [ ] **Step 3:** Rewrite `cats/…/syntax.scala` and its helper; delete `cats/src/test/…/action/`.
-- [ ] **Step 4:** Rewrite `zio/…/syntax.scala` and its helper; delete `zio/src/test/…/action/`.
-- [ ] **Step 5:** Rewrite `pekko/…/syntax.scala` and its helper; delete `pekko/src/test/…/action/`.
-- [ ] **Step 6:** Run `sbt test scalafmtCheckAll`, then `grep -rnE "categorymembers|revisions|rvcontinue|cmcontinue|LegacyWiki" cats/src/main zio/src/main pekko/src/main`. Expected: all pass (cats 10, zio 10, pekko 5 offline cases); the grep prints nothing.
-- [ ] **Step 7:** Commit: `git add -A cats zio pekko && git commit -m "feat: one generic stream adapter per effect library, runtimes for cats-effect and ZIO"`.
+- [x] **Step 2:** Run `sbt cats/test zio/test pekko/test`. Expected: the new specs do not compile.
+- [x] **Step 3:** Rewrite `cats/…/syntax.scala` and its helper; delete `cats/src/test/…/action/`.
+- [x] **Step 4:** Rewrite `zio/…/syntax.scala` and its helper; delete `zio/src/test/…/action/`.
+- [x] **Step 5:** Rewrite `pekko/…/syntax.scala` and its helper; delete `pekko/src/test/…/action/`.
+- [x] **Step 6:** Run `sbt test scalafmtCheckAll`, then `grep -rnE "categorymembers|revisions|rvcontinue|cmcontinue|LegacyWiki" cats/src/main zio/src/main pekko/src/main`. Expected: all pass (cats 10, zio 10, pekko 5 offline cases); the grep prints nothing.
+- [x] **Step 7:** Commit: `git add -A cats zio pekko && git commit -m "feat: one generic stream adapter per effect library, runtimes for cats-effect and ZIO"`.
 
 Where the deleted stream cases went: "emit all members", "in order across page boundaries" and "respect the take limit" are cases 1 and 2; "stream pages and handle continuation", "omit / include content" and "one fragment per response" are pinned on `Pager` in Task 11; the three "empty target" cases are case 3 and Task 9; "fail the IO with ApiError" is case 4.
 
@@ -767,30 +776,30 @@ Where the deleted stream cases went: "emit all members", "in order across page b
 - Delete: `MAIN/LegacyWiki.scala`, `MAIN/HttpClient.scala`, `MAIN/action/` (all six files), `MAIN/model/CategoryMembersResponse.scala`, `MAIN/model/RevisionsResponse.scala`, `TEST/HttpClientUserAgentSpec.scala`
 - Modify: `TEST/WikiConfigSpec.scala` (drop the `HttpClient.DefaultUserAgent` line)
 
-- [ ] **Step 1:** Delete the files. `HttpClientUserAgentSpec`'s cases are already pinned: the default's shape and the environment override in Task 2, the header sent in Task 7.
-- [ ] **Step 2:** Run `git grep -nE "LegacyWiki|HttpClient\b|PagesByTitle|extends Site|CategoryMembersResponse|RevisionsResponse|action\.Modules" -- "*.scala"`. Expected: no output.
-- [ ] **Step 3:** Run `sbt clean test scalafmtCheckAll`. Expected: all pass; `core` compiles with no warning.
-- [ ] **Step 4:** Commit: `git add -A core && git commit -m "refactor: remove HttpClient, Site, the module traits and PagesByTitle"`.
+- [x] **Step 1:** Delete the files. `HttpClientUserAgentSpec`'s cases are already pinned: the default's shape and the environment override in Task 2, the header sent in Task 7.
+- [x] **Step 2:** Run `git grep -nE "LegacyWiki|HttpClient\b|PagesByTitle|extends Site|CategoryMembersResponse|RevisionsResponse|action\.Modules" -- "*.scala"`. Expected: no output.
+- [x] **Step 3:** Run `sbt clean test scalafmtCheckAll`. Expected: all pass; `core` compiles with no warning.
+- [x] **Step 4:** Commit: `git add -A core && git commit -m "refactor: remove HttpClient, Site, the module traits and PagesByTitle"`.
 
 ### Task 17: `CLAUDE.md`
 
 **Files:**
 - Modify: `CLAUDE.md` (`GEMINI.md` and `QWEN.md` are symlinks and follow it)
 
-- [ ] **Step 1:** Rewrite these sections, keeping "Build & Development Commands" and "Looking Up Library Sources":
+- [x] **Step 1:** Rewrite these sections, keeping "Build & Development Commands" and "Looking Up Library Sources":
   - **Privacy rules:** `HttpClient.DefaultUserAgent` becomes `UserAgent.Default`; nothing else changes.
   - **Modules:** add `testkit` (published; `ScriptedBackend`, `VirtualTime`, `TestWiki`, `ParamInfoOracle`; compiled into `core`'s tests from `testkit/src/main/scala`). The stream modules add `pager.stream`, `pager.zstream`, `pager.source`, with the `{*, given}` import for cats and zio.
   - **Layering:** the pipeline (`api/Pipeline.scala`: fixed parameters, GET/POST/multipart, errors and warnings, retry, `maxlag`, limiter, write pacing), `ApiRuntime`, `Pager`, the closed `Wiki` (`config`, `request`, `call`, `pager`), bindings under `modules/`, models under `model/`.
   - **Adding a New API Action:** a `{Module}Params` class and a response object in `modules/{Module}.scala`; fixtures under `core/src/test/resources/{module}/`; a spec scripted with `ScriptedBackend` and `Step.api`; a recorded paraminfo fixture and a line in `BindingsOracleSpec`. No change to `Wiki`, no stream code.
   - **Testing:** offline specs script the exact parameter map of each request; `TestWiki.config` sends no `maxlag`.
   - **Known gaps:** drop the retry and stack-safety lines. Keep "`ImageInfoPage` has no flag for invalid titles". Add: no session, tokens or cookies (Project 3); `dryRun` is not acted on; `Revision` and imageinfo `Props` use `""` and `0` for absent data until Project 2; no batching beyond 50 targets.
-- [ ] **Step 2:** Run `grep -n "HttpClient\|PagesByTitle\|categoryMembersStream\|revisionsStreamBy" CLAUDE.md`. Expected: no output.
-- [ ] **Step 3:** Commit: `git add CLAUDE.md && git commit -m "docs: describe the request core, bindings and test kit"`.
+- [x] **Step 2:** Run `grep -n "HttpClient\|PagesByTitle\|categoryMembersStream\|revisionsStreamBy" CLAUDE.md`. Expected: no output.
+- [x] **Step 3:** Commit: `git add CLAUDE.md && git commit -m "docs: describe the request core, bindings and test kit"`.
 
 ### Task 18: Full verification
 
-- [ ] **Step 1:** Run `sbt clean compile test scalafmtCheckAll`. Expected: every suite in `core`, `cats`, `zio`, `pekko` passes offline; `testkit` compiles; no formatting error.
-- [ ] **Step 2:** Run `MEDIAWIKI4S_INTEGRATION=1 sbt test` with `MEDIAWIKI4S_USER_AGENT` set to an operator agent. Expected: the `Integration` cases pass.
-- [ ] **Step 3:** Run `git status --short build.sbt core testkit cats zio pekko CLAUDE.md`. Expected: empty, or formatting fixes from Step 1. Stage those paths with `git add -A build.sbt core testkit cats zio pekko CLAUDE.md` and run `python3 scripts/check-private-strings.py --staged`. Expected: no hit. A hit is fixed in the file, never bypassed and never quoted.
-- [ ] **Step 4:** Run `python3 scripts/check-private-strings.py --range origin/main..HEAD`. Expected: no file or message hit from this plan's commits.
-- [ ] **Step 5:** Commit what Step 3 staged, if anything: `git commit -m "chore: request core verification fixes"`.
+- [x] **Step 1:** Run `sbt clean compile test scalafmtCheckAll`. Expected: every suite in `core`, `cats`, `zio`, `pekko` passes offline; `testkit` compiles; no formatting error.
+- [x] **Step 2:** Run `MEDIAWIKI4S_INTEGRATION=1 sbt test` with `MEDIAWIKI4S_USER_AGENT` set to an operator agent. Expected: the `Integration` cases pass.
+- [x] **Step 3:** Run `git status --short build.sbt core testkit cats zio pekko CLAUDE.md`. Expected: empty, or formatting fixes from Step 1. Stage those paths with `git add -A build.sbt core testkit cats zio pekko CLAUDE.md` and run `python3 scripts/check-private-strings.py --staged`. Expected: no hit. A hit is fixed in the file, never bypassed and never quoted.
+- [x] **Step 4:** Run `python3 scripts/check-private-strings.py --range origin/main..HEAD`. Expected: no file or message hit from this plan's commits.
+- [x] **Step 5:** Commit what Step 3 staged, if anything: `git commit -m "chore: request core verification fixes"`.

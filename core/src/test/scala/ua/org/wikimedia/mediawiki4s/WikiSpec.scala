@@ -38,6 +38,16 @@ class WikiSpec extends AnyFlatSpec with Matchers:
       wiki.call(ApiCall(ApiRequest("query"))(_.body("absent").str))
   }
 
+  it should "describe a decoder failure without a message by the exception" in {
+    val step = Step.api("action" -> "query")(Reply.json("""{"batchcomplete":true}"""))
+    val wiki = Wiki(TestWiki.config, ScriptedBackend.sync(step))
+    val error = intercept[DecodeError](
+      wiki.call(ApiCall(ApiRequest("query"))(_ => throw new RuntimeException()))
+    )
+    error.detail should not be "null"
+    error.detail should include("RuntimeException")
+  }
+
   "pager(request)" should "feed every continue key back and yield one response per step" in {
     val params = Seq(
       "action" -> "query",

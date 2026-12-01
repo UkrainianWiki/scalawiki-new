@@ -50,9 +50,12 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
         .request
         .continued(c("rvcontinue")),
       Revisions.byPageIds(Seq(1L, 2L)).request,
-      Revisions.historyByPageId(1L).request
+      Revisions.historyByPageId(1L).request,
+      Revisions.historyByTitle("A").request
     )
     revisions.foreach(r => check(r, "query", "revisions") shouldBe empty)
+    revisions.map(_.params.toMap.get("rvlimit")) shouldBe
+      Seq(Some(Single("5")), None, Some(Single("max")), Some(Single("max")))
 
     check(
       ImageInfo(Seq("File:Example.jpg"), all18, limit = 3).request.continued(c("iicontinue")),
@@ -77,4 +80,9 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
       Vector("errorformat" -> Single("plain")),
       ms
     ) should have size 1
+  }
+
+  it should "accept max for a limit-typed parameter" in {
+    val ms = modules("main", "query", "revisions")
+    ParamInfoOracle.violations("query", Vector("rvlimit" -> Single("max")), ms) shouldBe empty
   }

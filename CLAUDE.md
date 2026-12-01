@@ -49,7 +49,7 @@ Scala 3 wildcard imports skip givens, so the cats and zio imports need `{*, give
 
 4. **Wiki** (`Wiki.scala`, `WikiConfig.scala`, `WikiError.scala`): `Wiki[F]` is a closed final class; its methods are `config`, `request` (raw `ApiResponse`), `call` (runs an `ApiCall[R]`) and two `pager` overloads (an `ApiRequest`, or a `PagedCall[A]`). Construct it with `Wiki(host)` (a `Wiki[Identity]` on `DefaultSyncBackend`), `Wiki(host, backend)` or `Wiki(config, backend)`; constructing sends nothing. Errors are the `WikiError` hierarchy (`ApiError`, `DecodeError`, `RetriesExhausted`, ...).
 
-5. **Bindings** (`modules/`): one file per API module, each with a `{Module}Params` class (private constructor, a companion `apply` taking the required parameters, one fluent method per optional parameter, `toParams`) and an object named after the module that builds an `ApiCall` or `PagedCall`: `ParamInfo`, `CategoryMembers`, `Revisions`, `ImageInfo`. Usage: `wiki.call(ParamInfo(...))`, `wiki.pager(CategoryMembers("Category:Example")).all`. `Revisions` and `ImageInfo` emit one page fragment per page per response and offer a pure `merge` that joins fragments by title.
+5. **Bindings** (`modules/`): one file per API module, each with a `{Module}Params` class (private constructor, one fluent method per optional parameter, `toParams`) and an object named after the module that builds an `ApiCall` or `PagedCall`: `ParamInfo`, `CategoryMembers`, `Revisions`, `ImageInfo`. Required parameters go to the `Params` companion `apply` or, for a page set, to the module object's method (`Revisions.byTitles`, `ImageInfo.apply`). Usage: `wiki.call(ParamInfo(...))`, `wiki.pager(CategoryMembers("Category:Example")).all`. `Revisions` and `ImageInfo` emit one page fragment per page per response and offer a pure `merge`: `Revisions.merge` joins fragments by page id, and by title when there is no id; `ImageInfo.merge` joins them by title.
 
 6. **Models** (`model/`): upickle readers used as the deserialization target for API responses. `model/imageinfo/` holds the named-tuple `Props` design (see `docs/superpowers/specs/2026-04-18-imageinfo-props-design.md`): props combine with `++` and duplicates are rejected; `ImageInfo(titles, props, limit)` returns a `PagedCall[ImageInfoPage[I]]`.
 
@@ -89,7 +89,7 @@ plan in the same commit.
 ### Known gaps
 
 - No session, tokens or cookies (Project 3). A request with `token = Some(_)` and no `token` parameter fails in `F`.
-- `WikiConfig.dryRun` is carried but not acted on.
+- `WikiConfig.dryRun` is not implemented yet (Project 3): a write on a dry-run configuration fails in `F` with `IllegalStateException` and is not sent; reads are sent.
 - `Revision` and the imageinfo `Props` use `""` and `0` for absent data until Project 2.
 - No batching beyond 50 targets: `Revisions` and `ImageInfo` reject more.
 - `ImageInfoPage` has no flag for invalid titles (closed by project 2).

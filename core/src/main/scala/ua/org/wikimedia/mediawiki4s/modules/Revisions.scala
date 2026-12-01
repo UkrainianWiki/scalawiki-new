@@ -18,6 +18,8 @@ final class RevisionsParams private (private val entries: Vector[(String, ParamV
   def slots(values: String*): RevisionsParams = set("rvslots", Multi(values))
   def limit(n: Int): RevisionsParams = set("rvlimit", Single(n.toString))
 
+  private[modules] def limitMax: RevisionsParams = set("rvlimit", Single("max"))
+
   def toParams: Vector[(String, ParamValue)] = entries
 
 object RevisionsParams:
@@ -46,12 +48,15 @@ object Revisions:
   def byPageIds(pageIds: Seq[Long], params: RevisionsParams = metadata): PagedCall[Page] =
     fragments("pageids", pageIds.map(_.toString), params)
 
-  /** The revisions of one page, latest first; `pager.take(n)` stops at `n` revisions. */
+  /** The revisions of one page, latest first; `pager.take(n)` stops at `n` revisions. Without a
+    * `limit` in the params, `rvlimit=max` is sent: MediaWiki would otherwise return only the latest
+    * revision.
+    */
   def historyByTitle(title: String, params: RevisionsParams = metadata): PagedCall[Revision] =
-    revisionsOf(byTitles(Seq(title), params))
+    revisionsOf(byTitles(Seq(title), wholeHistory(params)))
 
   def historyByPageId(pageId: Long, params: RevisionsParams = metadata): PagedCall[Revision] =
-    revisionsOf(byPageIds(Seq(pageId), params))
+    revisionsOf(byPageIds(Seq(pageId), wholeHistory(params)))
 
   /** Joins fragments keyed by page id, else by title, in first-seen order, concatenating
     * `revisions`.
@@ -63,6 +68,9 @@ object Revisions:
       group.head.copy(revisions = group.flatMap(_.revisions).toList)
     }
     order.map(joined)
+
+  private def wholeHistory(params: RevisionsParams): RevisionsParams =
+    if params.toParams.exists(_._1 == "rvlimit") then params else params.limitMax
 
   private def revisionsOf(call: PagedCall[Page]): PagedCall[Revision] =
     PagedCall(call.request)(response => call.decodeBatch(response).flatMap(_.revisions))
