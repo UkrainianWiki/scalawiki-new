@@ -1,0 +1,47 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "pages": [
+      {
+        "pageid": 1004,
+        "ns": 6,
+        "title": "File:Example D.jpg",
+        "contentmodel": "wikitext",
+        "pagelanguage": "en",
+        "pagelanguagehtmlcode": "en",
+        "pagelanguagedir": "ltr",
+        "touched": "2026-01-04T12:00:00Z",
+        "lastrevid": 2004,
+        "length": 21,
+        "revisions": [
+          {
+            "revid": 2004,
+            "parentid": 0,
+            "user": "ExampleUser",
+            "timestamp": "2026-01-04T00:00:00Z",
+            "slots": {
+              "main": {
+                "contentmodel": "wikitext",
+                "contentformat": "text/x-wiki",
+                "content": "Example description D"
+              }
+            }
+          }
+        ],
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "timestamp": "2025-12-04T00:00:00Z",
+            "user": "ExampleUploader",
+            "size": 1004,
+            "width": 640,
+            "height": 480,
+            "url": "https://example.org/files/Example_D.jpg",
+            "descriptionurl": "https://example.org/wiki/File:Example_D.jpg",
+            "descriptionshorturl": "https://example.org/w/index.php?curid=1004"
+          }
+        ]
+      }
+    ]
+  }
+}
