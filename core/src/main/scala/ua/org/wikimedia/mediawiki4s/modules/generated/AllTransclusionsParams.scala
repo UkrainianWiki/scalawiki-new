@@ -69,6 +69,12 @@ final class AllTransclusionsParams private (private val underlying: Vector[(Stri
   /** The parameters by wire name, in the order they were first set. */
   def toParams: Vector[(String, ParamValue)] = underlying
 
+  /** The value set for this wire name, if any. */
+  def get(wireName: String): Option[ParamValue] = underlying.find(_._1 == wireName).map(_._2)
+
+  /** Whether a value is set for this wire name. */
+  def contains(wireName: String): Boolean = underlying.exists(_._1 == wireName)
+
   /** The parameters as a generator: `generator=alltransclusions` and every name prefixed with `g`.
     */
   def toGeneratorParams: Vector[(String, ParamValue)] =
