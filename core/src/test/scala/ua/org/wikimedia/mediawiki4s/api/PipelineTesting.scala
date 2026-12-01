@@ -17,7 +17,7 @@ import ua.org.wikimedia.mediawiki4s.testkit.*
 /** What the pipeline specs share: a pipeline over a scripted backend and virtual time, and the one
   * read most of their steps script.
   */
-private[api] object PipelineTesting:
+private[mediawiki4s] object PipelineTesting:
 
   def fixture(steps: Step*)(
       config: WikiConfig = TestWiki.config

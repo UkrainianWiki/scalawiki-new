@@ -38,6 +38,9 @@ private[mediawiki4s] final class SessionCore[F[_]](
   def execute(request: ApiRequest, paced: Boolean = true): F[ApiResponse] =
     monad.flatMap(state.get)(s => pipeline.run(asserted(request, s), paced))
 
+  /** The session's generation (see [[SessionCore.State]]). */
+  def generation: F[Long] = monad.map(state.get)(_.generation)
+
   /** 500 when the logged-in user has `apihighlimits`, else 50; sends nothing. */
   def multiValueLimit: F[Int] =
     monad.map(state.get)(s => if s.user.exists(_.highLimits) then HighLimit else Limit)
@@ -54,23 +57,37 @@ private[mediawiki4s] final class SessionCore[F[_]](
 
   def token(tokenType: String): F[String] = wallet.get(tokenType)
 
+  /** Decides from a snapshot of the state, fetching the csrf token outside the login limiter (the
+    * fetch goes through `execute`). Inside the limiter it looks again: when the generation moved
+    * meanwhile (a login or logout ran), the token may belong to the earlier session, so it is
+    * invalidated and the decision is made again from the fresh state, outside the limiter.
+    */
   def logout: F[Unit] =
-    monad.flatMap(state.get) { s =>
-      // Outside the login limiter: the token fetch goes through `execute`.
-      def csrf: F[Option[String]] = s.credentials match
-        case Some(Credentials.BotPassword(_, _)) => monad.map(token("csrf"))(Some(_))
-        case _                                   => monad.unit(None)
-      val fetched: F[Either[Throwable, Option[String]]] =
-        monad.handleError(monad.map(monad.suspend(csrf))(Right(_))) { case NonFatal(failure) =>
-          monad.unit(Left(failure))
-        }
-      monad.flatMap(fetched) { got =>
-        loginLimiter.withPermit {
-          def sent: F[Unit] = got match
-            case Left(failure)      => monad.error(failure)
-            case Right(None)        => monad.unit(())
-            case Right(Some(token)) => monad.map(pipeline.run(logoutRequest(token)))(_ => ())
-          monad.ensure2(monad.suspend(sent), reset)
+    runtime.loop(()) { _ =>
+      monad.flatMap(state.get) { snapshot =>
+        def csrf: F[Option[String]] = snapshot.credentials match
+          case Some(Credentials.BotPassword(_, _)) => monad.map(token("csrf"))(Some(_))
+          case _                                   => monad.unit(None)
+        val fetched: F[Either[Throwable, Option[String]]] =
+          monad.handleError(monad.map(monad.suspend(csrf))(Right(_))) { case NonFatal(failure) =>
+            monad.unit(Left(failure))
+          }
+        monad.flatMap(fetched) { got =>
+          loginLimiter.withPermit {
+            monad.flatMap(state.get) { current =>
+              if current.generation != snapshot.generation then
+                val stale = got match
+                  case Right(Some(token)) => wallet.invalidate("csrf", token)
+                  case _                  => monad.unit(())
+                monad.map(stale)(_ => Left(()))
+              else
+                def sent: F[Unit] = got match
+                  case Left(failure)      => monad.error(failure)
+                  case Right(None)        => monad.unit(())
+                  case Right(Some(token)) => monad.map(pipeline.run(logoutRequest(token)))(_ => ())
+                monad.map(monad.ensure2(monad.suspend(sent), reset))(Right(_))
+            }
+          }
         }
       }
     }
@@ -81,21 +98,25 @@ private[mediawiki4s] final class SessionCore[F[_]](
     then request
     else request.param("assert", Single(config.assertAs.value))
 
-  /** Installs the credentials (no user, no tokens, the bearer token of OAuth 2 or none), logs in
-    * and stores the user. A failure keeps the credentials, so `assert` is still sent, and removes
-    * the bearer token.
+  /** Starts from a clean session: forgets the session (bearer token, cookies, tokens) first, then
+    * installs the credentials with no user and a new generation, then the bearer token of OAuth 2;
+    * logs in and stores the user. A request sent meanwhile fails closed: `assert` without the
+    * earlier account's cookies. A failure keeps the credentials, so `assert` is still sent, and
+    * removes the bearer token.
     */
   private def loginBody(credentials: Credentials): F[UserInfo] =
     val bearerToken = credentials match
       case Credentials.OAuth2(accessToken) => Some(accessToken)
       case Credentials.BotPassword(_, _)   => None
     def attempt: F[UserInfo] =
-      val installed = state.modify(s => (s.copy(credentials = Some(credentials), user = None), ()))
-      monad.flatMap(installed) { _ =>
-        monad.flatMap(pipeline.bearer.modify(_ => (bearerToken, ()))) { _ =>
-          monad.flatMap(wallet.clear) { _ =>
+      val installed = state.modify { s =>
+        (State(Some(credentials), None, s.generation + 1), ())
+      }
+      monad.flatMap(forgetSession) { _ =>
+        monad.flatMap(installed) { _ =>
+          monad.flatMap(pipeline.bearer.modify(_ => (bearerToken, ()))) { _ =>
             monad.flatMap(identify(credentials)) { info =>
-              state.modify(s => (s.copy(user = Some(info), generation = s.generation + 1), info))
+              state.modify(s => (s.copy(user = Some(info)), info))
             }
           }
         }
@@ -124,12 +145,18 @@ private[mediawiki4s] final class SessionCore[F[_]](
   private def fetchToken(tokenType: String): F[String] =
     monad.flatMap(execute(tokenRequest(tokenType)))(r => read(tokenFrom(r, tokenType)))
 
-  /** Forgets the user, the credentials, the bearer token, the cookies and the tokens. */
+  /** Forgets the bearer token, the cookies and the tokens. */
+  private def forgetSession: F[Unit] =
+    monad.flatMap(pipeline.bearer.modify(_ => (None, ()))) { _ =>
+      monad.flatMap(pipeline.cookies.modify(jar => (jar.cleared, ())))(_ => wallet.clear)
+    }
+
+  /** Forgets the session first, then the user and the credentials, with a new generation; a request
+    * sent in between carries `assert` without the session, so it fails closed.
+    */
   private def reset: F[Unit] =
-    monad.flatMap(state.modify(s => (State(generation = s.generation + 1), ()))) { _ =>
-      monad.flatMap(pipeline.bearer.modify(_ => (None, ()))) { _ =>
-        monad.flatMap(pipeline.cookies.modify(jar => (jar.cleared, ())))(_ => wallet.clear)
-      }
+    monad.flatMap(forgetSession) { _ =>
+      state.modify(s => (State(generation = s.generation + 1), ()))
     }
 
   private def read[A](value: => A): F[A] =
@@ -138,8 +165,10 @@ private[mediawiki4s] final class SessionCore[F[_]](
 
 private[mediawiki4s] object SessionCore:
 
-  /** `generation` counts the logins that succeeded and the logouts. The `toString` of the
-    * credentials hides the secret, so this one does too.
+  /** `generation` changes whenever the session's identity may have changed: when a login starts
+    * (after the earlier session is forgotten) and on logout. A request that read it before it was
+    * sent can tell whether a login or logout happened since. The `toString` of the credentials
+    * hides the secret, so this one does too.
     */
   final case class State(
       credentials: Option[Credentials] = None,

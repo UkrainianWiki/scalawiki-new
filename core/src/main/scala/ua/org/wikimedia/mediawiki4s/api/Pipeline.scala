@@ -90,16 +90,13 @@ private[mediawiki4s] object Pipeline:
       case _ => base
 
   /** `action` first, then the caller's parameters, then the fixed ones, and a parameter named
-    * `token` last of all, so that a body cut short cannot carry a valid token. A request with two
-    * parameters named `token` is refused.
+    * `token` last of all, so that a body cut short cannot carry a valid token.
     */
   def encode(request: ApiRequest, config: WikiConfig): Vector[(String, String)] =
     request.token.foreach { t =>
       if !hasToken(request) then
         throw new IllegalArgumentException(s"token type '$t' is not resolved yet")
     }
-    if request.params.count(_._1 == "token") > 1 then
-      throw new IllegalArgumentException("a request must not carry two parameters named token")
     val (token, caller) =
       request.params.filterNot((name, _) => FixedNames(name)).partition(_._1 == "token")
     ("action" -> request.action) +:
@@ -116,6 +113,11 @@ private[mediawiki4s] object Pipeline:
     else Transport.Get
 
   private def hasToken(request: ApiRequest): Boolean = request.params.exists(_._1 == "token")
+
+  /** Refuses a request with two parameters named `token`, naming no value. */
+  def requireOneToken(request: ApiRequest): Unit =
+    if request.params.count(_._1 == "token") > 1 then
+      throw new IllegalArgumentException("a request must not carry two parameters named token")
 
   private def urlEncodedLength(encoded: Vector[(String, String)]): Int =
     def enc(s: String) = URLEncoder.encode(s, StandardCharsets.UTF_8)
@@ -301,10 +303,12 @@ private[mediawiki4s] final class Pipeline[F[_]](
     * permit, does not wait for `writeInterval` and does not count as the last write; it still takes
     * a main permit. For a read, `paced` changes nothing. On a `dryRun` configuration a write is
     * passed to `config.onDryRun` and answered with `dryRunResponse`: nothing is encoded or sent, no
-    * permit is taken and no time passes.
+    * permit is taken and no time passes. A request with two parameters named `token` fails inside
+    * `F` before anything else, a dry run included.
     */
   def run(request: ApiRequest, paced: Boolean = true): F[ApiResponse] =
     monad.suspend {
+      requireOneToken(request)
       if request.write && config.dryRun then
         monad.map(monad.eval(config.onDryRun(request)))(_ => dryRunResponse(request))
       else

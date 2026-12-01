@@ -13,6 +13,45 @@ class ApiRequestSpec extends AnyFlatSpec with Matchers:
     ApiRequest("query").params shouldBe empty
   }
 
+  "toString" should "redact every parameter that can hold a secret, and file bytes" in {
+    val login = ApiRequest(
+      "login",
+      Vector(
+        "lgname" -> Single("ExampleAdmin@ExampleBot"),
+        "lgpassword" -> Single("not-a-real-password"),
+        "lgtoken" -> Single("login-1+\\")
+      ),
+      post = true
+    )
+    val write = ApiRequest(
+      "upload",
+      Vector(
+        "filename" -> Single("Example.png"),
+        "Token" -> Single("csrf-1+\\"),
+        "password" -> Single("secret-a"),
+        "retype" -> Single("secret-b"),
+        "logintoken" -> Single("secret-c")
+      ),
+      files = Vector(FilePart("file", "Example.png", "image/png", Array[Byte](1, 2, 3))),
+      write = true,
+      token = Some("csrf")
+    )
+    val text = Seq(login.toString, write.toString).mkString("\n")
+    for secret <- Seq("not-a-real-password", "login-1+", "csrf-1+", "secret-") do
+      text should not include secret
+    text should (include("login") and include("lgname") and include("ExampleAdmin@ExampleBot"))
+    text should (include("upload") and include("filename") and include("Example.png"))
+    text should (include("<redacted>") and include("3 bytes") and include("csrf"))
+  }
+
+  "equality" should "still compare the real values of redacted parameters" in {
+    def r(token: String) = ApiRequest("edit", "token" -> Single(token))
+    r("a") shouldBe r("a")
+    r("a") should not be r("b")
+    r("a").toString shouldBe r("b").toString
+    r("a").copy(write = true).params shouldBe Vector("token" -> Single("a"))
+  }
+
   "param" should "replace a parameter of the same name in place and append a new one" in {
     ApiRequest("query", "a" -> Single("1"), "b" -> Single("2"))
       .param("a", Single("3"))

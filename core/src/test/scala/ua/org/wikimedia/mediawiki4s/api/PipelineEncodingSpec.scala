@@ -61,17 +61,6 @@ class PipelineEncodingSpec extends AnyFlatSpec with Matchers:
     )
   }
 
-  it should "refuse two parameters named token, naming no value" in {
-    val e = intercept[IllegalArgumentException](
-      encode(
-        ApiRequest("edit", "token" -> Single("first-secret"), "token" -> Single("second-secret")),
-        config
-      )
-    )
-    e.getMessage should include("token")
-    e.getMessage should not include "secret"
-  }
-
   it should "place the token after every other parameter" in {
     encode(
       ApiRequest(

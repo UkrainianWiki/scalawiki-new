@@ -2,11 +2,13 @@ package ua.org.wikimedia.mediawiki4s.session
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import scala.concurrent.{Await, ExecutionContext, Future}
+import scala.concurrent.duration.*
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import sttp.shared.Identity
 import ua.org.wikimedia.mediawiki4s.*
-import ua.org.wikimedia.mediawiki4s.api.{ApiCall, ApiRequest, PagedCall}
+import ua.org.wikimedia.mediawiki4s.api.{ApiCall, ApiRequest, PagedCall, PipelineTesting}
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.Single
 import ua.org.wikimedia.mediawiki4s.testkit.*
 
@@ -126,6 +128,100 @@ class SessionSpec extends AnyFlatSpec with Matchers:
     fx.backend.assertExhausted()
   }
 
+  /** Another account's bot password, and the two requests of its login. */
+  private val other: Credentials.BotPassword =
+    Credentials.BotPassword("ExampleUser@ExampleBot", "another-fake-password")
+  private val otherToken =
+    Step.api("action" -> "query", "meta" -> "tokens", "type" -> "login")(
+      Reply.json("""{"batchcomplete":true,"query":{"tokens":{"logintoken":"login-2+\\"}}}""")
+    )
+  private def otherLogin(reply: Reply): Step =
+    Step.api(
+      "action" -> "login",
+      "lgname" -> other.user,
+      "lgpassword" -> other.password,
+      "lgtoken" -> "login-2+\\"
+    )(reply)
+
+  it should "send none of the earlier account's cookies once a switch to another account fails" in {
+    val fx = TestSession.loggedIn(otherToken, otherLogin(Reply.json(badPassword)), qUser)
+    intercept[LoginFailed](fx.wiki.session.login(other))
+    fx.wiki.request(q).batchComplete shouldBe true
+    fx.sent.map(_.headers.get("cookie")) shouldBe Vector(None, None, None)
+    fx.backend.assertExhausted()
+  }
+
+  it should "send the identity request of an OAuth 2 login with the bearer and no earlier cookie" in {
+    val fx = TestSession.loggedIn(userInfoStep(Reply.json(TestSession.userInfoJson())))
+    fx.wiki.session.login(oauth) shouldBe TestSession.user
+    fx.sent.head.headers("authorization") shouldBe "Bearer example-access-token"
+    fx.sent.head.headers.get("cookie") shouldBe None
+    fx.backend.assertExhausted()
+  }
+
+  it should "send the cookies a new login sets on its own requests and after it" in {
+    val steps = TestSession.login()
+    val fresh = steps(0).copy(reply =
+      Reply.jsonWithCookies(
+        """{"batchcomplete":true,"query":{"tokens":{"logintoken":"login-1+\\"}}}""",
+        "examplewiki_session=s2; path=/; HttpOnly"
+      )
+    )
+    val fx = TestSession.loggedIn(fresh, steps(1), steps(2), qUser)
+    fx.wiki.session.login(TestSession.credentials) shouldBe TestSession.user
+    fx.wiki.request(q).batchComplete shouldBe true
+    fx.sent.map(_.headers.get("cookie")) shouldBe
+      Vector(None) ++ Vector.fill(3)(Some("examplewiki_session=s2"))
+    fx.backend.assertExhausted()
+  }
+
+  it should "change the generation when a login starts, also when it fails" in {
+    val w = wiki(loginAnswering(badPassword).take(2)*)
+    val before = w.wiki.core.generation
+    intercept[LoginFailed](w.wiki.session.login(TestSession.credentials))
+    w.wiki.core.generation should not be before
+    w.backend.assertExhausted()
+  }
+
+  it should "keep asserting and drop the bearer when the login token request fails" in {
+    val w = wiki(
+      userInfoStep(Reply.json(TestSession.userInfoJson())),
+      TestSession.login().head.copy(reply = err("readonly-like")),
+      qUser
+    )
+    w.wiki.session.login(oauth)
+    intercept[ApiError](w.wiki.session.login(TestSession.credentials)).code shouldBe "readonly-like"
+    w.wiki.request(q).batchComplete shouldBe true
+    w.backend.sent.last.headers.get("authorization") shouldBe None
+    w.backend.assertExhausted()
+  }
+
+  it should "keep asserting and drop the bearer when the login request fails with an HTTP error" in {
+    val steps = TestSession.login()
+    val w = wiki(
+      userInfoStep(Reply.json(TestSession.userInfoJson())),
+      steps(0),
+      steps(1).copy(reply = Reply.status(403, "forbidden")),
+      qUser
+    )
+    w.wiki.session.login(oauth)
+    intercept[HttpError](w.wiki.session.login(TestSession.credentials)).status shouldBe 403
+    w.wiki.request(q).batchComplete shouldBe true
+    w.backend.sent.last.headers.get("authorization") shouldBe None
+    w.backend.assertExhausted()
+  }
+
+  it should "forget the cached tokens when a login fails" in {
+    val fx = TestSession.loggedIn(
+      (TestSession.csrf() +: loginAnswering(badPassword).take(2) :+
+        TestSession.csrf("csrf-2+\\"))*
+    )
+    fx.wiki.session.token("csrf") shouldBe TestSession.CsrfToken
+    intercept[LoginFailed](fx.wiki.session.login(TestSession.credentials))
+    fx.wiki.session.token("csrf") shouldBe "csrf-2+\\"
+    fx.backend.assertExhausted()
+  }
+
   it should "send every secret in a POST body, never in the URL" in {
     val fx = TestSession.loggedIn(
       TestSession.csrf(),
@@ -155,6 +251,7 @@ class SessionSpec extends AnyFlatSpec with Matchers:
     for text <- Seq(e.getMessage, e.toString) do
       text should not include TestSession.Password
       text should not include TestSession.LoginToken
+    w.backend.assertExhausted()
   }
 
   "the session requests" should "be built as POSTs where they carry a secret" in {
@@ -249,7 +346,9 @@ class SessionSpec extends AnyFlatSpec with Matchers:
   }
 
   "multiValueLimit" should "be 500 with apihighlimits and 50 without" in {
-    TestSession.loggedIn().wiki.multiValueLimit shouldBe 500
+    val fx = TestSession.loggedIn()
+    fx.wiki.multiValueLimit shouldBe 500
+    fx.backend.assertExhausted()
     val w = wiki(TestSession.login(TestSession.user.copy(rights = Set("read", "edit")))*)
     w.wiki.session.login(TestSession.credentials)
     w.wiki.multiValueLimit shouldBe 50
@@ -322,6 +421,29 @@ class SessionSpec extends AnyFlatSpec with Matchers:
     intercept[ApiError](fx.wiki.session.logout).code shouldBe "assertuserfailed"
     fx.wiki.request(q).batchComplete shouldBe true
     fx.backend.assertExhausted()
+  }
+
+  it should "use a fresh token when a login happened while its csrf fetch was answered" in {
+    given ExecutionContext = ExecutionContext.global
+    val scripted = ScriptedBackend.future(
+      (TestSession.login() ++ (TestSession.csrf() +: TestSession.login()) ++ Seq(
+        TestSession.csrf("csrf-2+\\"),
+        Step.api("action" -> "logout", "token" -> "csrf-2+\\")(Reply.json("{}"))
+      ))*
+    )
+    val held = PipelineTesting.Held(scripted)
+    val gate = held.hold(4)
+    val config = TestWiki.config.copy(maxConcurrent = 2)
+    val wiki = Wiki(config, held)(using VirtualTime[Future])
+    def await[A](f: Future[A]): A = Await.result(f, 5.seconds)
+    await(wiki.session.login(TestSession.credentials))
+    val loggingOut = wiki.session.logout
+    while held.nextSend() != 4 do ()
+    await(wiki.session.login(TestSession.credentials))
+    gate.success(())
+    await(loggingOut)
+    scripted.sent.last.params("token") shouldBe "csrf-2+\\"
+    scripted.assertExhausted()
   }
 
   it should "fetch a fresh csrf token after a new login" in {

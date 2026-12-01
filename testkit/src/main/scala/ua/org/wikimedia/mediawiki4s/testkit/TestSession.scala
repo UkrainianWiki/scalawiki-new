@@ -11,11 +11,19 @@ object TestSession:
 
   /** The bot-password user name, `{account}@{bot name}`. */
   val BotUser = "ExampleAdmin@ExampleBot"
+
+  /** The bot password of `BotUser`: an obvious fake. */
   val Password = "not-a-real-password"
+
+  /** `BotUser` with `Password`, as the login steps of [[login]] expect them. */
   val credentials: Credentials.BotPassword = Credentials.BotPassword(BotUser, Password)
 
-  /** A login token and a csrf token with the `+\` suffix MediaWiki gives every token. */
+  /** The login token of the login steps, with the `+\` suffix MediaWiki gives every token. */
   val LoginToken = "login-1+\\"
+
+  /** The csrf token [[csrf]] answers by default and [[Step.write]] expects, with the `+\` suffix
+    * MediaWiki gives every token.
+    */
   val CsrfToken = "csrf-1+\\"
 
   /** The session cookie the login token step sets, as the wiki's requests send it back. */
