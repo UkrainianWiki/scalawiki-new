@@ -59,7 +59,7 @@ object Edit:
         ApiRequest("edit", params.toParams, write = true, token = Some("csrf"))
 
       def decode(response: ApiResponse): EditResult =
-        if Pipeline.isDryRun(response) then EditResult.DryRun(request)
+        if response.isDryRun then EditResult.DryRun(request)
         else read(response.body("edit"))
 
       override def mapError(error: WikiError): WikiError = EditError.from(error, title)

@@ -50,9 +50,10 @@ private[mediawiki4s] object Pipeline:
   def dryRunResponse(request: ApiRequest): ApiResponse =
     ApiResponse(ujson.Obj(DryRunKey -> ujson.Obj("action" -> request.action)), Nil, None, true)
 
-  /** Whether the response is the marker of `dryRunResponse` rather than an answer of the server. */
-  def isDryRun(response: ApiResponse): Boolean =
-    response.body.objOpt.exists(_.contains(DryRunKey))
+  /** Whether the response is the marker of `dryRunResponse` rather than an answer of the server
+    * (`ApiResponse.isDryRun`).
+    */
+  def isDryRun(response: ApiResponse): Boolean = response.isDryRun
 
   /** The longest URL-encoded form that is still sent as a GET. */
   val MaxGetBytes: Int = 2000

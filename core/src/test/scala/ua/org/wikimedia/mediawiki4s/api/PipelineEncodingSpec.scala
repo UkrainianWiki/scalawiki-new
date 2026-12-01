@@ -164,3 +164,9 @@ class PipelineEncodingSpec extends AnyFlatSpec with Matchers:
     isDryRun(r) shouldBe true
     isDryRun(ApiResponse(ujson.Obj("edit" -> ujson.Obj()), Nil, None, true)) shouldBe false
   }
+
+  "ApiResponse.isDryRun" should "recognise the marker, publicly" in {
+    dryRunResponse(ApiRequest("edit", write = true)).isDryRun shouldBe true
+    ApiResponse(ujson.Obj("edit" -> ujson.Obj()), Nil, None, true).isDryRun shouldBe false
+    ApiResponse(ujson.Arr(), Nil, None, true).isDryRun shouldBe false
+  }

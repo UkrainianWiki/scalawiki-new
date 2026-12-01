@@ -37,8 +37,8 @@ enum AssertAs(val value: String):
   *
   * @param dryRun
   *   a write (`write = true`) is not sent: the pipeline passes it to `onDryRun` and answers with a
-  *   marker that `Pipeline.isDryRun` recognises, without taking a permit or waiting. Reads are sent
-  *   as usual.
+  *   marker that `ApiResponse.isDryRun` recognises, without taking a permit or waiting. Reads are
+  *   sent as usual.
   * @param onDryRun
   *   receives each write a dry run does not send; by default it is logged by `logDryRun`.
   * @param assertAs

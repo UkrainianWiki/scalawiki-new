@@ -23,4 +23,9 @@ final case class ApiResponse(
     warnings: List[ApiMessage],
     continuation: Option[Continuation],
     batchComplete: Boolean
-)
+):
+
+  /** Whether this is the answer a `WikiConfig.dryRun` gives to a write it did not send, rather than
+    * an answer of the server. A typed write checks it before it decodes the response.
+    */
+  def isDryRun: Boolean = body.objOpt.exists(_.contains(Pipeline.DryRunKey))

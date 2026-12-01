@@ -126,7 +126,7 @@ object Upload:
         write(params, Vector(FilePart("chunk", params.filename, "application/octet-stream", bytes)))
 
       def decode(response: ApiResponse): ChunkResult =
-        if Pipeline.isDryRun(response) then ChunkResult.DryRun(request)
+        if response.isDryRun then ChunkResult.DryRun(request)
         else
           val upload = answer(response)
           result(upload) match
@@ -144,7 +144,7 @@ object Upload:
       def request: ApiRequest = write(params, files)
 
       def decode(response: ApiResponse): UploadResult =
-        if Pipeline.isDryRun(response) then UploadResult.DryRun(request)
+        if response.isDryRun then UploadResult.DryRun(request)
         else
           val upload = answer(response)
           result(upload) match

@@ -237,7 +237,9 @@ final case class ApiResponse(
     warnings: List[ApiMessage],
     continuation: Option[Continuation],
     batchComplete: Boolean
-)
+):
+  /** The answer of a dry run to a write it did not send, not an answer of the server. */
+  def isDryRun: Boolean                                         // added by project 3
 
 trait ApiCall[+R]:
   def request: ApiRequest
