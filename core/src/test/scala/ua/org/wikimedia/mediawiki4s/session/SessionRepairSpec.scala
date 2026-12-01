@@ -648,12 +648,14 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     scripted.assertExhausted()
   }
 
-  "a first attempt that races a login" should "start again and go out under the new session only" in {
+  /** The restart error: the session changed while the request was being prepared. */
+  private def restartError(failure: Throwable): Unit =
+    failure shouldBe a[RetriesExhausted]
+    failure.asInstanceOf[RetriesExhausted].last shouldBe an[IllegalStateException]
+
+  "a first attempt that races a login from anonymous" should "fail with the restart error and send nothing" in {
     given ExecutionContext = ExecutionContext.global
-    val scripted = ScriptedBackend.future(
-      (anonymousToken("rollback") +: TestSession.login()) ++
-        Seq(TestSession.csrf("csrf-2+\\"), eStep(ok, "csrf-2+\\"))*
-    )
+    val scripted = ScriptedBackend.future((anonymousToken("rollback") +: TestSession.login())*)
     val held = PipelineTesting.Held(scripted)
     val rollbackAnswer = held.hold(1)
     val (wiki, runtime) = counted(held, TestWiki.config.copy(maxConcurrent = 3))
@@ -664,11 +666,80 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     runtime.awaitWaiting(1)
     await(wiki.session.login(TestSession.credentials))
     rollbackAnswer.success(())
+    restartError(intercept[RetriesExhausted](await(write)))
+    await(rollback) shouldBe "rollback-1+\\"
+    sequence(scripted.sent) shouldBe "query/rollback" +: loginSequence
+    scripted.assertExhausted()
+  }
+
+  "a first attempt that races a logout" should "fail with the restart error and send nothing, with OAuth 2" in {
+    given ExecutionContext = ExecutionContext.global
+    val scripted = ScriptedBackend.future(userInfoStep, userToken("rollback"))
+    val held = PipelineTesting.Held(scripted)
+    val rollbackAnswer = held.hold(2)
+    val (wiki, runtime) = counted(held, TestWiki.config.copy(maxConcurrent = 3))
+    await(wiki.session.login(Credentials.OAuth2("example-access-token")))
+    val rollback = wiki.session.token("rollback")
+    while held.nextSend() != 2 do ()
+    val write = wiki.request(e)
+    runtime.awaitWaiting(1)
+    await(wiki.session.logout)
+    rollbackAnswer.success(())
+    restartError(intercept[RetriesExhausted](await(write)))
+    await(rollback) shouldBe "rollback-1+\\"
+    sequence(scripted.sent) shouldBe Seq("query", "query/rollback")
+    scripted.assertExhausted()
+  }
+
+  it should "fail with the restart error and send nothing, with a bot password and an uncached token type" in {
+    given ExecutionContext = ExecutionContext.global
+    val scripted = ScriptedBackend.future(
+      (TestSession.login() ++ Seq(TestSession.csrf(), userToken("patrol"), logoutStep))*
+    )
+    val held = PipelineTesting.Held(scripted)
+    val patrolSent = TestSession.login().size + 2
+    val patrolAnswer = held.hold(patrolSent)
+    val (wiki, runtime) = counted(held, TestWiki.config.copy(maxConcurrent = 3))
+    await(wiki.session.login(TestSession.credentials))
+    await(wiki.session.token("csrf")) shouldBe TestSession.CsrfToken
+    val patrol = wiki.session.token("patrol")
+    while held.nextSend() != patrolSent do ()
+    // A write needing a rollback token waits behind the patrol fetch; logout uses its cached csrf.
+    val write = wiki.request(e.copy(token = Some("rollback")))
+    runtime.awaitWaiting(1)
+    await(wiki.session.logout)
+    patrolAnswer.success(())
+    restartError(intercept[RetriesExhausted](await(write)))
+    await(patrol) shouldBe "patrol-1+\\"
+    sequence(scripted.sent) shouldBe
+      loginSequence ++ Seq("query/csrf", "query/patrol", "logout")
+    scripted.assertExhausted()
+  }
+
+  "a first attempt whose session was logged in again as the same account" should "start again and be sent once" in {
+    given ExecutionContext = ExecutionContext.global
+    val scripted = ScriptedBackend.future(
+      (TestSession.login() ++ Seq(userToken("rollback"), qStep(lost)) ++ TestSession.login() ++
+        Seq(qStep(ok), TestSession.csrf("csrf-2+\\"), eStep(ok, "csrf-2+\\")))*
+    )
+    val held = PipelineTesting.Held(scripted)
+    val rollbackSent = TestSession.login().size + 1
+    val rollbackAnswer = held.hold(rollbackSent)
+    val (wiki, runtime) = counted(held, TestWiki.config.copy(maxConcurrent = 3))
+    await(wiki.session.login(TestSession.credentials))
+    val rollback = wiki.session.token("rollback")
+    while held.nextSend() != rollbackSent do ()
+    val write = wiki.request(e)
+    runtime.awaitWaiting(1)
+    // Another caller's read fails its assertion; its repair logs the same account in again.
+    await(wiki.request(q)).batchComplete shouldBe true
+    rollbackAnswer.success(())
     await(write).batchComplete shouldBe true
     await(rollback) shouldBe "rollback-1+\\"
-    // The token and the edit both carry the logged-in session's assert (the scripted steps).
+    edits(scripted.sent) shouldBe 1
     sequence(scripted.sent) shouldBe
-      ("query/rollback" +: loginSequence) ++ Seq("query/csrf", "edit")
+      loginSequence ++ Seq("query/rollback", "query") ++ loginSequence ++
+      Seq("query", "query/csrf", "edit")
     scripted.assertExhausted()
   }
 

@@ -51,13 +51,15 @@ private[mediawiki4s] final class SessionCore[F[_]](
     * At most two refusals are repaired, each at most once per request, because the wiki wrote
     * nothing: `badtoken` of a token from the wallet, and a failed assertion of the session's own
     * `assert` (see [[repaired]] and [[repairSession]]), also when it is the token fetch that fails
-    * it. A request is bound to the account it was first sent as: a repaired attempt goes out only
-    * while the session still has that account (or is still anonymous, for a request first sent
-    * anonymously); otherwise the failure surfaces and nothing more is sent. A request with its own
-    * `assert` is not repaired by a login, and also loses the login repair when its token fetch
-    * fails the session's own `assert`. When the generation moves between an attempt's snapshot and
-    * its send, nothing is sent (see [[attempt]]). Every other failure is passed through unchanged,
-    * so a write whose answer was lost is never sent again here.
+    * it. A request is bound to the account of the state when `execute` starts: every later attempt,
+    * a repaired one or a first attempt started again, goes out only while the session still has
+    * that account (or is still anonymous, for a request started anonymously); otherwise nothing
+    * more is sent, and a repaired request surfaces its failure, a restarted one `RetriesExhausted`
+    * (the session changed while it was being prepared). A request with its own `assert` is not
+    * repaired by a login, and also loses the login repair when its token fetch fails the session's
+    * own `assert`. When the generation moves between an attempt's snapshot and its send, nothing is
+    * sent (see [[attempt]]). Every other failure is passed through unchanged, so a write whose
+    * answer was lost is never sent again here.
     *
     * A write on a `dryRun` configuration goes straight to the pipeline's interpreter: no token is
     * fetched, no `assert` is added and nothing is sent.
@@ -128,12 +130,14 @@ private[mediawiki4s] final class SessionCore[F[_]](
     }
 
   /** Runs `step` until it succeeds or fails for good, each attempt with one fresh snapshot of the
-    * state. The first attempt's credentials bind the request: a later attempt runs only while the
-    * snapshot holds the same account (`sameAccount`), else the failure that led to it surfaces and
-    * nothing is sent. When the generation moved between an attempt's snapshot and its send
-    * ([[Moved]]), a repaired attempt surfaces the failure that led to it, and a first attempt (not
-    * bound yet) starts again from a new snapshot, at most `MaxRestarts` times, then fails with
-    * `RetriesExhausted`. Repairs, each at most once:
+    * state. The credentials of the first snapshot, taken when this starts, bind the request: every
+    * later attempt runs only while its snapshot holds the same account (`sameAccount`; anonymous
+    * matches only anonymous). Otherwise nothing more is sent: a repaired attempt surfaces the
+    * failure that led to it, and a restarted first attempt fails with `RetriesExhausted` whose
+    * cause is [[Moved]]'s. When the generation moved between an attempt's snapshot and its send
+    * ([[Moved]]), a repaired attempt surfaces the failure that led to it, and a first attempt
+    * starts again from a new snapshot, at most `MaxRestarts` times (then `RetriesExhausted` as
+    * well). Repairs, each at most once:
     *   - `badtoken` of a token from the wallet (`tokenType`): the token is invalidated, unless
     *     another caller already replaced it, and the step runs again;
     *   - a failed assertion, only of the session's own `assert` (`sessionAssert`, and the first
@@ -149,16 +153,21 @@ private[mediawiki4s] final class SessionCore[F[_]](
   private def repaired[A](action: String, tokenType: Option[String], sessionAssert: Boolean)(
       step: State => F[Either[Miss, A]]
   ): F[A] =
-    runtime.loop((Option.empty[Retry], 0)) { (retry, restarts) =>
-      monad.flatMap(state.get) { snapshot =>
-        retry match
-          case Some(r) if !sameAccount(r.first, snapshot.credentials) => monad.error(r.failure)
-          case _                                                      =>
-            val first = retry.fold(snapshot.credentials)(_.first)
+    monad.flatMap(state.get) { initial =>
+      val first = initial.credentials
+      runtime.loop((Option.empty[Retry], 0)) { (retry, restarts) =>
+        val snapshotted =
+          if retry.isEmpty && restarts == 0 then monad.unit(initial) else state.get
+        monad.flatMap(snapshotted) { snapshot =>
+          if !sameAccount(first, snapshot.credentials) then
+            retry match
+              case Some(r) => monad.error(r.failure)
+              case None    => monad.error(RetriesExhausted(restarts, Moved.cause))
+          else
             val done = retry.fold(Repairs(token = false, login = false))(_.repairs)
             val relogged = retry.flatMap(_.relogged)
             def again(repairs: Repairs, failure: Throwable, relogged: Option[Long]) =
-              Left((Some(Retry(first, repairs, failure, relogged)), restarts))
+              Left((Some(Retry(repairs, failure, relogged)), restarts))
             monad.flatMap(step(snapshot)) {
               case Right(result) => monad.unit(Right(result))
               case Left(Moved)   =>
@@ -192,6 +201,7 @@ private[mediawiki4s] final class SessionCore[F[_]](
                       case None => monad.error(failure)
                   case _ => monad.error(failure)
             }
+        }
       }
     }
 
@@ -202,14 +212,17 @@ private[mediawiki4s] final class SessionCore[F[_]](
     *
     * Once the token is resolved, from the cache or by a fetch, and just before the send, the state
     * is read again: if its generation is no longer the snapshot's, nothing is sent and the result
-    * is [[Moved]]. A token that passes this check was obtained in the snapshot's generation: a
-    * login and a logout clear the wallet when they move the generation, and a fetch the wallet runs
-    * for this attempt declines to run once the generation moved. One exception remains: a fetch
-    * that another caller started in an earlier generation and that ends after the clear caches (or,
-    * when shared, hands over) that generation's token; the wiki refuses it with `badtoken`, which
-    * is repaired. For a write, the token ties the request to its session after the last check. A
-    * read has no such tie: a read sent while the session switches account may be answered in the
-    * new account's session.
+    * is [[Moved]]. A token that passes this check was obtained in the snapshot's generation, or is
+    * one the wiki will refuse: a login and a logout clear the wallet when they move the generation;
+    * a fetch the wallet runs for this attempt declines to run when the generation moved while the
+    * attempt waited for the wallet's permit (not while the fetch waits for a pipeline permit, so
+    * the fetch, a read, may still go out after a switch); and a fetch that another caller started
+    * in an earlier generation and that ends after the clear caches (or, when shared, hands over)
+    * that generation's token, which the wiki refuses with `badtoken`, a refusal that is repaired.
+    * Write safety rests on this check and on the token, not on the token fetch staying unsent: for
+    * a write, the token ties the request to its session after the last check. A read has no such
+    * tie: a read sent while the session switches account may be answered in the new account's
+    * session.
     */
   private def attempt(
       request: ApiRequest,
@@ -287,8 +300,11 @@ private[mediawiki4s] final class SessionCore[F[_]](
 
   /** The cached token of the type, else one fetch shared with concurrent callers: a read with the
     * `assert` of `snapshot` and no repair, so that no login runs while the wallet's permit is held;
-    * the caller repairs a failed assertion. Once it holds the permit, the fetch declines to run
-    * (`TokenWallet.Declined`) when the generation is no longer the snapshot's.
+    * the caller repairs a failed assertion. Once it holds the wallet's permit, the fetch declines
+    * to run (`TokenWallet.Declined`) when the generation is no longer the snapshot's. That covers a
+    * switch during the wait for the wallet's permit only: a switch while the fetch waits for a
+    * pipeline permit lets it go out. It is a read, and [[attempt]]'s check before the send, not
+    * this one, keeps a write from going out after a switch.
     */
   private def walletToken(tokenType: String, snapshot: State): F[String] =
     wallet.get(tokenType) {
@@ -415,12 +431,11 @@ private[mediawiki4s] object SessionCore:
   /** Which repairs a request has used. */
   private[session] final case class Repairs(token: Boolean, login: Boolean)
 
-  /** The state of a request between attempts: the credentials of its first attempt, the repairs
-    * used, the failure that surfaces when the next attempt may not run, and the generation of the
-    * login its repair performed, if it did. The credentials print no secret.
+  /** The state of a repaired request between attempts: the repairs used, the failure that surfaces
+    * when the next attempt may not run, and the generation of the login its repair performed, if it
+    * did.
     */
   private[session] final case class Retry(
-      first: Option[Credentials],
       repairs: Repairs,
       failure: Throwable,
       relogged: Option[Long]
