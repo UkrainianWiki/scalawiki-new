@@ -74,6 +74,24 @@ class CookieJarSpec extends AnyFlatSpec with Matchers:
 
   it should "skip what cannot be parsed and what has no name" in {
     set("", "=x", "a=1; Max-Age=abc", "b=2").header(t0) shouldBe Some("b=2")
+    set(";", "b=2").header(t0) shouldBe Some("b=2")
+  }
+
+  it should "skip or store any value, never throw" in {
+    val long = "v" * 10000
+    val values = Seq(";", ";;", "=", "=x", s"long=$long", "ctl=a\u0000b\r\nX-Injected: 1", "c\tx=1")
+    val j = set(values*)
+    j.header(t0) shouldBe Some(s"long=$long")
+    values.foreach(v => noException should be thrownBy jar.updated(Seq(v), t0))
+  }
+
+  it should "keep at most 50 names, keeping the stored ones and skipping new names beyond" in {
+    val full = set((1 to 60).map(i => f"n$i%02d=$i")*)
+    full.cookies.keySet shouldBe (1 to 50).map(i => f"n$i%02d").toSet
+    val next = full.updated(Seq("n01=changed", "extra=1"), t0)
+    next.cookies.keySet shouldBe full.cookies.keySet
+    next.cookies("n01").value shouldBe "changed"
+    full.updated(Seq("n01=; Max-Age=0", "extra=1"), t0).cookies.keySet should contain("extra")
   }
 
   it should "not show a cookie value in toString" in {

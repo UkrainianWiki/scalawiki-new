@@ -2,13 +2,15 @@ package ua.org.wikimedia.mediawiki4s.session
 
 import java.time.Instant
 import java.util.Locale
+import scala.util.Try
 import sttp.model.Uri
 import sttp.model.headers.CookieWithMeta
 
 /** The cookies of one API endpoint. It serves exactly one URL, so it honours only what a MediaWiki
   * session needs: one cookie per name, expiry by `Max-Age` (which wins) or `Expires`, a `Domain`
   * that is the endpoint's host or a parent of it, a `Path` that covers the endpoint's path, and
-  * `Secure`. `toString` names the cookies but never shows a value.
+  * `Secure`. It holds at most `MaxNames` cookies. `toString` names the cookies but never shows a
+  * value.
   */
 private[mediawiki4s] final case class CookieJar private (
     host: String,
@@ -17,21 +19,21 @@ private[mediawiki4s] final case class CookieJar private (
     cookies: Map[String, CookieJar.Stored]
 ):
 
-  /** The jar after the response's `Set-Cookie` values, received at `now`. A value that does not
-    * parse, has no name or does not apply to the endpoint is skipped; one that has expired removes
-    * the cookie of its name.
+  /** The jar after the response's `Set-Cookie` values, received at `now`. Never throws: a value
+    * that does not parse, has no name, holds a control character or does not apply to the endpoint
+    * is skipped, and so is a new name once the jar is full; a value that has expired removes the
+    * cookie of its name.
     */
   def updated(setCookie: Seq[String], now: Instant): CookieJar =
     val live = cookies.filter((_, stored) => stored.liveAt(now))
     copy(cookies = setCookie.foldLeft(live) { (jar, value) =>
-      CookieWithMeta.parse(value) match
-        case Right(c) if c.name.nonEmpty && applies(c) =>
-          val expires =
-            c.maxAge
-              .map(s => now.plusSeconds(s.max(0L).min(CookieJar.MaxAgeLimit)))
-              .orElse(c.expires)
-          if expires.exists(!_.isAfter(now)) then jar - c.name
-          else jar.updated(c.name, CookieJar.Stored(c.value, expires))
+      Try(CookieWithMeta.parse(value)).toOption.flatMap(_.toOption) match
+        case Some(c) if c.name.nonEmpty && printable(c.name) && printable(c.value) && applies(c) =>
+          Try(expiry(c, now)).toOption match
+            case Some(Some(at)) if !at.isAfter(now) => jar - c.name
+            case Some(expires) if jar.contains(c.name) || jar.size < CookieJar.MaxNames =>
+              jar.updated(c.name, CookieJar.Stored(c.value, expires))
+            case _ => jar
         case _ => jar
     })
 
@@ -45,6 +47,15 @@ private[mediawiki4s] final case class CookieJar private (
   override def toString: String =
     val names = cookies.keys.toVector.sorted.mkString(", ")
     s"CookieJar($host, $path, secure = $secure, cookies: $names)"
+
+  /** When the cookie stops being sent: `Max-Age` (capped) wins over `Expires`; `None` for a session
+    * cookie.
+    */
+  private def expiry(c: CookieWithMeta, now: Instant): Option[Instant] =
+    c.maxAge.map(s => now.plusSeconds(s.max(0L).min(CookieJar.MaxAgeLimit))).orElse(c.expires)
+
+  /** No control character, which would break the `Cookie` header or inject another one. */
+  private def printable(text: String): Boolean = text.forall(ch => ch >= ' ' && ch != '\u007f')
 
   private def applies(c: CookieWithMeta): Boolean =
     domainMatches(c.domain.filter(_.nonEmpty)) && pathMatches(c.path.filter(_.nonEmpty)) &&
@@ -65,6 +76,9 @@ private[mediawiki4s] object CookieJar:
     * `Instant` in range.
     */
   private val MaxAgeLimit: Long = 400L * 24 * 60 * 60
+
+  /** The most cookies one jar holds; a MediaWiki session needs a handful. */
+  val MaxNames: Int = 50
 
   /** A cookie's value and the instant from which it is no longer sent. */
   final case class Stored(value: String, expires: Option[Instant]):

@@ -369,13 +369,15 @@ private[mediawiki4s] final class Pipeline[F[_]](
       }
     }
 
-  /** Stores the answer's `Set-Cookie` values, unless the answer came from another host after a
-    * redirect the HTTP client followed.
+  /** Stores the answer's `Set-Cookie` values, unless the HTTP client followed a redirect to another
+    * host. Without a redirect the answer is from the endpoint, whatever request metadata the
+    * backend attached to it.
     */
   private def storeCookies(response: Response[String]): F[Unit] =
     val setCookie = response.headers(HeaderNames.SetCookie)
-    if setCookie.isEmpty || lowerHost(response.request.uri) != lowerHost(config.endpoint) then
-      monad.unit(())
+    val elsewhere =
+      response.history.nonEmpty && lowerHost(response.request.uri) != lowerHost(config.endpoint)
+    if setCookie.isEmpty || elsewhere then monad.unit(())
     else
       val now = Instant.now()
       cookies.modify(jar => (jar.updated(setCookie, now), ()))
