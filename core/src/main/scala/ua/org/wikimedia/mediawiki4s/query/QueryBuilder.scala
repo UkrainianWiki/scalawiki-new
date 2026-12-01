@@ -45,7 +45,10 @@ final class QueryBuilder[F[_], N <: Tuple, V <: Tuple] private[mediawiki4s] (
     */
   def pages: Pager[F, PageResult[RowOf[N, V]]] = run.pages
 
-  /** What each response holds, one response per step, without merging. */
+  /** What each response holds, one response per step, without merging. Its continuations resume
+    * `fragments` only: handed to `pages` or `batches` in the middle of a batch, they would give
+    * partial pages as complete ones.
+    */
   def fragments: Pager[F, PageResult[RowOf[N, V]]] = run.fragments
 
   /** One item per complete batch, with the title map of the same responses. */
@@ -72,7 +75,7 @@ final class QueryBuilder[F[_], N <: Tuple, V <: Tuple] private[mediawiki4s] (
     val labels = modules.map(_.name: String)
     new QueryRun(
       wiki,
-      requests(_),
+      plan(_),
       modules,
       cells => RowOf.build[N, V](labels, cells.map(_.asInstanceOf[AnyRef]).toArray)
     )
@@ -82,22 +85,35 @@ final class QueryBuilder[F[_], N <: Tuple, V <: Tuple] private[mediawiki4s] (
     * generator is one request; an empty explicit page set is none.
     */
   private[mediawiki4s] def requests(limit: Int): Vector[ApiRequest] =
+    plan(limit) match
+      case QueryPlan.Explicit(values, size, request) =>
+        values.grouped(size).map(request).toVector
+      case QueryPlan.Generated(request) => Vector(request)
+
+  /** The page set as the engine cuts it: the deduplicated values with the chunk size for `limit`
+    * and how to build the request of a chunk, or the one request of a generator.
+    */
+  private[mediawiki4s] def plan(limit: Int): QueryPlan =
     val props =
       if modules.isEmpty then Vector.empty else Vector("prop" -> Multi(modules.map(_.name)))
     val rest =
       (if resolveRedirects then Vector("redirects" -> Flag) else Vector.empty) ++
         modules.flatMap(_.params)
     def request(set: Vector[(String, ParamValue)]) = ApiRequest("query", props ++ set ++ rest)
-    def chunked(key: String, values: Seq[String]) =
+    def explicit(key: String, values: Seq[String]) =
       val size = modules.flatMap(_.pageLimit).foldLeft(limit)(_ min _)
-      values.distinct.grouped(size).map(chunk => request(Vector(key -> Multi(chunk)))).toVector
+      QueryPlan.Explicit(
+        values.distinct.toVector,
+        size,
+        chunk => request(Vector(key -> Multi(chunk)))
+      )
     pageSet match
       case PageSet.Unset =>
         throw IllegalArgumentException("no page set: call titles, pageIds, revIds or generator")
-      case PageSet.Titles(values)    => chunked("titles", values)
-      case PageSet.PageIds(values)   => chunked("pageids", values.map(_.toString))
-      case PageSet.RevIds(values)    => chunked("revids", values.map(_.toString))
-      case PageSet.Generated(module) => Vector(request(module.generatorParams))
+      case PageSet.Titles(values)    => explicit("titles", values)
+      case PageSet.PageIds(values)   => explicit("pageids", values.map(_.toString))
+      case PageSet.RevIds(values)    => explicit("revids", values.map(_.toString))
+      case PageSet.Generated(module) => QueryPlan.Generated(request(module.generatorParams))
 
   private def withPageSet(set: PageSet): QueryBuilder[F, N, V] =
     new QueryBuilder(wiki, set, modules, resolveRedirects)

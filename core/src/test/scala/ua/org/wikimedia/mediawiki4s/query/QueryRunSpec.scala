@@ -230,3 +230,149 @@ class QueryRunSpec extends AnyFlatSpec with Matchers:
       .resolve("Main_Page") shouldBe "Example Home"
     backend.assertExhausted()
   }
+
+  private val Key = QueryRun.ChunkKey
+  private val numbered = (1 to 120).map(i => s"T$i")
+
+  /** A response with the pages `titles` (page id = the number in the title) and `extra`. */
+  private def numberedJson(
+      titles: Seq[String],
+      continue: Option[ujson.Obj] = None,
+      alpha: Map[String, Int] = Map.empty
+  ): Reply =
+    val pages = titles.map { t =>
+      val page = ujson.Obj("pageid" -> t.drop(1).toInt, "ns" -> 0, "title" -> t)
+      alpha.get(t).foreach(a => page("alpha") = ujson.Arr(a))
+      page
+    }
+    val body = continue.fold(ujson.Obj("batchcomplete" -> true))(c => ujson.Obj("continue" -> c))
+    body("query") = ujson.Obj("pages" -> pages)
+    Reply.json(ujson.write(body))
+
+  private val alphaParams = Seq("prop" -> "alpha", "alphax" -> "1")
+
+  "A continuation" should "hold the offset of the next chunk at a chunk boundary" in {
+    val (backend, wiki) =
+      setup(q("titles" -> numbered.take(50).mkString("|"))(numberedJson(numbered.take(50))))
+    wiki.query.titles(numbered.take(51)).batches.step(None).next.map(_.params) shouldBe
+      Some(Map(Key -> "50"))
+    backend.assertExhausted()
+  }
+
+  // The limit is varied through a module's pageLimit: a first pager whose chunks hold 20 titles,
+  // then an equal wire query whose chunks hold 50 (the multi-value limit), as when the limit grows.
+  it should "resume from its offset when the chunk size has grown, skipping no title" in {
+    val (backend1, wiki1) = setup(
+      q(alphaParams :+ ("titles" -> numbered.take(20).mkString("|"))*)(
+        numberedJson(numbered.take(20))
+      )
+    )
+    val first = wiki1.query.titles(numbered).prop(counter("alpha", Some(20))).batches.step(None)
+    val saved = first.next.get.params
+    saved shouldBe Map(Key -> "20")
+    backend1.assertExhausted()
+    val (backend2, wiki2) = setup(
+      q(alphaParams :+ ("titles" -> numbered.slice(20, 70).mkString("|"))*)(
+        numberedJson(numbered.slice(20, 70))
+      )
+    )
+    val second =
+      wiki2.query.titles(numbered).prop(counter("alpha")).batches.step(Some(Continuation(saved)))
+    second.items.head.pages.flatMap(_.title) shouldBe numbered.slice(20, 70)
+    second.next.map(_.params) shouldBe Some(Map(Key -> "70"))
+    backend2.assertExhausted()
+  }
+
+  it should "resume a chunk in progress with the same titles under another chunk size" in {
+    val (backend, wiki) = setup(
+      q(
+        alphaParams ++ Seq(
+          "titles" -> numbered.take(50).mkString("|"),
+          "alphacontinue" -> "a1",
+          "continue" -> "||"
+        )*
+      )(numberedJson(numbered.take(50)))
+    )
+    val token = Continuation(Map(Key -> "0:50", "alphacontinue" -> "a1", "continue" -> "||"))
+    val step =
+      wiki.query.titles(numbered).prop(counter("alpha", Some(20))).batches.step(Some(token))
+    step.items.head.pages should have size 50
+    step.next.map(_.params) shouldBe Some(Map(Key -> "50"))
+    backend.assertExhausted()
+  }
+
+  it should "fail inside F for a malformed position and send nothing" in {
+    val (backend, wiki) = setup()
+    for value <- Seq("x", "-1", "9999", "0:0", "40:50") do
+      val pager = wiki.query.titles(numbered.take(51)).batches
+      val e = intercept[IllegalArgumentException](pager.step(Some(Continuation(Map(Key -> value)))))
+      e.getMessage should (include(Key) and include(value))
+    backend.sent shouldBe empty
+  }
+
+  "pages" should "name the page whose decoding failed" in {
+    val picky = new PropModule["picky", Int]:
+      def name: "picky" = "picky"
+      def params: Vector[(String, ParamValue)] = Vector.empty
+      def decode(page: ujson.Obj): Int =
+        if page("title").str == "Example B" then throw new IllegalStateException("bad") else 0
+      def merge(earlier: Int, later: Int): Int = later
+    val titles = Seq("Example A", "Example B", "Example C")
+    val (backend, wiki) =
+      setup(q("prop" -> "picky", "titles" -> titles.mkString("|"))(Reply.json(pagesJson(titles))))
+    val e = intercept[DecodeError](wiki.query.titles(titles).prop(picky).pages.all)
+    e.getMessage should (include("picky") and include("Example B") and not include "Example A")
+    backend.assertExhausted()
+  }
+
+  it should "turn a merge failure into DecodeError" in {
+    val beta = counter("beta")
+    val failing = new PropModule["beta", Vector[Int]]:
+      def name: "beta" = "beta"
+      def params: Vector[(String, ParamValue)] = beta.params
+      def decode(page: ujson.Obj): Vector[Int] = beta.decode(page)
+      def merge(earlier: Vector[Int], later: Vector[Int]): Vector[Int] =
+        throw new IllegalStateException("no merge")
+    val (backend, wiki) = setup(three.take(2)*)
+    val query =
+      wiki.query.titles(Seq("Example A", "Example B")).prop(counter("alpha")).prop(failing)
+    intercept[DecodeError](query.pages.all).getMessage should include("merge")
+    backend.assertExhausted()
+  }
+
+  it should "finish a chunk's prop continuation before the next chunk starts" in {
+    val chunk = numbered.take(50)
+    val titles = alphaParams :+ ("titles" -> chunk.mkString("|"))
+    val (backend, wiki) = setup(
+      q(titles*)(
+        numberedJson(
+          chunk,
+          Some(ujson.Obj("alphacontinue" -> "a1", "continue" -> "||")),
+          Map("T1" -> 1)
+        )
+      ),
+      q(titles ++ Seq("alphacontinue" -> "a1", "continue" -> "||")*)(
+        numberedJson(chunk, alpha = Map("T1" -> 2, "T50" -> 50))
+      ),
+      q(alphaParams :+ ("titles" -> "T51")*)(numberedJson(Seq("T51"), alpha = Map("T51" -> 51)))
+    )
+    val r = wiki.query.titles(numbered.take(51)).prop(counter("alpha")).pages.all
+    r.flatMap(_.title) shouldBe numbered.take(51)
+    val alphas = r.collect { case Found(_, _, t, p, _) if p.alpha.nonEmpty => t -> p.alpha }
+    alphas shouldBe Vector("T1" -> Vector(1, 2), "T50" -> Vector(50), "T51" -> Vector(51))
+    backend.assertExhausted()
+  }
+
+  it should "read a response with continue and no pages as no pages so far" in {
+    val (backend, wiki) = setup(
+      q("generator" -> "links", "gpllimit" -> "max", "prop" -> "alpha", "alphax" -> "1")(
+        Reply.json(
+          """{"continue":{"gplcontinue":"1|0|Example_C","continue":"gplcontinue||"},"query":{}}"""
+        )
+      ),
+      allMissing(1)
+    )
+    wiki.query.generator(links).prop(counter("alpha")).pages.all shouldBe
+      Vector(Missing(Some("Example C"), None))
+    backend.assertExhausted()
+  }
