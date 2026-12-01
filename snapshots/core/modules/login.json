@@ -1,0 +1,43 @@
+{
+  "classname": "MediaWiki\\Api\\ApiLogin",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "login",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "name",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "password",
+      "required": false,
+      "sensitive": true,
+      "type": "password"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "domain",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "token",
+      "required": false,
+      "sensitive": true,
+      "type": "string"
+    }
+  ],
+  "path": "login",
+  "prefix": "lg",
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

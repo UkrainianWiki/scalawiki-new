@@ -1,0 +1,106 @@
+{
+  "classname": "MediaWiki\\Api\\ApiStashEdit",
+  "group": "action",
+  "internal": true,
+  "mustbeposted": true,
+  "name": "stashedit",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "title",
+      "required": true,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "section",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "sectiontitle",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "text",
+      "required": false,
+      "type": "text"
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "stashedtexthash",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "",
+      "index": 6,
+      "multi": false,
+      "name": "summary",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "contentmodel",
+      "required": true,
+      "type": [
+        "css",
+        "javascript",
+        "json",
+        "text",
+        "unknown",
+        "wikitext"
+      ]
+    },
+    {
+      "index": 8,
+      "multi": false,
+      "name": "contentformat",
+      "required": true,
+      "type": [
+        "application/json",
+        "application/octet-stream",
+        "application/unknown",
+        "application/x-binary",
+        "text/css",
+        "text/javascript",
+        "text/plain",
+        "text/unknown",
+        "text/x-wiki",
+        "unknown/unknown"
+      ]
+    },
+    {
+      "index": 9,
+      "multi": false,
+      "name": "baserevid",
+      "required": true,
+      "type": "integer"
+    },
+    {
+      "index": 10,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "csrf",
+      "type": "string"
+    }
+  ],
+  "path": "stashedit",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

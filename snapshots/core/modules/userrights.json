@@ -1,0 +1,107 @@
+{
+  "classname": "MediaWiki\\Api\\ApiUserrights",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "userrights",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "user",
+      "required": false,
+      "subtypes": [
+        "name",
+        "id"
+      ],
+      "type": "user"
+    },
+    {
+      "deprecated": true,
+      "index": 2,
+      "multi": false,
+      "name": "userid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "highlimit": 500,
+      "index": 3,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "add",
+      "required": false,
+      "type": [
+        "bot",
+        "bureaucrat",
+        "interface-admin",
+        "suppress",
+        "sysop"
+      ]
+    },
+    {
+      "allowsduplicates": true,
+      "default": "infinite",
+      "highlimit": 500,
+      "index": 4,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "expiry",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "highlimit": 500,
+      "index": 5,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "remove",
+      "required": false,
+      "type": [
+        "bot",
+        "bureaucrat",
+        "interface-admin",
+        "suppress",
+        "sysop"
+      ]
+    },
+    {
+      "default": "",
+      "index": 6,
+      "multi": false,
+      "name": "reason",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "userrights",
+      "type": "string"
+    },
+    {
+      "highlimit": 500,
+      "index": 8,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "tags",
+      "required": false,
+      "type": []
+    },
+    {
+      "index": 9,
+      "multi": false,
+      "name": "watchuser",
+      "required": false,
+      "type": "boolean"
+    }
+  ],
+  "path": "userrights",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

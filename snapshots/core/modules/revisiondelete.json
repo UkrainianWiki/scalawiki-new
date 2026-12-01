@@ -1,0 +1,106 @@
+{
+  "classname": "MediaWiki\\Api\\ApiRevisionDelete",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "revisiondelete",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "type",
+      "required": true,
+      "type": [
+        "archive",
+        "filearchive",
+        "logging",
+        "oldimage",
+        "revision"
+      ]
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "target",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "highlimit": 500,
+      "index": 3,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "ids",
+      "required": true,
+      "type": "string"
+    },
+    {
+      "highlimit": 500,
+      "index": 4,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "hide",
+      "required": false,
+      "type": [
+        "comment",
+        "content",
+        "user"
+      ]
+    },
+    {
+      "highlimit": 500,
+      "index": 5,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "show",
+      "required": false,
+      "type": [
+        "comment",
+        "content",
+        "user"
+      ]
+    },
+    {
+      "default": "nochange",
+      "index": 6,
+      "multi": false,
+      "name": "suppress",
+      "required": false,
+      "type": [
+        "no",
+        "nochange",
+        "yes"
+      ]
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "reason",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "highlimit": 500,
+      "index": 8,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "tags",
+      "required": false,
+      "type": []
+    },
+    {
+      "index": 9,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "csrf",
+      "type": "string"
+    }
+  ],
+  "path": "revisiondelete",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

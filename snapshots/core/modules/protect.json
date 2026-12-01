@@ -1,0 +1,102 @@
+{
+  "classname": "MediaWiki\\Api\\ApiProtect",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "protect",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "title",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "pageid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "highlimit": 500,
+      "index": 3,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "protections",
+      "required": true,
+      "type": "string"
+    },
+    {
+      "allowsduplicates": true,
+      "default": "infinite",
+      "highlimit": 500,
+      "index": 4,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "expiry",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "",
+      "index": 5,
+      "multi": false,
+      "name": "reason",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "highlimit": 500,
+      "index": 6,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "tags",
+      "required": false,
+      "type": []
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "cascade",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "deprecated": true,
+      "index": 8,
+      "multi": false,
+      "name": "watch",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "default": "preferences",
+      "index": 9,
+      "multi": false,
+      "name": "watchlist",
+      "required": false,
+      "type": [
+        "nochange",
+        "preferences",
+        "unwatch",
+        "watch"
+      ]
+    },
+    {
+      "index": 10,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "csrf",
+      "type": "string"
+    }
+  ],
+  "path": "protect",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

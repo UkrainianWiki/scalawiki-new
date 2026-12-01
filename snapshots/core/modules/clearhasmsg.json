@@ -1,0 +1,13 @@
+{
+  "classname": "MediaWiki\\Api\\ApiClearHasMsg",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "clearhasmsg",
+  "parameters": [],
+  "path": "clearhasmsg",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

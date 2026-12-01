@@ -1,0 +1,65 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryLinks",
+  "generator": true,
+  "group": "prop",
+  "name": "templates",
+  "parameters": [
+    {
+      "allspecifier": "*",
+      "extranamespaces": [
+        -2,
+        -1
+      ],
+      "highlimit": 500,
+      "index": 1,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "namespace",
+      "required": false,
+      "type": "namespace"
+    },
+    {
+      "default": 10,
+      "highmax": 5000,
+      "index": 2,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "highlimit": 500,
+      "index": 4,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "templates",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "ascending",
+      "index": 5,
+      "multi": false,
+      "name": "dir",
+      "required": false,
+      "type": [
+        "ascending",
+        "descending"
+      ]
+    }
+  ],
+  "path": "query+templates",
+  "prefix": "tl",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

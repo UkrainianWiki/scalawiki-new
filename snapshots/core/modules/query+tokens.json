@@ -1,0 +1,30 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryTokens",
+  "group": "meta",
+  "name": "tokens",
+  "parameters": [
+    {
+      "allspecifier": "*",
+      "default": "csrf",
+      "highlimit": 500,
+      "index": 1,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "type",
+      "required": false,
+      "type": [
+        "createaccount",
+        "csrf",
+        "login",
+        "patrol",
+        "rollback",
+        "userrights",
+        "watch"
+      ]
+    }
+  ],
+  "path": "query+tokens",
+  "prefix": "",
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

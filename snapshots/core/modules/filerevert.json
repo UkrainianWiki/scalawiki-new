@@ -1,0 +1,45 @@
+{
+  "classname": "MediaWiki\\Api\\ApiFileRevert",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "filerevert",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "filename",
+      "required": true,
+      "type": "string"
+    },
+    {
+      "default": "",
+      "index": 2,
+      "multi": false,
+      "name": "comment",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "archivename",
+      "required": true,
+      "type": "string"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "csrf",
+      "type": "string"
+    }
+  ],
+  "path": "filerevert",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

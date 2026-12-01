@@ -1,0 +1,102 @@
+{
+  "classname": "MediaWiki\\Api\\ApiMove",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "move",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "from",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "fromid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "to",
+      "required": true,
+      "type": "string"
+    },
+    {
+      "default": "",
+      "index": 4,
+      "multi": false,
+      "name": "reason",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "movetalk",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "movesubpages",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "noredirect",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "default": "preferences",
+      "index": 8,
+      "multi": false,
+      "name": "watchlist",
+      "required": false,
+      "type": [
+        "nochange",
+        "preferences",
+        "unwatch",
+        "watch"
+      ]
+    },
+    {
+      "index": 9,
+      "multi": false,
+      "name": "ignorewarnings",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "highlimit": 500,
+      "index": 10,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "tags",
+      "required": false,
+      "type": []
+    },
+    {
+      "index": 11,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "csrf",
+      "type": "string"
+    }
+  ],
+  "path": "move",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

@@ -28,6 +28,7 @@ lazy val core = project
     // sbt forbids core(test) -> testkit -> core, so core's tests compile the kit's sources
     Test / unmanagedSourceDirectories +=
       (ThisBuild / baseDirectory).value / "testkit" / "src" / "main" / "scala",
+    Test / unmanagedResourceDirectories += (ThisBuild / baseDirectory).value / "snapshots",
     libraryDependencies ++= Seq(
       "com.softwaremill.sttp.client4" %% "core" % SttpVersion,
       "com.softwaremill.sttp.client4" %% "upickle" % SttpVersion,
@@ -81,9 +82,29 @@ lazy val pekko = project
     )
   )
 
+// Unpublished generator of request-parameter classes from the paraminfo snapshots in snapshots/.
+lazy val codegen = project
+  .in(file("codegen"))
+  .settings(
+    name := "mediawiki4s-codegen",
+    publish / skip := true,
+    Compile / mainClass := Some("ua.org.wikimedia.mediawiki4s.codegen.Main"),
+    Compile / run / fork := true,
+    Compile / run / baseDirectory := (ThisBuild / baseDirectory).value,
+    Test / unmanagedResourceDirectories += (ThisBuild / baseDirectory).value / "snapshots",
+    libraryDependencies ++= Seq(
+      "com.lihaoyi" %% "ujson" % "4.4.1",
+      "com.softwaremill.sttp.client4" %% "core" % SttpVersion,
+      "org.scalatest" %% "scalatest" % ScalaTestVersion % Test
+    )
+  )
+
+// sbt "snapshotParamInfo core" records snapshots/core from its source (see snapshots/core/set.json).
+addCommandAlias("snapshotParamInfo", "codegen/run snapshot")
+
 lazy val root = project
   .in(file("."))
-  .aggregate(core, testkit, cats, zio, pekko)
+  .aggregate(core, testkit, cats, zio, pekko, codegen)
   .settings(publish / skip := true)
 
 // Extract dependency source jars to target/dep-sources/ as plain .scala/.java files.

@@ -1,0 +1,22 @@
+{
+  "classname": "MediaWiki\\Api\\ApiLogout",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "logout",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "csrf",
+      "type": "string"
+    }
+  ],
+  "path": "logout",
+  "prefix": "",
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

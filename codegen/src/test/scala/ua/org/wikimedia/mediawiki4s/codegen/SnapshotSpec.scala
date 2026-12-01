@@ -1,0 +1,287 @@
+package ua.org.wikimedia.mediawiki4s.codegen
+
+import java.nio.charset.StandardCharsets
+import java.nio.file.{Files, Path}
+import java.time.LocalDate
+
+import org.scalatest.BeforeAndAfterAll
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
+
+import scala.jdk.CollectionConverters.*
+
+class SnapshotSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll:
+
+  private val raw =
+    """{"name":"samples","classname":"X","path":"query+samples","group":"list","prefix":"sm","source":"MediaWiki","sourcename":"MediaWiki","licensetag":"GPL-2.0-or-later","licenselink":"//localhost:8080/index.php/Special:Version/License/MediaWiki","readrights":true,"generator":true,"dynamicparameters":"Help text.","newmodulekey":1,"helpurls":["https://example.org/help"],"parameters":[{"index":2,"name":"limit","type":"limit","required":false,"default":10,"multi":false,"min":1,"max":500,"highmax":5000,"maxbytes":255,"maxchars":100},{"index":1,"name":"prop","type":["ids","title"],"required":false,"multi":true,"lowlimit":50,"highlimit":500,"limit":50,"info":[{"name":"x"}],"newparamkey":true}],"templatedparameters":[{"index":3,"name":"contentformat-{slot}","templatevars":{"slot":"slots"},"type":["text/x-wiki"],"required":false,"multi":false}]}"""
+
+  private val config = SetConfig(
+    name = "core",
+    source = "stock-container",
+    mediawiki = Some("1.43"),
+    moduleSources = Vector("MediaWiki"),
+    pkg = "example.generated",
+    output = "out/main",
+    testOutput = "out/test",
+    registry = "ModuleRegistry"
+  )
+
+  private def other: ujson.Value =
+    val module = ujson.read(raw)
+    module("path") = "query+other"
+    module("name") = "other"
+    module("source") = "Example"
+    module
+
+  private val tempDirs = scala.collection.mutable.ArrayBuffer.empty[Path]
+
+  private def tempDir(): Path =
+    val dir = Files.createTempDirectory("snapshot-spec")
+    tempDirs += dir
+    dir
+
+  override protected def afterAll(): Unit =
+    def delete(path: Path): Unit =
+      if Files.isDirectory(path) then Files.list(path).iterator().asScala.toList.foreach(delete)
+      Files.delete(path)
+    tempDirs.foreach(delete)
+
+  private def listing(dir: Path): Vector[String] =
+    if !Files.exists(dir) then Vector.empty
+    else Files.list(dir).iterator().asScala.map(_.getFileName.toString).toVector.sorted
+
+  private def manifest(dir: Path): ujson.Value =
+    ujson.read(Files.readString(dir.resolve("manifest.json"), StandardCharsets.UTF_8))
+
+  "normalise" should "keep the listed keys, sorted, and drop help text and the session limit" in {
+    val (kept, _) = Snapshot.normalise(ujson.read(raw))
+    kept.value.keys.toVector shouldBe Vector(
+      "classname",
+      "dynamicparameters",
+      "generator",
+      "group",
+      "name",
+      "parameters",
+      "path",
+      "prefix",
+      "readrights",
+      "source",
+      "templatedparameters"
+    )
+    kept("dynamicparameters") shouldBe ujson.True
+    kept("parameters")(1).obj.keys.toVector shouldBe Vector(
+      "highlimit",
+      "index",
+      "lowlimit",
+      "multi",
+      "name",
+      "required",
+      "type"
+    )
+    Snapshot.render(kept) should not include "\"limit\":"
+  }
+
+  it should "report keys it does not know" in {
+    val (_, reported) = Snapshot.normalise(ujson.read(raw))
+    reported shouldBe Vector("module:newmodulekey", "parameter:newparamkey")
+  }
+
+  "render" should "be stable, indented by two spaces, in UTF-8, with a final newline" in {
+    Snapshot.render(ujson.read("""{"b":"é","a":[1]}""")) shouldBe
+      "{\n  \"a\": [\n    1\n  ],\n  \"b\": \"é\"\n}\n"
+  }
+
+  it should "sort the keys of nested objects" in {
+    Snapshot.render(ujson.read("""{"z":{"b":1,"a":2},"y":[{"d":1,"c":2}]}""")) shouldBe
+      Snapshot.render(ujson.read("""{"y":[{"c":2,"d":1}],"z":{"a":2,"b":1}}"""))
+  }
+
+  "write" should "write one file per module of a listed source, and a manifest" in {
+    val dir = tempDir()
+    val changed = Snapshot.write(
+      dir,
+      config,
+      "1.43.5",
+      Seq(ujson.read(raw), other),
+      LocalDate.parse("2026-11-30")
+    )
+    changed shouldBe true
+    listing(dir.resolve("modules")) shouldBe Vector("query+samples.json")
+    val m = manifest(dir)
+    m("modules").arr.map(_.str) shouldBe Vector("query+samples")
+    m("mediawiki").str shouldBe "1.43.5"
+    m("source").str shouldBe "stock-container"
+    m("date").str shouldBe "2026-11-30"
+    m("droppedKeys").arr.map(_.str) shouldBe Vector("module:newmodulekey", "parameter:newparamkey")
+  }
+
+  it should "leave the tree untouched when nothing changed, whatever the date" in {
+    val dir = tempDir()
+    Snapshot.write(
+      dir,
+      config,
+      "1.43.5",
+      Seq(ujson.read(raw), other),
+      LocalDate.parse("2026-11-30")
+    )
+    val again =
+      Snapshot.write(
+        dir,
+        config,
+        "1.43.5",
+        Seq(ujson.read(raw), other),
+        LocalDate.parse("2026-12-07")
+      )
+    again shouldBe false
+    manifest(dir)("date").str shouldBe "2026-11-30"
+  }
+
+  it should "remove the file of a module the crawl no longer has" in {
+    val dir = tempDir()
+    Snapshot.write(dir, config, "1.43.5", Seq(ujson.read(raw)), LocalDate.parse("2026-11-30"))
+    val removed = Snapshot.write(dir, config, "1.43.5", Seq.empty, LocalDate.parse("2026-12-07"))
+    removed shouldBe true
+    listing(dir.resolve("modules")) shouldBe Vector.empty
+    val m = manifest(dir)
+    m("modules").arr shouldBe empty
+    m("date").str shouldBe "2026-12-07"
+  }
+
+  it should "report unknown keys only of the modules it keeps" in {
+    val dir = tempDir()
+    val unlisted = other
+    unlisted("unlistedkey") = 1
+    Snapshot.write(dir, config, "1.43.5", Seq(unlisted), LocalDate.parse("2026-11-30"))
+    manifest(dir)("droppedKeys").arr shouldBe empty
+  }
+
+  private def withPath(path: String): ujson.Value =
+    val module = ujson.read(raw)
+    module("path") = path
+    module
+
+  private def rejects(modules: Seq[ujson.Value], mention: String): Unit =
+    val dir = tempDir()
+    val parent = dir.getParent
+    val before = listing(parent)
+    val thrown = intercept[IllegalArgumentException] {
+      Snapshot.write(dir, config, "1.43.5", modules, LocalDate.parse("2026-11-30"))
+    }
+    thrown.getMessage should include(mention)
+    listing(dir) shouldBe Vector.empty
+    listing(parent) shouldBe before
+
+  it should "refuse a path that could leave modules/, before writing anything" in {
+    rejects(Seq(ujson.read(raw), withPath("../x")), "../x")
+    rejects(Seq(ujson.read(raw), withPath("a/b")), "a/b")
+    rejects(Seq(ujson.read(raw), withPath("")), "path")
+  }
+
+  it should "refuse two kept modules with one path, before writing anything" in {
+    rejects(Seq(ujson.read(raw), ujson.read(raw)), "query+samples")
+  }
+
+  it should "leave other entries of modules/ alone" in {
+    val dir = tempDir()
+    Snapshot.write(dir, config, "1.43.5", Seq(ujson.read(raw)), LocalDate.parse("2026-11-30"))
+    val modules = dir.resolve("modules")
+    Files.writeString(modules.resolve("keep.txt"), "keep")
+    Files.createDirectories(modules.resolve("notes"))
+    Files.writeString(modules.resolve("notes").resolve("a.json"), "{}")
+    val again =
+      Snapshot.write(dir, config, "1.43.5", Seq(ujson.read(raw)), LocalDate.parse("2026-12-07"))
+    again shouldBe false
+    listing(modules) shouldBe Vector("keep.txt", "notes", "query+samples.json")
+    listing(modules.resolve("notes")) shouldBe Vector("a.json")
+  }
+
+  "read" should "fail on a number outside Int range, naming the module and the key" in {
+    val dir = tempDir()
+    val module = ujson.read(raw)
+    module("parameters")(1)("lowlimit") = 3000000000L
+    Files.createDirectories(dir.resolve("modules"))
+    Files.writeString(dir.resolve("set.json"), setJson)
+    Files.writeString(dir.resolve("modules").resolve("query+samples.json"), Snapshot.render(module))
+    Files.writeString(
+      dir.resolve("manifest.json"),
+      """{"date":"2026-11-30","droppedKeys":[],"mediawiki":"1.43.5","modules":["query+samples"],"set":"x","source":"s"}"""
+    )
+    val thrown = intercept[IllegalArgumentException](Snapshot.read(dir))
+    thrown.getMessage should (include("query+samples") and include("lowlimit"))
+  }
+
+  private val setJson =
+    """{"moduleSources":["MediaWiki"],"output":"o","package":"p","registry":"R","source":"stock-container","testOutput":"t"}"""
+
+  "read" should "give modules by path and parameters by index" in {
+    val dir = tempDir()
+    // set.json is hand-kept, so a crawl does not write it; read needs it beside the crawl's files
+    Files.writeString(
+      dir.resolve("set.json"),
+      """{"moduleSources":["MediaWiki"],"output":"o","package":"p","registry":"R","source":"stock-container","testOutput":"t"}"""
+    )
+    Snapshot.write(
+      dir,
+      config,
+      "1.43.5",
+      Seq(ujson.read(raw), other),
+      LocalDate.parse("2026-11-30")
+    )
+    val set = Snapshot.read(dir)
+    set.config.mediawiki shouldBe None
+    set.modules.map(_.path) shouldBe Vector("query+samples")
+    val m = set.modules.head
+    m.parameters.map(_.name) shouldBe Vector("prop", "limit")
+    (
+      m.parameters(0).typeName,
+      m.parameters(0).values,
+      m.parameters(0).lowLimit,
+      m.parameters(0).highLimit
+    ) shouldBe ("enum", Vector("ids", "title"), Some(50), Some(500))
+    (m.parameters(1).max, m.parameters(1).highMax, m.parameters(1).default) shouldBe
+      (Some(500L), Some(5000L), Some("10"))
+    (m.parameters(1).maxBytes, m.parameters(1).maxChars) shouldBe (Some(255), Some(100))
+    m.templated.head.templateVars shouldBe Vector("slot")
+    (m.generator, m.dynamicParameters, m.internal) shouldBe (true, true, false)
+    set.manifest.date shouldBe LocalDate.parse("2026-11-30")
+    set.manifest.modules shouldBe Vector("query+samples")
+  }
+
+  "readConfig" should "read set.json, taking the set's name from the directory" in {
+    val dir = tempDir().resolve("demo")
+    Files.createDirectories(dir)
+    Files.writeString(
+      dir.resolve("set.json"),
+      """{"mediawiki":"1.43","moduleSources":["MediaWiki"],"output":"o","package":"p.q","registry":"R","source":"stock-container","testOutput":"t"}"""
+    )
+    Snapshot.readConfig(dir) shouldBe SetConfig(
+      "demo",
+      "stock-container",
+      Some("1.43"),
+      Vector("MediaWiki"),
+      "p.q",
+      "o",
+      "t",
+      "R"
+    )
+  }
+
+  "the recorded core set" should "read, with one file per listed module, named by its path" in {
+    val dir = Path.of(getClass.getResource("/core/set.json").toURI).getParent
+    val set = Snapshot.read(dir)
+    val files = listing(dir.resolve("modules")).filter(_.endsWith(".json"))
+    val paths = files.map(_.stripSuffix(".json")).sorted
+    set.manifest.modules shouldBe paths
+    set.modules.map(_.path) shouldBe paths
+    files.foreach { file =>
+      val module = ujson.read(Files.readString(dir.resolve("modules").resolve(file)))
+      s"${module("path").str}.json" shouldBe file
+    }
+    set.manifest.modules should contain allOf (
+      "main",
+      "query",
+      "edit",
+      "upload",
+      "query+categorymembers"
+    )
+  }

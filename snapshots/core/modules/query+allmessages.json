@@ -1,0 +1,118 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryAllMessages",
+  "group": "meta",
+  "name": "allmessages",
+  "parameters": [
+    {
+      "default": "*",
+      "highlimit": 500,
+      "index": 1,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "messages",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "highlimit": 500,
+      "index": 2,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "default"
+      ]
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "enableparser",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "nocontent",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "includelocal",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "allowsduplicates": true,
+      "highlimit": 500,
+      "index": 6,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "args",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "filter",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "all",
+      "index": 8,
+      "multi": false,
+      "name": "customised",
+      "required": false,
+      "type": [
+        "all",
+        "modified",
+        "unmodified"
+      ]
+    },
+    {
+      "index": 9,
+      "multi": false,
+      "name": "lang",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 10,
+      "multi": false,
+      "name": "from",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 11,
+      "multi": false,
+      "name": "to",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 12,
+      "multi": false,
+      "name": "title",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 13,
+      "multi": false,
+      "name": "prefix",
+      "required": false,
+      "type": "string"
+    }
+  ],
+  "path": "query+allmessages",
+  "prefix": "am",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

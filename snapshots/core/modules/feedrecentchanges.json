@@ -1,0 +1,147 @@
+{
+  "classname": "MediaWiki\\Api\\ApiFeedRecentChanges",
+  "group": "action",
+  "name": "feedrecentchanges",
+  "parameters": [
+    {
+      "default": "rss",
+      "index": 1,
+      "multi": false,
+      "name": "feedformat",
+      "required": false,
+      "type": [
+        "atom",
+        "rss"
+      ]
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "namespace",
+      "required": false,
+      "type": "namespace"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "invert",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "associated",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "default": 7,
+      "index": 5,
+      "min": 1,
+      "multi": false,
+      "name": "days",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "default": 50,
+      "index": 6,
+      "max": 50,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "from",
+      "required": false,
+      "type": "timestamp"
+    },
+    {
+      "index": 8,
+      "multi": false,
+      "name": "hideminor",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 9,
+      "multi": false,
+      "name": "hidebots",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 10,
+      "multi": false,
+      "name": "hideanons",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 11,
+      "multi": false,
+      "name": "hideliu",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 12,
+      "multi": false,
+      "name": "hidepatrolled",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 13,
+      "multi": false,
+      "name": "hidemyself",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 14,
+      "multi": false,
+      "name": "hidecategorization",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 15,
+      "multi": false,
+      "name": "tagfilter",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 16,
+      "multi": false,
+      "name": "inverttags",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 17,
+      "multi": false,
+      "name": "target",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 18,
+      "multi": false,
+      "name": "showlinkedto",
+      "required": false,
+      "type": "boolean"
+    }
+  ],
+  "path": "feedrecentchanges",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

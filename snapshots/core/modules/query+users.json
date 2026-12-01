@@ -1,0 +1,58 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryUsers",
+  "group": "list",
+  "name": "users",
+  "parameters": [
+    {
+      "highlimit": 500,
+      "index": 1,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "blockinfo",
+        "cancreate",
+        "centralids",
+        "editcount",
+        "emailable",
+        "gender",
+        "groupmemberships",
+        "groups",
+        "implicitgroups",
+        "registration",
+        "rights"
+      ]
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "attachedwiki",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "highlimit": 500,
+      "index": 3,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "users",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "highlimit": 500,
+      "index": 4,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "userids",
+      "required": false,
+      "type": "integer"
+    }
+  ],
+  "path": "query+users",
+  "prefix": "us",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

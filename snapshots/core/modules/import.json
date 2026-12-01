@@ -1,0 +1,102 @@
+{
+  "classname": "MediaWiki\\Api\\ApiImport",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "import",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "summary",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "xml",
+      "required": false,
+      "type": "upload"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "interwikiprefix",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "interwikisource",
+      "required": false,
+      "type": []
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "interwikipage",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "fullhistory",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "templates",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 8,
+      "multi": false,
+      "name": "namespace",
+      "required": false,
+      "type": "namespace"
+    },
+    {
+      "index": 9,
+      "multi": false,
+      "name": "assignknownusers",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 10,
+      "multi": false,
+      "name": "rootpage",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "highlimit": 500,
+      "index": 11,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "tags",
+      "required": false,
+      "type": []
+    },
+    {
+      "index": 12,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "csrf",
+      "type": "string"
+    }
+  ],
+  "path": "import",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

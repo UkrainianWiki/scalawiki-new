@@ -1,0 +1,170 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryCategoryMembers",
+  "generator": true,
+  "group": "list",
+  "name": "categorymembers",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "title",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "pageid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "default": "ids|title",
+      "highlimit": 500,
+      "index": 3,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "ids",
+        "sortkey",
+        "sortkeyprefix",
+        "timestamp",
+        "title",
+        "type"
+      ]
+    },
+    {
+      "allspecifier": "*",
+      "highlimit": 500,
+      "index": 4,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "namespace",
+      "required": false,
+      "type": "namespace"
+    },
+    {
+      "default": "page|subcat|file",
+      "highlimit": 500,
+      "index": 5,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "type",
+      "required": false,
+      "type": [
+        "file",
+        "page",
+        "subcat"
+      ]
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": 10,
+      "highmax": 5000,
+      "index": 7,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    },
+    {
+      "default": "sortkey",
+      "index": 8,
+      "multi": false,
+      "name": "sort",
+      "required": false,
+      "type": [
+        "sortkey",
+        "timestamp"
+      ]
+    },
+    {
+      "default": "ascending",
+      "index": 9,
+      "multi": false,
+      "name": "dir",
+      "required": false,
+      "type": [
+        "asc",
+        "ascending",
+        "desc",
+        "descending",
+        "newer",
+        "older"
+      ]
+    },
+    {
+      "index": 10,
+      "multi": false,
+      "name": "start",
+      "required": false,
+      "type": "timestamp"
+    },
+    {
+      "index": 11,
+      "multi": false,
+      "name": "end",
+      "required": false,
+      "type": "timestamp"
+    },
+    {
+      "index": 12,
+      "multi": false,
+      "name": "starthexsortkey",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 13,
+      "multi": false,
+      "name": "endhexsortkey",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 14,
+      "multi": false,
+      "name": "startsortkeyprefix",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 15,
+      "multi": false,
+      "name": "endsortkeyprefix",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "deprecated": true,
+      "index": 16,
+      "multi": false,
+      "name": "startsortkey",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "deprecated": true,
+      "index": 17,
+      "multi": false,
+      "name": "endsortkey",
+      "required": false,
+      "type": "string"
+    }
+  ],
+  "path": "query+categorymembers",
+  "prefix": "cm",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

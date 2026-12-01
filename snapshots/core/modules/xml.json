@@ -1,0 +1,26 @@
+{
+  "classname": "MediaWiki\\Api\\ApiFormatXml",
+  "group": "format",
+  "name": "xml",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "xslt",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "includexmlnamespace",
+      "required": false,
+      "type": "boolean"
+    }
+  ],
+  "path": "xml",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

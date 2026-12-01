@@ -1,0 +1,153 @@
+{
+  "classname": "MediaWiki\\Api\\ApiBlock",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "block",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "user",
+      "required": false,
+      "subtypes": [
+        "name",
+        "ip",
+        "temp",
+        "cidr",
+        "id"
+      ],
+      "type": "user"
+    },
+    {
+      "deprecated": true,
+      "index": 2,
+      "multi": false,
+      "name": "userid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "default": "never",
+      "index": 3,
+      "multi": false,
+      "name": "expiry",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "",
+      "index": 4,
+      "multi": false,
+      "name": "reason",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "anononly",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "nocreate",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "autoblock",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 8,
+      "multi": false,
+      "name": "noemail",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 9,
+      "multi": false,
+      "name": "hidename",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 10,
+      "multi": false,
+      "name": "allowusertalk",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 11,
+      "multi": false,
+      "name": "reblock",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 12,
+      "multi": false,
+      "name": "watchuser",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "highlimit": 500,
+      "index": 13,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "tags",
+      "required": false,
+      "type": []
+    },
+    {
+      "index": 14,
+      "multi": false,
+      "name": "partial",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "highlimit": 10,
+      "index": 15,
+      "lowlimit": 10,
+      "multi": true,
+      "mustExist": true,
+      "name": "pagerestrictions",
+      "required": false,
+      "type": "title"
+    },
+    {
+      "allspecifier": "*",
+      "highlimit": 500,
+      "index": 16,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "namespacerestrictions",
+      "required": false,
+      "type": "namespace"
+    },
+    {
+      "index": 17,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "csrf",
+      "type": "string"
+    }
+  ],
+  "path": "block",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

@@ -1,0 +1,83 @@
+{
+  "classname": "MediaWiki\\Api\\ApiOptions",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "options",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "reset",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "default": "all",
+      "highlimit": 500,
+      "index": 2,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "resetkinds",
+      "required": false,
+      "type": [
+        "all",
+        "registered",
+        "registered-checkmatrix",
+        "registered-multiselect",
+        "special",
+        "unused",
+        "userjs"
+      ]
+    },
+    {
+      "highlimit": 500,
+      "index": 3,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "change",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "optionname",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "optionvalue",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "ignore",
+      "index": 6,
+      "multi": false,
+      "name": "global",
+      "required": false,
+      "type": [
+        "ignore",
+        "override",
+        "update"
+      ]
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "csrf",
+      "type": "string"
+    }
+  ],
+  "path": "options",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

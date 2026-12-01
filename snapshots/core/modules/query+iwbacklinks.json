@@ -1,0 +1,69 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryIWBacklinks",
+  "generator": true,
+  "group": "list",
+  "name": "iwbacklinks",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "prefix",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "title",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": 10,
+      "highmax": 5000,
+      "index": 4,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    },
+    {
+      "default": "",
+      "highlimit": 500,
+      "index": 5,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "iwprefix",
+        "iwtitle"
+      ]
+    },
+    {
+      "default": "ascending",
+      "index": 6,
+      "multi": false,
+      "name": "dir",
+      "required": false,
+      "type": [
+        "ascending",
+        "descending"
+      ]
+    }
+  ],
+  "path": "query+iwbacklinks",
+  "prefix": "iwbl",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

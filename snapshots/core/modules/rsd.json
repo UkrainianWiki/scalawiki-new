@@ -1,0 +1,10 @@
+{
+  "classname": "MediaWiki\\Api\\ApiRsd",
+  "group": "action",
+  "name": "rsd",
+  "parameters": [],
+  "path": "rsd",
+  "prefix": "",
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

@@ -1,0 +1,362 @@
+{
+  "classname": "MediaWiki\\Api\\ApiComparePages",
+  "group": "action",
+  "name": "compare",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "fromtitle",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "fromid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "fromrev",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "highlimit": 500,
+      "index": 4,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "fromslots",
+      "required": false,
+      "type": [
+        "main"
+      ]
+    },
+    {
+      "index": 9,
+      "multi": false,
+      "name": "frompst",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "deprecated": true,
+      "index": 10,
+      "multi": false,
+      "name": "fromtext",
+      "required": false,
+      "type": "text"
+    },
+    {
+      "deprecated": true,
+      "index": 11,
+      "multi": false,
+      "name": "fromcontentformat",
+      "required": false,
+      "type": [
+        "application/json",
+        "application/octet-stream",
+        "application/unknown",
+        "application/x-binary",
+        "text/css",
+        "text/javascript",
+        "text/plain",
+        "text/unknown",
+        "text/x-wiki",
+        "unknown/unknown"
+      ]
+    },
+    {
+      "deprecated": true,
+      "index": 12,
+      "multi": false,
+      "name": "fromcontentmodel",
+      "required": false,
+      "type": [
+        "css",
+        "javascript",
+        "json",
+        "text",
+        "unknown",
+        "wikitext"
+      ]
+    },
+    {
+      "deprecated": true,
+      "index": 13,
+      "multi": false,
+      "name": "fromsection",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 14,
+      "multi": false,
+      "name": "totitle",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 15,
+      "multi": false,
+      "name": "toid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 16,
+      "multi": false,
+      "name": "torev",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 17,
+      "multi": false,
+      "name": "torelative",
+      "required": false,
+      "type": [
+        "cur",
+        "next",
+        "prev"
+      ]
+    },
+    {
+      "highlimit": 500,
+      "index": 18,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "toslots",
+      "required": false,
+      "type": [
+        "main"
+      ]
+    },
+    {
+      "index": 23,
+      "multi": false,
+      "name": "topst",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "deprecated": true,
+      "index": 24,
+      "multi": false,
+      "name": "totext",
+      "required": false,
+      "type": "text"
+    },
+    {
+      "deprecated": true,
+      "index": 25,
+      "multi": false,
+      "name": "tocontentformat",
+      "required": false,
+      "type": [
+        "application/json",
+        "application/octet-stream",
+        "application/unknown",
+        "application/x-binary",
+        "text/css",
+        "text/javascript",
+        "text/plain",
+        "text/unknown",
+        "text/x-wiki",
+        "unknown/unknown"
+      ]
+    },
+    {
+      "deprecated": true,
+      "index": 26,
+      "multi": false,
+      "name": "tocontentmodel",
+      "required": false,
+      "type": [
+        "css",
+        "javascript",
+        "json",
+        "text",
+        "unknown",
+        "wikitext"
+      ]
+    },
+    {
+      "deprecated": true,
+      "index": 27,
+      "multi": false,
+      "name": "tosection",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "diff|ids|title",
+      "highlimit": 500,
+      "index": 28,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "comment",
+        "diff",
+        "diffsize",
+        "ids",
+        "parsedcomment",
+        "rel",
+        "size",
+        "timestamp",
+        "title",
+        "user"
+      ]
+    },
+    {
+      "allspecifier": "*",
+      "highlimit": 500,
+      "index": 29,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "slots",
+      "required": false,
+      "type": [
+        "main"
+      ]
+    },
+    {
+      "default": "table",
+      "index": 30,
+      "multi": false,
+      "name": "difftype",
+      "required": false,
+      "type": [
+        "table",
+        "unified"
+      ]
+    }
+  ],
+  "path": "compare",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [
+    {
+      "index": 5,
+      "multi": false,
+      "name": "fromtext-{slot}",
+      "required": false,
+      "templatevars": {
+        "slot": "fromslots"
+      },
+      "type": "text"
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "fromsection-{slot}",
+      "required": false,
+      "templatevars": {
+        "slot": "fromslots"
+      },
+      "type": "string"
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "fromcontentformat-{slot}",
+      "required": false,
+      "templatevars": {
+        "slot": "fromslots"
+      },
+      "type": [
+        "application/json",
+        "application/octet-stream",
+        "application/unknown",
+        "application/x-binary",
+        "text/css",
+        "text/javascript",
+        "text/plain",
+        "text/unknown",
+        "text/x-wiki",
+        "unknown/unknown"
+      ]
+    },
+    {
+      "index": 8,
+      "multi": false,
+      "name": "fromcontentmodel-{slot}",
+      "required": false,
+      "templatevars": {
+        "slot": "fromslots"
+      },
+      "type": [
+        "css",
+        "javascript",
+        "json",
+        "text",
+        "unknown",
+        "wikitext"
+      ]
+    },
+    {
+      "index": 19,
+      "multi": false,
+      "name": "totext-{slot}",
+      "required": false,
+      "templatevars": {
+        "slot": "toslots"
+      },
+      "type": "text"
+    },
+    {
+      "index": 20,
+      "multi": false,
+      "name": "tosection-{slot}",
+      "required": false,
+      "templatevars": {
+        "slot": "toslots"
+      },
+      "type": "string"
+    },
+    {
+      "index": 21,
+      "multi": false,
+      "name": "tocontentformat-{slot}",
+      "required": false,
+      "templatevars": {
+        "slot": "toslots"
+      },
+      "type": [
+        "application/json",
+        "application/octet-stream",
+        "application/unknown",
+        "application/x-binary",
+        "text/css",
+        "text/javascript",
+        "text/plain",
+        "text/unknown",
+        "text/x-wiki",
+        "unknown/unknown"
+      ]
+    },
+    {
+      "index": 22,
+      "multi": false,
+      "name": "tocontentmodel-{slot}",
+      "required": false,
+      "templatevars": {
+        "slot": "toslots"
+      },
+      "type": [
+        "css",
+        "javascript",
+        "json",
+        "text",
+        "unknown",
+        "wikitext"
+      ]
+    }
+  ]
+}

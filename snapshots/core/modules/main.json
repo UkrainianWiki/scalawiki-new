@@ -1,0 +1,281 @@
+{
+  "classname": "MediaWiki\\Api\\ApiMain",
+  "name": "main",
+  "parameters": [
+    {
+      "default": "help",
+      "index": 1,
+      "internalvalues": [
+        "cspreport",
+        "stashedit"
+      ],
+      "multi": false,
+      "name": "action",
+      "required": false,
+      "submodules": {
+        "acquiretempusername": "acquiretempusername",
+        "block": "block",
+        "changeauthenticationdata": "changeauthenticationdata",
+        "changecontentmodel": "changecontentmodel",
+        "checktoken": "checktoken",
+        "clearhasmsg": "clearhasmsg",
+        "clientlogin": "clientlogin",
+        "compare": "compare",
+        "createaccount": "createaccount",
+        "cspreport": "cspreport",
+        "delete": "delete",
+        "edit": "edit",
+        "emailuser": "emailuser",
+        "expandtemplates": "expandtemplates",
+        "feedcontributions": "feedcontributions",
+        "feedrecentchanges": "feedrecentchanges",
+        "feedwatchlist": "feedwatchlist",
+        "filerevert": "filerevert",
+        "help": "help",
+        "imagerotate": "imagerotate",
+        "import": "import",
+        "linkaccount": "linkaccount",
+        "login": "login",
+        "logout": "logout",
+        "managetags": "managetags",
+        "mergehistory": "mergehistory",
+        "move": "move",
+        "opensearch": "opensearch",
+        "options": "options",
+        "paraminfo": "paraminfo",
+        "parse": "parse",
+        "patrol": "patrol",
+        "protect": "protect",
+        "purge": "purge",
+        "query": "query",
+        "removeauthenticationdata": "removeauthenticationdata",
+        "resetpassword": "resetpassword",
+        "revisiondelete": "revisiondelete",
+        "rollback": "rollback",
+        "rsd": "rsd",
+        "setnotificationtimestamp": "setnotificationtimestamp",
+        "setpagelanguage": "setpagelanguage",
+        "stashedit": "stashedit",
+        "tag": "tag",
+        "unblock": "unblock",
+        "undelete": "undelete",
+        "unlinkaccount": "unlinkaccount",
+        "upload": "upload",
+        "userrights": "userrights",
+        "validatepassword": "validatepassword",
+        "watch": "watch"
+      },
+      "type": [
+        "acquiretempusername",
+        "block",
+        "changeauthenticationdata",
+        "changecontentmodel",
+        "checktoken",
+        "clearhasmsg",
+        "clientlogin",
+        "compare",
+        "createaccount",
+        "delete",
+        "edit",
+        "emailuser",
+        "expandtemplates",
+        "feedcontributions",
+        "feedrecentchanges",
+        "feedwatchlist",
+        "filerevert",
+        "help",
+        "imagerotate",
+        "import",
+        "linkaccount",
+        "login",
+        "logout",
+        "managetags",
+        "mergehistory",
+        "move",
+        "opensearch",
+        "options",
+        "paraminfo",
+        "parse",
+        "patrol",
+        "protect",
+        "purge",
+        "query",
+        "removeauthenticationdata",
+        "resetpassword",
+        "revisiondelete",
+        "rollback",
+        "rsd",
+        "setnotificationtimestamp",
+        "setpagelanguage",
+        "tag",
+        "unblock",
+        "undelete",
+        "unlinkaccount",
+        "upload",
+        "userrights",
+        "validatepassword",
+        "watch",
+        "cspreport",
+        "stashedit"
+      ]
+    },
+    {
+      "default": "jsonfm",
+      "index": 2,
+      "multi": false,
+      "name": "format",
+      "required": false,
+      "submodules": {
+        "json": "json",
+        "jsonfm": "jsonfm",
+        "none": "none",
+        "php": "php",
+        "phpfm": "phpfm",
+        "rawfm": "rawfm",
+        "xml": "xml",
+        "xmlfm": "xmlfm"
+      },
+      "type": [
+        "json",
+        "jsonfm",
+        "none",
+        "php",
+        "phpfm",
+        "rawfm",
+        "xml",
+        "xmlfm"
+      ]
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "maxlag",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "default": 0,
+      "index": 4,
+      "min": 0,
+      "multi": false,
+      "name": "smaxage",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "default": 0,
+      "index": 5,
+      "min": 0,
+      "multi": false,
+      "name": "maxage",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "assert",
+      "required": false,
+      "type": [
+        "anon",
+        "bot",
+        "user"
+      ]
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "assertuser",
+      "required": false,
+      "subtypes": [
+        "name",
+        "temp"
+      ],
+      "type": "user"
+    },
+    {
+      "index": 8,
+      "multi": false,
+      "name": "requestid",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 9,
+      "multi": false,
+      "name": "servedby",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 10,
+      "multi": false,
+      "name": "curtimestamp",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 11,
+      "multi": false,
+      "name": "responselanginfo",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 12,
+      "multi": false,
+      "name": "origin",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "user",
+      "index": 13,
+      "multi": false,
+      "name": "uselang",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 14,
+      "multi": false,
+      "name": "variant",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "bc",
+      "index": 15,
+      "multi": false,
+      "name": "errorformat",
+      "required": false,
+      "type": [
+        "bc",
+        "html",
+        "none",
+        "plaintext",
+        "raw",
+        "wikitext"
+      ]
+    },
+    {
+      "default": "uselang",
+      "index": 16,
+      "multi": false,
+      "name": "errorlang",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 17,
+      "multi": false,
+      "name": "errorsuselocal",
+      "required": false,
+      "type": "boolean"
+    }
+  ],
+  "path": "main",
+  "prefix": "",
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

@@ -1,0 +1,13 @@
+{
+  "classname": "MediaWiki\\Api\\ApiAcquireTempUserName",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "acquiretempusername",
+  "parameters": [],
+  "path": "acquiretempusername",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

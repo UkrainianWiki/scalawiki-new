@@ -1,0 +1,55 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryAuthManagerInfo",
+  "group": "meta",
+  "name": "authmanagerinfo",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "securitysensitiveoperation",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "requestsfor",
+      "required": false,
+      "type": [
+        "change",
+        "create",
+        "create-continue",
+        "link",
+        "link-continue",
+        "login",
+        "login-continue",
+        "remove",
+        "unlink"
+      ]
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "mergerequestfields",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "default": "wikitext",
+      "index": 4,
+      "multi": false,
+      "name": "messageformat",
+      "required": false,
+      "type": [
+        "html",
+        "none",
+        "raw",
+        "wikitext"
+      ]
+    }
+  ],
+  "path": "query+authmanagerinfo",
+  "prefix": "ami",
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

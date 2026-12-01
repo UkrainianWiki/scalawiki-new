@@ -1,0 +1,88 @@
+{
+  "classname": "MediaWiki\\Api\\ApiRollback",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "rollback",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "title",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "pageid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "highlimit": 500,
+      "index": 3,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "tags",
+      "required": false,
+      "type": []
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "user",
+      "required": true,
+      "subtypes": [
+        "name",
+        "ip",
+        "temp",
+        "interwiki",
+        "id"
+      ],
+      "type": "user"
+    },
+    {
+      "default": "",
+      "index": 5,
+      "multi": false,
+      "name": "summary",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "markbot",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "default": "preferences",
+      "index": 7,
+      "multi": false,
+      "name": "watchlist",
+      "required": false,
+      "type": [
+        "nochange",
+        "preferences",
+        "unwatch",
+        "watch"
+      ]
+    },
+    {
+      "index": 8,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "rollback",
+      "type": "string"
+    }
+  ],
+  "path": "rollback",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

@@ -1,0 +1,49 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryDuplicateFiles",
+  "generator": true,
+  "group": "prop",
+  "name": "duplicatefiles",
+  "parameters": [
+    {
+      "default": 10,
+      "highmax": 5000,
+      "index": 1,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "ascending",
+      "index": 3,
+      "multi": false,
+      "name": "dir",
+      "required": false,
+      "type": [
+        "ascending",
+        "descending"
+      ]
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "localonly",
+      "required": false,
+      "type": "boolean"
+    }
+  ],
+  "path": "query+duplicatefiles",
+  "prefix": "df",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

@@ -1,0 +1,90 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryAllCategories",
+  "generator": true,
+  "group": "list",
+  "name": "allcategories",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "from",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "to",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "prefix",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "ascending",
+      "index": 5,
+      "multi": false,
+      "name": "dir",
+      "required": false,
+      "type": [
+        "ascending",
+        "descending"
+      ]
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "min",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "max",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "default": 10,
+      "highmax": 5000,
+      "index": 8,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    },
+    {
+      "default": "",
+      "highlimit": 500,
+      "index": 9,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "hidden",
+        "size"
+      ]
+    }
+  ],
+  "path": "query+allcategories",
+  "prefix": "ac",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

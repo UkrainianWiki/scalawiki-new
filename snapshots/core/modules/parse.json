@@ -1,0 +1,281 @@
+{
+  "classname": "MediaWiki\\Api\\ApiParse",
+  "group": "action",
+  "name": "parse",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "title",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "text",
+      "required": false,
+      "type": "text"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "revid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "summary",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "page",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "pageid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "redirects",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 8,
+      "multi": false,
+      "name": "oldid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "default": "text|langlinks|categories|links|templates|images|externallinks|sections|tocdata|revid|displaytitle|iwlinks|properties|parsewarnings",
+      "deprecatedvalues": [
+        "headitems"
+      ],
+      "highlimit": 500,
+      "index": 9,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "categories",
+        "categorieshtml",
+        "displaytitle",
+        "encodedjsconfigvars",
+        "externallinks",
+        "headhtml",
+        "images",
+        "indicators",
+        "iwlinks",
+        "jsconfigvars",
+        "langlinks",
+        "limitreportdata",
+        "limitreporthtml",
+        "links",
+        "modules",
+        "parsetree",
+        "parsewarnings",
+        "parsewarningshtml",
+        "properties",
+        "revid",
+        "sections",
+        "subtitle",
+        "templates",
+        "text",
+        "tocdata",
+        "wikitext",
+        "headitems"
+      ]
+    },
+    {
+      "default": "mw-parser-output",
+      "index": 10,
+      "multi": false,
+      "name": "wrapoutputclass",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 11,
+      "multi": false,
+      "name": "usearticle",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 12,
+      "multi": false,
+      "name": "parsoid",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 13,
+      "multi": false,
+      "name": "pst",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 14,
+      "multi": false,
+      "name": "onlypst",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "deprecated": true,
+      "index": 15,
+      "multi": false,
+      "name": "effectivelanglinks",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 16,
+      "multi": false,
+      "name": "section",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 17,
+      "multi": false,
+      "name": "sectiontitle",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "deprecated": true,
+      "index": 18,
+      "multi": false,
+      "name": "disablepp",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 19,
+      "multi": false,
+      "name": "disablelimitreport",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 20,
+      "multi": false,
+      "name": "disableeditsection",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 21,
+      "multi": false,
+      "name": "disablestylededuplication",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 22,
+      "multi": false,
+      "name": "showstrategykeys",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "deprecated": true,
+      "index": 23,
+      "multi": false,
+      "name": "generatexml",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 24,
+      "multi": false,
+      "name": "preview",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 25,
+      "multi": false,
+      "name": "sectionpreview",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 26,
+      "multi": false,
+      "name": "disabletoc",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 27,
+      "multi": false,
+      "name": "useskin",
+      "required": false,
+      "type": [
+        "apioutput",
+        "authentication-popup",
+        "fallback",
+        "json",
+        "minerva",
+        "monobook",
+        "timeless",
+        "vector",
+        "vector-2022"
+      ]
+    },
+    {
+      "index": 28,
+      "multi": false,
+      "name": "contentformat",
+      "required": false,
+      "type": [
+        "application/json",
+        "application/octet-stream",
+        "application/unknown",
+        "application/x-binary",
+        "text/css",
+        "text/javascript",
+        "text/plain",
+        "text/unknown",
+        "text/x-wiki",
+        "unknown/unknown"
+      ]
+    },
+    {
+      "index": 29,
+      "multi": false,
+      "name": "contentmodel",
+      "required": false,
+      "type": [
+        "css",
+        "javascript",
+        "json",
+        "text",
+        "unknown",
+        "wikitext"
+      ]
+    }
+  ],
+  "path": "parse",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

@@ -1,0 +1,159 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryUserContribs",
+  "group": "list",
+  "name": "usercontribs",
+  "parameters": [
+    {
+      "default": 10,
+      "highmax": 5000,
+      "index": 1,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "start",
+      "required": false,
+      "type": "timestamp"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "end",
+      "required": false,
+      "type": "timestamp"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "highlimit": 500,
+      "index": 5,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "user",
+      "required": false,
+      "subtypes": [
+        "name",
+        "ip",
+        "temp",
+        "interwiki"
+      ],
+      "type": "user"
+    },
+    {
+      "highlimit": 500,
+      "index": 6,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "userids",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "userprefix",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 8,
+      "multi": false,
+      "name": "iprange",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "older",
+      "index": 9,
+      "multi": false,
+      "name": "dir",
+      "required": false,
+      "type": [
+        "newer",
+        "older"
+      ]
+    },
+    {
+      "allspecifier": "*",
+      "highlimit": 500,
+      "index": 10,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "namespace",
+      "required": false,
+      "type": "namespace"
+    },
+    {
+      "default": "ids|title|timestamp|comment|size|flags",
+      "highlimit": 500,
+      "index": 11,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "comment",
+        "flags",
+        "ids",
+        "parsedcomment",
+        "patrolled",
+        "size",
+        "sizediff",
+        "tags",
+        "timestamp",
+        "title"
+      ]
+    },
+    {
+      "highlimit": 500,
+      "index": 12,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "show",
+      "required": false,
+      "type": [
+        "!autopatrolled",
+        "!minor",
+        "!new",
+        "!patrolled",
+        "!top",
+        "autopatrolled",
+        "minor",
+        "new",
+        "patrolled",
+        "top"
+      ]
+    },
+    {
+      "index": 13,
+      "multi": false,
+      "name": "tag",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "deprecated": true,
+      "index": 14,
+      "multi": false,
+      "name": "toponly",
+      "required": false,
+      "type": "boolean"
+    }
+  ],
+  "path": "query+usercontribs",
+  "prefix": "uc",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

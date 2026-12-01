@@ -1,0 +1,9 @@
+{
+  "mediawiki": "1.43",
+  "moduleSources": ["MediaWiki"],
+  "output": "core/src/main/scala/ua/org/wikimedia/mediawiki4s/modules/generated",
+  "package": "ua.org.wikimedia.mediawiki4s.modules.generated",
+  "registry": "ModuleRegistry",
+  "source": "stock-container",
+  "testOutput": "core/src/test/scala/ua/org/wikimedia/mediawiki4s/modules/generated"
+}

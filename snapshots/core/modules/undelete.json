@@ -1,0 +1,85 @@
+{
+  "classname": "MediaWiki\\Api\\ApiUndelete",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "undelete",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "title",
+      "required": true,
+      "type": "string"
+    },
+    {
+      "default": "",
+      "index": 2,
+      "multi": false,
+      "name": "reason",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "highlimit": 500,
+      "index": 3,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "tags",
+      "required": false,
+      "type": []
+    },
+    {
+      "highlimit": 500,
+      "index": 4,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "timestamps",
+      "required": false,
+      "type": "timestamp"
+    },
+    {
+      "highlimit": 500,
+      "index": 5,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "fileids",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "undeletetalk",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "default": "preferences",
+      "index": 7,
+      "multi": false,
+      "name": "watchlist",
+      "required": false,
+      "type": [
+        "nochange",
+        "preferences",
+        "unwatch",
+        "watch"
+      ]
+    },
+    {
+      "index": 8,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "csrf",
+      "type": "string"
+    }
+  ],
+  "path": "undelete",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

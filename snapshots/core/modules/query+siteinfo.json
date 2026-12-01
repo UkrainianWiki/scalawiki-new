@@ -1,0 +1,82 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQuerySiteinfo",
+  "group": "meta",
+  "name": "siteinfo",
+  "parameters": [
+    {
+      "default": "general",
+      "highlimit": 500,
+      "index": 1,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "autocreatetempuser",
+        "autopromote",
+        "autopromoteonce",
+        "clientlibraries",
+        "dbrepllag",
+        "defaultoptions",
+        "extensions",
+        "extensiontags",
+        "fileextensions",
+        "functionhooks",
+        "general",
+        "interwikimap",
+        "languages",
+        "languagevariants",
+        "libraries",
+        "magicwords",
+        "namespacealiases",
+        "namespaces",
+        "protocols",
+        "restrictions",
+        "rightsinfo",
+        "showhooks",
+        "skins",
+        "specialpagealiases",
+        "statistics",
+        "uploaddialog",
+        "usergroups",
+        "variables"
+      ]
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "filteriw",
+      "required": false,
+      "type": [
+        "!local",
+        "local"
+      ]
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "showalldb",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "numberingroup",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "inlanguagecode",
+      "required": false,
+      "type": "string"
+    }
+  ],
+  "path": "query+siteinfo",
+  "prefix": "si",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

@@ -1,0 +1,155 @@
+{
+  "classname": "MediaWiki\\Api\\ApiUpload",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "upload",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "filename",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": "",
+      "index": 2,
+      "multi": false,
+      "name": "comment",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "highlimit": 500,
+      "index": 3,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "tags",
+      "required": false,
+      "type": []
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "text",
+      "required": false,
+      "type": "text"
+    },
+    {
+      "deprecated": true,
+      "index": 5,
+      "multi": false,
+      "name": "watch",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "default": "preferences",
+      "index": 6,
+      "multi": false,
+      "name": "watchlist",
+      "required": false,
+      "type": [
+        "nochange",
+        "preferences",
+        "watch"
+      ]
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "ignorewarnings",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 8,
+      "multi": false,
+      "name": "file",
+      "required": false,
+      "type": "upload"
+    },
+    {
+      "index": 9,
+      "multi": false,
+      "name": "url",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 10,
+      "multi": false,
+      "name": "filekey",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "deprecated": true,
+      "index": 11,
+      "multi": false,
+      "name": "sessionkey",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 12,
+      "multi": false,
+      "name": "stash",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 13,
+      "max": 104857600,
+      "min": 0,
+      "multi": false,
+      "name": "filesize",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 14,
+      "min": 0,
+      "multi": false,
+      "name": "offset",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 15,
+      "multi": false,
+      "name": "chunk",
+      "required": false,
+      "type": "upload"
+    },
+    {
+      "index": 16,
+      "multi": false,
+      "name": "async",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 17,
+      "multi": false,
+      "name": "checkstatus",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 18,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "csrf",
+      "type": "string"
+    }
+  ],
+  "path": "upload",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

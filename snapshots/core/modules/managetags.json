@@ -1,0 +1,66 @@
+{
+  "classname": "MediaWiki\\Api\\ApiManageTags",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "managetags",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "operation",
+      "required": true,
+      "type": [
+        "activate",
+        "create",
+        "deactivate",
+        "delete"
+      ]
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "tag",
+      "required": true,
+      "type": "string"
+    },
+    {
+      "default": "",
+      "index": 3,
+      "multi": false,
+      "name": "reason",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "ignorewarnings",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "highlimit": 500,
+      "index": 5,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "tags",
+      "required": false,
+      "type": []
+    },
+    {
+      "index": 6,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "csrf",
+      "type": "string"
+    }
+  ],
+  "path": "managetags",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

@@ -1,0 +1,199 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryLogEvents",
+  "group": "list",
+  "name": "logevents",
+  "parameters": [
+    {
+      "default": "ids|title|type|user|timestamp|comment|details",
+      "highlimit": 500,
+      "index": 1,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "prop",
+      "required": false,
+      "type": [
+        "comment",
+        "details",
+        "ids",
+        "parsedcomment",
+        "tags",
+        "timestamp",
+        "title",
+        "type",
+        "user",
+        "userid"
+      ]
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "type",
+      "required": false,
+      "type": [
+        "",
+        "block",
+        "contentmodel",
+        "create",
+        "delete",
+        "import",
+        "managetags",
+        "merge",
+        "move",
+        "newusers",
+        "patrol",
+        "protect",
+        "renameuser",
+        "rights",
+        "suppress",
+        "tag",
+        "upload"
+      ]
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "action",
+      "required": false,
+      "type": [
+        "block/block",
+        "block/reblock",
+        "block/unblock",
+        "contentmodel/change",
+        "contentmodel/new",
+        "create/create",
+        "delete/delete",
+        "delete/delete_redir",
+        "delete/delete_redir2",
+        "delete/event",
+        "delete/restore",
+        "delete/revision",
+        "import/interwiki",
+        "import/upload",
+        "managetags/activate",
+        "managetags/create",
+        "managetags/deactivate",
+        "managetags/delete",
+        "merge/merge",
+        "move/move",
+        "move/move_redir",
+        "newusers/autocreate",
+        "newusers/byemail",
+        "newusers/create",
+        "newusers/create2",
+        "newusers/newusers",
+        "patrol/autopatrol",
+        "patrol/patrol",
+        "protect/modify",
+        "protect/move_prot",
+        "protect/protect",
+        "protect/unprotect",
+        "renameuser/renameuser",
+        "rights/autopromote",
+        "rights/rights",
+        "suppress/block",
+        "suppress/delete",
+        "suppress/event",
+        "suppress/reblock",
+        "suppress/revision",
+        "tag/update",
+        "upload/overwrite",
+        "upload/revert",
+        "upload/upload"
+      ]
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "start",
+      "required": false,
+      "type": "timestamp"
+    },
+    {
+      "index": 5,
+      "multi": false,
+      "name": "end",
+      "required": false,
+      "type": "timestamp"
+    },
+    {
+      "default": "older",
+      "index": 6,
+      "multi": false,
+      "name": "dir",
+      "required": false,
+      "type": [
+        "newer",
+        "older"
+      ]
+    },
+    {
+      "index": 7,
+      "multi": false,
+      "name": "user",
+      "required": false,
+      "subtypes": [
+        "name",
+        "ip",
+        "temp",
+        "interwiki",
+        "id"
+      ],
+      "type": "user"
+    },
+    {
+      "index": 8,
+      "multi": false,
+      "name": "title",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "extranamespaces": [
+        -2,
+        -1
+      ],
+      "index": 9,
+      "multi": false,
+      "name": "namespace",
+      "required": false,
+      "type": "namespace"
+    },
+    {
+      "index": 10,
+      "multi": false,
+      "name": "prefix",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 11,
+      "multi": false,
+      "name": "tag",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": 10,
+      "highmax": 5000,
+      "index": 12,
+      "max": 500,
+      "min": 1,
+      "multi": false,
+      "name": "limit",
+      "required": false,
+      "type": "limit"
+    },
+    {
+      "index": 13,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "string"
+    }
+  ],
+  "path": "query+logevents",
+  "prefix": "le",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

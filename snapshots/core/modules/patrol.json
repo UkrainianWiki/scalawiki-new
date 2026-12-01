@@ -1,0 +1,46 @@
+{
+  "classname": "MediaWiki\\Api\\ApiPatrol",
+  "group": "action",
+  "mustbeposted": true,
+  "name": "patrol",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "rcid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "revid",
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "highlimit": 500,
+      "index": 3,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "tags",
+      "required": false,
+      "type": []
+    },
+    {
+      "index": 4,
+      "multi": false,
+      "name": "token",
+      "required": true,
+      "sensitive": true,
+      "tokentype": "patrol",
+      "type": "string"
+    }
+  ],
+  "path": "patrol",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": [],
+  "writerights": true
+}

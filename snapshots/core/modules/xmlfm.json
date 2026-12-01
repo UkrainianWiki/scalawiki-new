@@ -1,0 +1,33 @@
+{
+  "classname": "MediaWiki\\Api\\ApiFormatXml",
+  "group": "format",
+  "name": "xmlfm",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "wrappedhtml",
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "xslt",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "index": 3,
+      "multi": false,
+      "name": "includexmlnamespace",
+      "required": false,
+      "type": "boolean"
+    }
+  ],
+  "path": "xmlfm",
+  "prefix": "",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

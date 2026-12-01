@@ -1,0 +1,19 @@
+{
+  "classname": "MediaWiki\\Api\\ApiQueryCategoryInfo",
+  "group": "prop",
+  "name": "categoryinfo",
+  "parameters": [
+    {
+      "index": 1,
+      "multi": false,
+      "name": "continue",
+      "required": false,
+      "type": "string"
+    }
+  ],
+  "path": "query+categoryinfo",
+  "prefix": "ci",
+  "readrights": true,
+  "source": "MediaWiki",
+  "templatedparameters": []
+}
