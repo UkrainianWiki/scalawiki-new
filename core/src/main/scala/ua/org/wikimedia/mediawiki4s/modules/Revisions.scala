@@ -6,6 +6,7 @@ import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Multi, Single}
 import ua.org.wikimedia.mediawiki4s.model.RevisionSlot
 import ua.org.wikimedia.mediawiki4s.query.{Fields, Gate, PropModule, RowOf}
 import ua.org.wikimedia.mediawiki4s.query.Fields.{computed, flag, optional, optionalId, required}
+import ua.org.wikimedia.mediawiki4s.record.{Contributor, RevisionRecord, Sha1, Visibility}
 
 /** The parameters of `prop=revisions`. https://www.mediawiki.org/wiki/API:Revisions
   *
@@ -54,7 +55,7 @@ object Revisions:
 
   // The fields. A label is the response key; `size` is labelled `bytes` (a reserved name), and
   // `flags` reads the key `minor`. `parentid` and `userid` read 0 (a page creation, an anonymous
-  // edit) as None.
+  // edit) as None; `unregistered` tells an id 0 from an absent one.
 
   val ids: Fields["revid" *: "parentid" *: EmptyTuple, Long *: Option[Long] *: EmptyTuple] =
     required[Long]("revid", Gate.anyOf("ids")) ++ optionalId("parentid", Gate.anyOf("ids"))
@@ -67,12 +68,20 @@ object Revisions:
   val userid: Fields["userid" *: EmptyTuple, Option[Long] *: EmptyTuple] =
     optionalId("userid")
 
+  /** true when the server reports user id 0: an IP address or a name without a local account. */
+  val unregistered: Fields["unregistered" *: EmptyTuple, Boolean *: EmptyTuple] =
+    computed("unregistered", Gate.anyOf("userid"))(reportsUserIdZero)
+
   /** The user is suppressed: `user` and `userid` are then `None`. */
   val userhidden: Fields["userhidden" *: EmptyTuple, Boolean *: EmptyTuple] =
     flag("userhidden", Gate.anyOf("user", "userid"))
 
   val anon: Fields["anon" *: EmptyTuple, Boolean *: EmptyTuple] =
     flag("anon", Gate.anyOf("user", "userid"))
+
+  /** The edit was made by a temporary account. */
+  val temp: Fields["temp" *: EmptyTuple, Boolean *: EmptyTuple] =
+    flag("temp", Gate.anyOf("user", "userid"))
 
   val comment: Fields["comment" *: EmptyTuple, Option[String] *: EmptyTuple] =
     optional[String]("comment")
@@ -85,6 +94,10 @@ object Revisions:
     flag("commenthidden", Gate.anyOf("comment", "parsedcomment"))
 
   val sha1: Fields["sha1" *: EmptyTuple, Option[String] *: EmptyTuple] = optional[String]("sha1")
+
+  /** The content is suppressed: `sha1` is then `None`. */
+  val sha1hidden: Fields["sha1hidden" *: EmptyTuple, Boolean *: EmptyTuple] =
+    flag("sha1hidden", Gate.anyOf("sha1"))
 
   /** The size in bytes. */
   val size: Fields["bytes" *: EmptyTuple, Option[Long] *: EmptyTuple] =
@@ -106,6 +119,72 @@ object Revisions:
     */
   val slots: Fields["slots" *: EmptyTuple, Map[String, RevisionSlot] *: EmptyTuple] =
     computed("slots", Gate.anyOf("content"))(slotsOf)
+
+  /** What a [[RevisionRecord]] needs, without the content; convert a row with [[toRecord]]. */
+  val recordFields: Fields[
+    "revid" *: "parentid" *: "timestamp" *: "user" *: "userid" *: "unregistered" *: "userhidden" *:
+      "anon" *: "temp" *: "comment" *: "commenthidden" *: "bytes" *: "sha1" *: "sha1hidden" *:
+      "minor" *: EmptyTuple,
+    Long *: Option[Long] *: Instant *: Option[String] *: Option[Long] *: Boolean *: Boolean *:
+      Boolean *: Boolean *: Option[String] *: Boolean *: Option[Long] *: Option[String] *:
+      Boolean *: Boolean *: EmptyTuple
+  ] =
+    ids ++ timestamp ++ user ++ userid ++ unregistered ++ userhidden ++ anon ++ temp ++ comment ++
+      commenthidden ++ size ++ sha1 ++ sha1hidden ++ flags
+
+  /** [[recordFields]] with the main slot's content; convert a row with [[toRecordWithContent]]. */
+  val recordFieldsWithContent: Fields[
+    "revid" *: "parentid" *: "timestamp" *: "user" *: "userid" *: "unregistered" *: "userhidden" *:
+      "anon" *: "temp" *: "comment" *: "commenthidden" *: "bytes" *: "sha1" *: "sha1hidden" *:
+      "minor" *: "content" *: "slots" *: EmptyTuple,
+    Long *: Option[Long] *: Instant *: Option[String] *: Option[Long] *: Boolean *: Boolean *:
+      Boolean *: Boolean *: Option[String] *: Boolean *: Option[Long] *: Option[String] *:
+      Boolean *: Boolean *: Option[String] *: Map[String, RevisionSlot] *: EmptyTuple
+  ] =
+    recordFields ++ content ++ slots
+
+  /** The record of a revision without its content: `content` and `contentModel` are `None`, and the
+    * content counts as hidden when the server hid its `sha1`.
+    */
+  def toRecord(row: recordFields.Row, pageId: Option[Long] = None): RevisionRecord =
+    revisionRecord(
+      pageId,
+      row.revid,
+      row.parentid,
+      row.timestamp,
+      contributorOf(row.user, row.userid, row.unregistered, row.userhidden, row.anon, row.temp),
+      row.userhidden,
+      row.comment,
+      row.commenthidden,
+      row.bytes,
+      row.sha1,
+      row.sha1hidden,
+      row.minor,
+      None
+    )
+
+  /** The record of a revision with the main slot's text and content model; the content counts as
+    * hidden when the server hid its `sha1` or the main slot's text.
+    */
+  def toRecordWithContent(
+      row: recordFieldsWithContent.Row,
+      pageId: Option[Long] = None
+  ): RevisionRecord =
+    revisionRecord(
+      pageId,
+      row.revid,
+      row.parentid,
+      row.timestamp,
+      contributorOf(row.user, row.userid, row.unregistered, row.userhidden, row.anon, row.temp),
+      row.userhidden,
+      row.comment,
+      row.commenthidden,
+      row.bytes,
+      row.sha1,
+      row.sha1hidden,
+      row.minor,
+      Some(row.slots.get("main"))
+    )
 
   /** The latest revision of each page in a query: a page's row is `(revisions: Vector[row])`, empty
     * for a page without revisions. A limit in `params` fails inside `F` when the query runs: it
@@ -175,6 +254,67 @@ object Revisions:
     val slots =
       Option.when(values("content") && !params.has("rvslots"))("rvslots" -> Multi(Seq("main")))
     prop.toVector ++ params.toParams.filterNot(_._1 == "rvprop") ++ slots
+
+  /** `mainSlot` is `None` when no content was selected, `Some(None)` when no main slot was sent. */
+  private def revisionRecord(
+      pageId: Option[Long],
+      revid: Long,
+      parentid: Option[Long],
+      timestamp: Instant,
+      contributor: Option[Contributor],
+      userhidden: Boolean,
+      comment: Option[String],
+      commenthidden: Boolean,
+      bytes: Option[Long],
+      sha1: Option[String],
+      sha1hidden: Boolean,
+      minor: Boolean,
+      mainSlot: Option[Option[RevisionSlot]]
+  ): RevisionRecord =
+    val slot = mainSlot.flatten
+    RevisionRecord(
+      revId = revid,
+      pageId = pageId,
+      parentId = parentid,
+      timestamp = timestamp,
+      contributor = contributor,
+      comment = comment,
+      minor = Some(minor),
+      bytes = bytes,
+      sha1 = sha1.flatMap(Sha1.fromHex),
+      content = slot.flatMap(_.content),
+      contentModel = slot.flatMap(_.contentmodel),
+      visibility = Visibility(
+        contentHidden = sha1hidden || slot.exists(_.texthidden),
+        commentHidden = commenthidden,
+        contributorHidden = userhidden
+      )
+    )
+
+  /** The contributor of a revision or an upload (`ImageInfo` uses it too); `unregistered` restores
+    * the id 0 that `userid` reads as `None`.
+    */
+  private[modules] def contributorOf(
+      user: Option[String],
+      userid: Option[Long],
+      unregistered: Boolean,
+      userhidden: Boolean,
+      anon: Boolean,
+      temp: Boolean
+  ): Option[Contributor] =
+    Contributor.from(
+      user,
+      userid.orElse(if unregistered then Some(0L) else None),
+      hidden = userhidden,
+      anonymous = anon,
+      temporary = temp
+    )
+
+  /** The object holds `"userid": 0`. */
+  private[modules] def reportsUserIdZero(obj: ujson.Obj): Boolean =
+    obj.value.get("userid") match
+      case Some(ujson.Num(id)) => id == 0
+      case _                   => false
 
   private def slotsOf(revision: ujson.Obj): Map[String, RevisionSlot] =
     revision.value.get("slots") match

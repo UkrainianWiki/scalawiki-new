@@ -1,0 +1,151 @@
+package ua.org.wikimedia.mediawiki4s.title
+
+import java.nio.charset.StandardCharsets
+import java.util.Locale
+
+/** Parses and formats titles for one wiki. A pure value built from [[SiteInfo]] or from its
+  * namespaces, aliases and interwiki prefixes. The server stays the authority on normalisation:
+  * relative paths, percent sequences, tilde runs and the 512-byte allowance of `Special:` are left
+  * to it. A title of a namespace the site does not list is formatted without a prefix.
+  */
+final class TitleCodec private (
+    byId: Map[Int, Namespace],
+    byName: Map[String, Int],
+    interwikis: Set[String],
+    defaultCase: Namespace.Case
+):
+  import TitleCodec.*
+
+  def parse(text: String): Either[TitleError, Title] =
+    val cleaned = trimSpaces(collapse(text))
+    val noColon = if cleaned.startsWith(":") then trimSpaces(cleaned.drop(1)) else cleaned
+    val (beforeHash, fragment) = noColon.indexOf('#') match
+      case -1 => (noColon, None)
+      case i  =>
+        (trimSpaces(noColon.substring(0, i)), Some(noColon.substring(i + 1)).filter(_.nonEmpty))
+    val (ns, interwiki, rest) = splitPrefix(beforeHash)
+    if rest.isEmpty && interwiki.isEmpty then Left(TitleError.Empty)
+    else
+      val illegal =
+        if interwiki.isEmpty && rest.startsWith(":") then Some(':') else rest.find(isIllegal)
+      illegal match
+        case Some(c) => Left(TitleError.IllegalCharacter(c))
+        case None    =>
+          val rule = byId.get(ns).fold(defaultCase)(_.caseRule)
+          val cased =
+            if interwiki.isEmpty && rule == Namespace.Case.FirstLetter then upperFirst(rest)
+            else rest
+          val bytes = cased.getBytes(StandardCharsets.UTF_8).length
+          val max = if ns == Namespace.Special then MaxSpecialBytes else MaxBytes
+          if bytes > max then Left(TitleError.TooLong(bytes))
+          else Right(Title(ns, cased, fragment, interwiki))
+
+  /** `{interwiki:}{Namespace:}{text}`, without the fragment. */
+  def format(title: Title): String =
+    val prefix = title.interwiki.fold("")(_ + ":")
+    val name =
+      if title.ns == Namespace.Main then ""
+      else byId.get(title.ns).map(_.name + ":").getOrElse("")
+    prefix + name + title.text
+
+  def normalize(text: String): Either[TitleError, String] = parse(text).map(format)
+
+  /** Both parse, to titles equal but for the fragment. */
+  def same(a: String, b: String): Boolean =
+    (parse(a), parse(b)) match
+      case (Right(x), Right(y)) => x.copy(fragment = None) == y.copy(fragment = None)
+      case _                    => false
+
+  def namespace(id: Int): Option[Namespace] = byId.get(id)
+
+  /** A local, canonical or alias name; case and `_` are ignored. */
+  def namespaceId(name: String): Option[Int] = byName.get(key(name))
+
+  private def splitPrefix(text: String): (Int, Option[String], String) =
+    text.indexOf(':') match
+      case -1 => (Namespace.Main, None, text)
+      case i  =>
+        val prefix = key(text.substring(0, i))
+        val remainder = trimSpaces(text.substring(i + 1))
+        byName.get(prefix) match
+          case Some(id)                   => (id, None, remainder)
+          case None if interwikis(prefix) => (Namespace.Main, Some(prefix), remainder)
+          case None                       => (Namespace.Main, None, text)
+
+object TitleCodec:
+  val MaxBytes: Int = 255
+
+  /** The allowance of a `Special:` title. */
+  val MaxSpecialBytes: Int = 512
+
+  /** The site's namespaces, aliases and interwiki prefixes; a namespace the site does not list
+    * takes the site's general case rule.
+    */
+  def apply(site: SiteInfo): TitleCodec =
+    build(site.namespaces, site.namespaceAliases, site.interwikiMap, site.general.caseRule)
+
+  /** From the parts of a site, without its general facts: a namespace the parts do not list takes
+    * the `first-letter` case rule.
+    */
+  def apply(
+      namespaces: Vector[Namespace],
+      aliases: Vector[SiteInfo.NamespaceAlias] = Vector.empty,
+      interwiki: Vector[SiteInfo.Interwiki] = Vector.empty
+  ): TitleCodec =
+    build(namespaces, aliases, interwiki, Namespace.Case.FirstLetter)
+
+  private def build(
+      namespaces: Vector[Namespace],
+      aliases: Vector[SiteInfo.NamespaceAlias],
+      interwiki: Vector[SiteInfo.Interwiki],
+      defaultCase: Namespace.Case
+  ): TitleCodec =
+    val named = namespaces.filter(_.id != Namespace.Main).sortBy(_.id)
+    val canonical = named.flatMap(n => n.canonical.map(key(_) -> n.id))
+    val aliasNames = aliases.filter(_.id != Namespace.Main).map(a => key(a.alias) -> a.id)
+    val local = named.map(n => key(n.name) -> n.id)
+    // MediaWiki's precedence: canonical names, then aliases, then local names; the first wins.
+    val names = (canonical ++ aliasNames ++ local).filter(_._1.nonEmpty).reverse.toMap
+    new TitleCodec(
+      namespaces.map(n => n.id -> n).toMap,
+      names,
+      interwiki.map(w => key(w.prefix)).toSet,
+      defaultCase
+    )
+
+  /** The comparison form of a namespace name or an interwiki prefix. This is the one case-folding
+    * helper, and it uses `Locale.ROOT`, so the default locale never matters.
+    */
+  private def key(name: String): String =
+    trimSpaces(collapse(name)).toLowerCase(Locale.ROOT)
+
+  private def isSpace(c: Char): Boolean =
+    c == '_' || c == '\u00a0' || c == '\u1680' || c == '\u180e' ||
+      (c >= '\u2000' && c <= '\u200a') || c == '\u2028' || c == '\u2029' || c == '\u202f' ||
+      c == '\u205f' || c == '\u3000'
+
+  /** Rule 1 without the trim: the space-like characters become spaces, runs collapse. */
+  private def collapse(text: String): String =
+    val sb = StringBuilder()
+    text.foreach { c =>
+      val ch = if isSpace(c) then ' ' else c
+      if !(ch == ' ' && sb.nonEmpty && sb.last == ' ') then sb.append(ch)
+    }
+    sb.toString
+
+  private def trimSpaces(text: String): String =
+    var from = 0
+    var to = text.length
+    while from < to && text(from) == ' ' do from += 1
+    while to > from && text(to - 1) == ' ' do to -= 1
+    text.substring(from, to)
+
+  private def isIllegal(c: Char): Boolean =
+    "<>[]|{}".indexOf(c) >= 0 || c <= '\u001f' || c == '\u007f'
+
+  private def upperFirst(text: String): String =
+    if text.isEmpty then text
+    else
+      val cp = text.codePointAt(0)
+      new String(Character.toChars(Character.toUpperCase(cp))) +
+        text.substring(Character.charCount(cp))

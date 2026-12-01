@@ -52,6 +52,12 @@ final class Wiki[F[_]] private (
   /** A query with no page set and no prop module. */
   def query: QueryBuilder[F, EmptyTuple, EmptyTuple] = QueryBuilder.start(this)
 
+  /** What this wiki says about itself, fetched on first use and kept. */
+  val site: SiteOps[F] = new SiteOps(this)
+
+  /** Common page reads. */
+  val pages: PageOps[F] = new PageOps(this)
+
   /** How many values one multi-value parameter may carry. */
   private[mediawiki4s] def multiValueLimit: F[Int] = monad.unit(50)
 

@@ -4,7 +4,9 @@ import ua.org.wikimedia.mediawiki4s.api.*
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Multi, Single}
 import ua.org.wikimedia.mediawiki4s.model.imageinfo.{ExtMetadataValue, MetadataItem}
 import ua.org.wikimedia.mediawiki4s.query.{Fields, Gate, PropModule, RowOf}
-import ua.org.wikimedia.mediawiki4s.query.Fields.{flag, optional, optionalId}
+import ua.org.wikimedia.mediawiki4s.query.Fields.{computed, flag, optional, optionalId}
+import ua.org.wikimedia.mediawiki4s.record.{FileVersionRecord, Sha1, Visibility}
+import ua.org.wikimedia.mediawiki4s.title.Title
 
 import java.time.Instant
 
@@ -61,7 +63,7 @@ object ImageInfo:
 
   // The fields; a label is the response key. `size` is labelled `bytes` (a reserved name) and
   // reads the key `size`. Every field is optional: the server omits what it does not know, and
-  // `userid` is 0 for an anonymous uploader, which reads as None.
+  // `userid` is 0 for an anonymous uploader, which reads as None; `unregistered` tells it apart.
 
   val timestamp: Fields["timestamp" *: EmptyTuple, Option[Instant] *: EmptyTuple] =
     optional[Instant]("timestamp")
@@ -69,6 +71,10 @@ object ImageInfo:
   val user: Fields["user" *: EmptyTuple, Option[String] *: EmptyTuple] = optional[String]("user")
 
   val userid: Fields["userid" *: EmptyTuple, Option[Long] *: EmptyTuple] = optionalId("userid")
+
+  /** true when the server reports user id 0: an IP address or a name without a local account. */
+  val unregistered: Fields["unregistered" *: EmptyTuple, Boolean *: EmptyTuple] =
+    computed("unregistered", Gate.anyOf("userid"))(Revisions.reportsUserIdZero)
 
   val comment: Fields["comment" *: EmptyTuple, Option[String] *: EmptyTuple] =
     optional[String]("comment")
@@ -140,14 +146,69 @@ object ImageInfo:
   val userhidden: Fields["userhidden" *: EmptyTuple, Boolean *: EmptyTuple] =
     flag("userhidden", Gate.anyOf("user", "userid"))
 
+  /** The uploader was not logged in: `user` is an IP address. Not part of [[all]]. */
+  val anon: Fields["anon" *: EmptyTuple, Boolean *: EmptyTuple] =
+    flag("anon", Gate.anyOf("user", "userid"))
+
+  /** The uploader is a temporary account. Not part of [[all]]. */
+  val temp: Fields["temp" *: EmptyTuple, Boolean *: EmptyTuple] =
+    flag("temp", Gate.anyOf("user", "userid"))
+
   /** The comment is suppressed: `comment` and `parsedcomment` are then `None`. */
   val commenthidden: Fields["commenthidden" *: EmptyTuple, Boolean *: EmptyTuple] =
     flag("commenthidden", Gate.anyOf("comment", "parsedcomment"))
 
-  /** The eighteen props, without the two flags. */
+  /** The file's content is suppressed: `url`, `sha1` and the other content fields are then `None`.
+    * Not part of [[all]].
+    */
+  val filehidden: Fields["filehidden" *: EmptyTuple, Boolean *: EmptyTuple] =
+    flag("filehidden", Gate.Always)
+
+  /** The eighteen props, without the flags. */
   val all = timestamp ++ user ++ userid ++ comment ++ parsedcomment ++ canonicaltitle ++ url ++
     size ++ sha1 ++ mime ++ thumbmime ++ mediatype ++ metadata ++ commonmetadata ++ extmetadata ++
     archivename ++ bitdepth ++ uploadwarning
+
+  /** What a [[FileVersionRecord]] needs; convert a row with [[toRecord]]. */
+  val recordFields: Fields[
+    "timestamp" *: "user" *: "userid" *: "unregistered" *: "userhidden" *: "anon" *: "temp" *:
+      "comment" *: "commenthidden" *: "bytes" *: "width" *: "height" *: "sha1" *: "mime" *: "url" *:
+      "descriptionurl" *: "descriptionshorturl" *: "archivename" *: "filehidden" *: EmptyTuple,
+    Option[Instant] *: Option[String] *: Option[Long] *: Boolean *: Boolean *: Boolean *: Boolean *:
+      Option[String] *: Boolean *: Option[Long] *: Option[Int] *: Option[Int] *: Option[String] *:
+      Option[String] *: Option[String] *: Option[String] *: Option[String] *: Option[String] *:
+      Boolean *: EmptyTuple
+  ] =
+    timestamp ++ user ++ userid ++ unregistered ++ userhidden ++ anon ++ temp ++ comment ++
+      commenthidden ++ size ++ sha1 ++ mime ++ url ++ archivename ++ filehidden
+
+  /** The record of one version of `file`. */
+  def toRecord(file: Title, row: recordFields.Row): FileVersionRecord =
+    FileVersionRecord(
+      file = file,
+      timestamp = row.timestamp,
+      contributor = Revisions.contributorOf(
+        row.user,
+        row.userid,
+        row.unregistered,
+        row.userhidden,
+        row.anon,
+        row.temp
+      ),
+      comment = row.comment,
+      bytes = row.bytes,
+      width = row.width,
+      height = row.height,
+      sha1 = row.sha1.flatMap(Sha1.fromHex),
+      mime = row.mime,
+      url = row.url,
+      archiveName = row.archivename,
+      visibility = Visibility(
+        contentHidden = row.filehidden,
+        commentHidden = row.commenthidden,
+        contributorHidden = row.userhidden
+      )
+    )
 
   /** The versions of each file in a query: a page's row is `(imageinfo: Vector[row])`. */
   def apply[N <: Tuple, V <: Tuple](

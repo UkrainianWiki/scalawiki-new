@@ -75,5 +75,5 @@ object WikiConfig:
 
   /** Whether the host is a Wikimedia domain or a subdomain of one. */
   def isWikimediaHost(host: String): Boolean =
-    val h = host.toLowerCase
+    val h = host.toLowerCase(java.util.Locale.ROOT)
     WikimediaDomains.exists(d => h == d || h.endsWith("." + d))

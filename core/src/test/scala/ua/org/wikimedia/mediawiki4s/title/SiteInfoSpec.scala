@@ -1,0 +1,114 @@
+package ua.org.wikimedia.mediawiki4s.title
+
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
+import ua.org.wikimedia.mediawiki4s.{modules, Wiki}
+import ua.org.wikimedia.mediawiki4s.testkit.*
+
+class SiteInfoSpec extends AnyFlatSpec with Matchers:
+
+  private def fx(): String = Fixtures.load("/siteinfo", "site")
+  private def query(): ujson.Obj = ujson.read(fx())("query").obj
+  private def site: SiteInfo = SiteInfo.fromJson(query())
+
+  "SiteInfo.fromJson" should "read the general section" in {
+    (site.general.sitename, site.general.server, site.general.wikiid) shouldBe
+      ("Example Wiki", Some("https://example.org"), Some("examplewiki"))
+    site.general.caseRule shouldBe Namespace.Case.CaseSensitive
+    site.general.lang shouldBe "uk"
+    site.general.mediaWikiVersion.get should be >= ((1, 43))
+    site.general.raw("sitename").str shouldBe "Example Wiki"
+    site.general.maxuploadsize shouldBe Some(5368709120L)
+  }
+
+  it should "read namespaces, aliases, the interwiki map and extensions" in {
+    val ns = site.namespaces.map(n => n.id -> n).toMap
+    (ns(0).name, ns(1).name, ns(6).canonical, ns(-1).canonical) shouldBe
+      ("", "Обговорення", Some("File"), Some("Special"))
+    ns(0).canonical shouldBe None
+    ns(0).content shouldBe true
+    ns(1).subpages shouldBe true
+    ns(0).caseRule shouldBe Namespace.Case.CaseSensitive
+    ns(-1).caseRule shouldBe Namespace.Case.FirstLetter
+    site.namespaces.map(_.id) shouldBe sorted
+    site.namespaces should have size 28
+    site.namespaceAliases should contain(SiteInfo.NamespaceAlias(6, "Image"))
+    site.namespaceAliases should have size 26
+    site.interwikiMap.map(_.prefix) should contain allOf ("w", "commons", "de")
+    site.interwikiMap.forall(_.url.contains("$1")) shouldBe true
+    site.interwikiMap.find(_.prefix == "de").map(_.language) shouldBe Some(Some("Deutsch"))
+    site.extensions should have size 5
+    site.extensions.head.name shouldBe Some("PagedTiffHandler")
+    site.extensions.exists(_.version.isDefined) shouldBe true
+  }
+
+  it should "leave a section that was not requested empty, and need general" in {
+    val g = ujson.Obj("general" -> query()("general"))
+    val only = SiteInfo.fromJson(g)
+    only.namespaces shouldBe empty
+    only.namespaceAliases shouldBe empty
+    only.interwikiMap shouldBe empty
+    only.extensions shouldBe empty
+    a[NoSuchElementException] should be thrownBy SiteInfo.fromJson(ujson.Obj())
+  }
+
+  it should "read an unknown case value as first-letter and a missing local flag as false" in {
+    val q = query()
+    q("namespaces")("0")("case") = "something-new"
+    q("interwikimap").arr.foreach(_.obj.remove("local"))
+    SiteInfo.fromJson(q).namespaces.find(_.id == 0).map(_.caseRule) shouldBe
+      Some(Namespace.Case.FirstLetter)
+    SiteInfo.fromJson(q).interwikiMap.exists(_.local) shouldBe false
+  }
+
+  it should "name the section and the entry that failed" in {
+    val q = query()
+    q("namespaces")("6").obj.remove("name")
+    val e1 = the[IllegalArgumentException] thrownBy SiteInfo.fromJson(q)
+    e1.getMessage should (include("namespaces") and include("6"))
+
+    val q2 = query()
+    q2("interwikimap").arr(1).obj.remove("url")
+    val e2 = the[IllegalArgumentException] thrownBy SiteInfo.fromJson(q2)
+    e2.getMessage should (include("interwikimap") and include("commons"))
+
+    val q3 = query()
+    q3("namespacealiases").arr(0).obj.remove("alias")
+    (the[IllegalArgumentException] thrownBy SiteInfo.fromJson(q3)).getMessage should
+      include("namespacealiases")
+  }
+
+  it should "read an extension without a name" in {
+    val q = query()
+    q("extensions").arr(0).obj.remove("name")
+    SiteInfo.fromJson(q).extensions should have size 5
+  }
+
+  "mediaWikiVersion" should "parse the generator text" in {
+    def version(g: String) = site.general.copy(generator = g).mediaWikiVersion
+    version("MediaWiki 1.43.0") shouldBe Some((1, 43))
+    version("MediaWiki 1.46.0-wmf.5") shouldBe Some((1, 46))
+    version("Other") shouldBe None
+  }
+
+  "Namespace" should "name the well-known ids" in {
+    (Namespace.Main, Namespace.Talk, Namespace.File, Namespace.Category) shouldBe (0, 1, 6, 14)
+  }
+
+  "modules.SiteInfo" should "ask for the five sections and decode them" in {
+    val backend = ScriptedBackend.sync(
+      Step.api(
+        "action" -> "query",
+        "meta" -> "siteinfo",
+        "siprop" -> "general|namespaces|namespacealiases|interwikimap|extensions"
+      )(Reply.fixture("/siteinfo", "site"))
+    )
+    Wiki(TestWiki.config, backend).call(modules.SiteInfo()).general.sitename shouldBe
+      "Example Wiki"
+    backend.assertExhausted()
+  }
+
+  it should "send only the requested sections" in {
+    modules.SiteInfoParams().prop("general").toParams shouldBe
+      Vector("siprop" -> ua.org.wikimedia.mediawiki4s.api.ParamValue.Multi(Seq("general")))
+  }

@@ -1,0 +1,476 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "general": {
+      "mainpage": "Main Page",
+      "base": "https://example.org/wiki/Main_Page",
+      "sitename": "Example Wiki",
+      "generator": "MediaWiki 1.48.0-wmf.6",
+      "case": "case-sensitive",
+      "lang": "uk",
+      "rtl": false,
+      "legaltitlechars": " %!\"$&'()*,\\-.\\/0-9:;=?@A-Z\\\\^_`a-z~\\x80-\\xFF+",
+      "invalidusernamechars": "@:>=",
+      "linktrail": "/^([a-zабвгґдеєжзиіїйклмнопрстуфхцчшщьєюяёъы“»]+)(.*)$/sDu",
+      "fallback": [
+        {
+          "code": "en"
+        }
+      ],
+      "readonly": false,
+      "writeapi": true,
+      "maxarticlesize": 2097152,
+      "timezone": "UTC",
+      "articlepath": "/wiki/$1",
+      "scriptpath": "/w",
+      "script": "/w/index.php",
+      "server": "https://example.org",
+      "servername": "example.org",
+      "wikiid": "examplewiki",
+      "uploadsenabled": true,
+      "maxuploadsize": 5368709120,
+      "minuploadchunksize": 1024,
+      "categorycollation": "uca-uk",
+      "langconversion": true,
+      "titleconversion": true,
+      "linkconversion": true,
+      "mainpageisdomainroot": false,
+      "logo": "//example.org/static/logo.png",
+      "favicon": "https://example.org/static/favicon.ico"
+    },
+    "namespaces": {
+      "-2": {
+        "id": -2,
+        "case": "case-sensitive",
+        "name": "Медіа",
+        "subpages": false,
+        "canonical": "Media",
+        "content": false,
+        "nonincludable": false
+      },
+      "-1": {
+        "id": -1,
+        "case": "first-letter",
+        "name": "Спеціальна",
+        "subpages": false,
+        "canonical": "Special",
+        "content": false,
+        "nonincludable": false
+      },
+      "0": {
+        "id": 0,
+        "case": "case-sensitive",
+        "name": "",
+        "subpages": false,
+        "content": true,
+        "nonincludable": false
+      },
+      "1": {
+        "id": 1,
+        "case": "case-sensitive",
+        "name": "Обговорення",
+        "subpages": true,
+        "canonical": "Talk",
+        "content": false,
+        "nonincludable": false
+      },
+      "2": {
+        "id": 2,
+        "case": "first-letter",
+        "name": "Користувач",
+        "subpages": true,
+        "canonical": "User",
+        "content": false,
+        "nonincludable": false
+      },
+      "3": {
+        "id": 3,
+        "case": "first-letter",
+        "name": "Обговорення користувача",
+        "subpages": true,
+        "canonical": "User talk",
+        "content": false,
+        "nonincludable": false
+      },
+      "4": {
+        "id": 4,
+        "case": "case-sensitive",
+        "name": "Вікісловник",
+        "subpages": true,
+        "canonical": "Project",
+        "content": false,
+        "nonincludable": false
+      },
+      "5": {
+        "id": 5,
+        "case": "case-sensitive",
+        "name": "Обговорення Вікісловника",
+        "subpages": true,
+        "canonical": "Project talk",
+        "content": false,
+        "nonincludable": false
+      },
+      "6": {
+        "id": 6,
+        "case": "case-sensitive",
+        "name": "Файл",
+        "subpages": false,
+        "canonical": "File",
+        "content": false,
+        "nonincludable": false
+      },
+      "7": {
+        "id": 7,
+        "case": "case-sensitive",
+        "name": "Обговорення файлу",
+        "subpages": true,
+        "canonical": "File talk",
+        "content": false,
+        "nonincludable": false
+      },
+      "8": {
+        "id": 8,
+        "case": "first-letter",
+        "name": "MediaWiki",
+        "subpages": true,
+        "canonical": "MediaWiki",
+        "content": false,
+        "nonincludable": false,
+        "namespaceprotection": "editinterface"
+      },
+      "9": {
+        "id": 9,
+        "case": "first-letter",
+        "name": "Обговорення MediaWiki",
+        "subpages": true,
+        "canonical": "MediaWiki talk",
+        "content": false,
+        "nonincludable": false
+      },
+      "10": {
+        "id": 10,
+        "case": "case-sensitive",
+        "name": "Шаблон",
+        "subpages": true,
+        "canonical": "Template",
+        "content": false,
+        "nonincludable": false
+      },
+      "11": {
+        "id": 11,
+        "case": "case-sensitive",
+        "name": "Обговорення шаблону",
+        "subpages": true,
+        "canonical": "Template talk",
+        "content": false,
+        "nonincludable": false
+      },
+      "12": {
+        "id": 12,
+        "case": "case-sensitive",
+        "name": "Довідка",
+        "subpages": true,
+        "canonical": "Help",
+        "content": false,
+        "nonincludable": false
+      },
+      "13": {
+        "id": 13,
+        "case": "case-sensitive",
+        "name": "Обговорення довідки",
+        "subpages": true,
+        "canonical": "Help talk",
+        "content": false,
+        "nonincludable": false
+      },
+      "14": {
+        "id": 14,
+        "case": "case-sensitive",
+        "name": "Категорія",
+        "subpages": false,
+        "canonical": "Category",
+        "content": false,
+        "nonincludable": false
+      },
+      "15": {
+        "id": 15,
+        "case": "case-sensitive",
+        "name": "Обговорення категорії",
+        "subpages": true,
+        "canonical": "Category talk",
+        "content": false,
+        "nonincludable": false
+      },
+      "100": {
+        "id": 100,
+        "case": "case-sensitive",
+        "name": "Додаток",
+        "subpages": true,
+        "canonical": "Додаток",
+        "content": false,
+        "nonincludable": false
+      },
+      "101": {
+        "id": 101,
+        "case": "case-sensitive",
+        "name": "Обговорення додатка",
+        "subpages": true,
+        "canonical": "Обговорення додатка",
+        "content": false,
+        "nonincludable": false
+      },
+      "102": {
+        "id": 102,
+        "case": "case-sensitive",
+        "name": "Індекс",
+        "subpages": true,
+        "canonical": "Індекс",
+        "content": false,
+        "nonincludable": false
+      },
+      "103": {
+        "id": 103,
+        "case": "case-sensitive",
+        "name": "Обговорення індексу",
+        "subpages": true,
+        "canonical": "Обговорення індексу",
+        "content": false,
+        "nonincludable": false
+      },
+      "710": {
+        "id": 710,
+        "case": "case-sensitive",
+        "name": "Субтитри",
+        "subpages": false,
+        "canonical": "TimedText",
+        "content": false,
+        "nonincludable": false
+      },
+      "711": {
+        "id": 711,
+        "case": "case-sensitive",
+        "name": "Обговорення субтитрів",
+        "subpages": false,
+        "canonical": "TimedText talk",
+        "content": false,
+        "nonincludable": false
+      },
+      "828": {
+        "id": 828,
+        "case": "case-sensitive",
+        "name": "Модуль",
+        "subpages": true,
+        "canonical": "Module",
+        "content": false,
+        "nonincludable": false
+      },
+      "829": {
+        "id": 829,
+        "case": "case-sensitive",
+        "name": "Обговорення модуля",
+        "subpages": true,
+        "canonical": "Module talk",
+        "content": false,
+        "nonincludable": false
+      },
+      "1728": {
+        "id": 1728,
+        "case": "case-sensitive",
+        "name": "Подія",
+        "subpages": true,
+        "canonical": "Event",
+        "content": false,
+        "nonincludable": false
+      },
+      "1729": {
+        "id": 1729,
+        "case": "case-sensitive",
+        "name": "Обговорення події",
+        "subpages": true,
+        "canonical": "Event talk",
+        "content": false,
+        "nonincludable": false
+      }
+    },
+    "namespacealiases": [
+      {
+        "id": -2,
+        "alias": "Медиа"
+      },
+      {
+        "id": -1,
+        "alias": "Служебная"
+      },
+      {
+        "id": -1,
+        "alias": "Спеціальні"
+      },
+      {
+        "id": 1,
+        "alias": "Обсуждение"
+      },
+      {
+        "id": 2,
+        "alias": "Користувачка"
+      },
+      {
+        "id": 2,
+        "alias": "Участник"
+      },
+      {
+        "id": 3,
+        "alias": "Обговорення користувачки"
+      },
+      {
+        "id": 3,
+        "alias": "Обсуждение участника"
+      },
+      {
+        "id": 4,
+        "alias": "WT"
+      },
+      {
+        "id": 4,
+        "alias": "Wiktionary"
+      },
+      {
+        "id": 4,
+        "alias": "ВС"
+      },
+      {
+        "id": 5,
+        "alias": "Wiktionary talk"
+      },
+      {
+        "id": 6,
+        "alias": "Image"
+      },
+      {
+        "id": 6,
+        "alias": "Зображення"
+      },
+      {
+        "id": 6,
+        "alias": "Изображение"
+      },
+      {
+        "id": 7,
+        "alias": "Image talk"
+      },
+      {
+        "id": 7,
+        "alias": "Обговорення зображення"
+      },
+      {
+        "id": 7,
+        "alias": "Обсуждение изображения"
+      },
+      {
+        "id": 7,
+        "alias": "Обсуждение файла"
+      },
+      {
+        "id": 9,
+        "alias": "Обсуждение MediaWiki"
+      },
+      {
+        "id": 11,
+        "alias": "Обговорення шаблона"
+      },
+      {
+        "id": 11,
+        "alias": "Обсуждение шаблона"
+      },
+      {
+        "id": 12,
+        "alias": "Справка"
+      },
+      {
+        "id": 13,
+        "alias": "Обсуждение справки"
+      },
+      {
+        "id": 14,
+        "alias": "Категория"
+      },
+      {
+        "id": 15,
+        "alias": "Обсуждение категории"
+      }
+    ],
+    "interwikimap": [
+      {
+        "prefix": "w",
+        "local": true,
+        "url": "https://w.example.org/wiki/$1",
+        "protorel": false
+      },
+      {
+        "prefix": "commons",
+        "local": true,
+        "url": "https://commons.example.org/wiki/$1",
+        "protorel": false
+      },
+      {
+        "prefix": "de",
+        "local": true,
+        "language": "Deutsch",
+        "bcp47": "de",
+        "url": "https://de.example.org/wiki/$1",
+        "protorel": false
+      },
+      {
+        "prefix": "fr",
+        "local": true,
+        "language": "français",
+        "bcp47": "fr",
+        "url": "https://fr.example.org/wiki/$1",
+        "protorel": false
+      },
+      {
+        "prefix": "uk",
+        "local": true,
+        "language": "українська",
+        "bcp47": "uk",
+        "localinterwiki": true,
+        "url": "https://uk.example.org/wiki/$1",
+        "protorel": false
+      }
+    ],
+    "extensions": [
+      {
+        "type": "media",
+        "name": "PagedTiffHandler",
+        "url": "https://example.org/wiki/Extension:PagedTiffHandler",
+        "descriptionmsg": "tiff-desc"
+      },
+      {
+        "type": "media",
+        "name": "TimedMediaHandler",
+        "version": "0.6.0",
+        "url": "https://example.org/wiki/Extension:TimedMediaHandler",
+        "descriptionmsg": "timedmediahandler-desc"
+      },
+      {
+        "type": "media",
+        "name": "PDF Handler",
+        "url": "https://example.org/wiki/Extension:PdfHandler",
+        "descriptionmsg": "pdf-desc"
+      },
+      {
+        "type": "media",
+        "name": "3D",
+        "version": "0.0.1",
+        "url": "https://example.org/wiki/Extension:3D",
+        "descriptionmsg": "3d-desc"
+      },
+      {
+        "type": "skin",
+        "name": "Vector",
+        "version": "1.0.0",
+        "url": "https://example.org/wiki/Skin:Vector",
+        "descriptionmsg": "vector-skin-desc"
+      }
+    ]
+  }
+}
