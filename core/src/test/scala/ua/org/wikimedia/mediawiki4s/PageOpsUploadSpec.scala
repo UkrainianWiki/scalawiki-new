@@ -6,7 +6,17 @@ import scala.concurrent.duration.*
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import sttp.client4.SttpClientException
-import ua.org.wikimedia.mediawiki4s.EditTesting.{exhausted, read, saved, write}
+import ua.org.wikimedia.mediawiki4s.EditTesting.{
+  exhausted,
+  isRestartError,
+  loggedOutDuringToken,
+  lost,
+  read,
+  refused,
+  refusedLogin,
+  saved,
+  write
+}
 import ua.org.wikimedia.mediawiki4s.api.{ApiRequest, ParamValue}
 import ua.org.wikimedia.mediawiki4s.model.{UploadResult, UploadWarning}
 import ua.org.wikimedia.mediawiki4s.model.UploadWarning.*
@@ -187,6 +197,29 @@ class PageOpsUploadSpec extends AnyFlatSpec with Matchers:
       case Some(_: DecodeError) =>
     }
     backend.sent.count(_.params.get("action").contains("upload")) shouldBe 5
+    backend.assertExhausted()
+  }
+
+  it should "stop at a chunk whose repair's re-login is refused, passing LoginFailed through unchanged" in {
+    val fx = TestSession.loggedIn(
+      (Seq(csrf, chunkStep(0)(cont(1024)), chunkStep(1024, "filekey" -> "k1")(lost)) ++
+        refusedLogin)*
+    )
+    exhausted(fx) {
+      intercept[LoginFailed](fx.wiki.pages.upload("Example.png", bytes(2500), "", "c", small))
+    } shouldBe refused
+    uploads(fx) should have size 2
+    fx.sent should have size 5
+  }
+
+  it should "stop at the first chunk when the session changes while it is prepared, passing the restart error through unchanged" in {
+    val (wiki, backend) = loggedOutDuringToken(csrf)
+    val failure = intercept[RetriesExhausted](
+      wiki.pages.upload("Example.png", bytes(2500), "", "c", small)
+    )
+    isRestartError(failure) shouldBe true
+    backend.sent.count(_.params.get("action").contains("upload")) shouldBe 0
+    backend.sent should have size 2
     backend.assertExhausted()
   }
 

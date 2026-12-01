@@ -257,6 +257,25 @@ class PageOpsWriteSpec extends AnyFlatSpec with Matchers:
     backend.assertExhausted()
   }
 
+  "a failure of the session" should "pass through edit unchanged: a refused re-login of the repair, the conflict loop not continuing" in {
+    val fx = logged((Seq(read(10, "old"), csrf, write(10, "old!")(lost)) ++ refusedLogin)*)
+    exhausted(fx) {
+      intercept[LoginFailed](fx.wiki.pages.edit("Sandbox", "s")(_ + "!"))
+    } shouldBe refused
+    edits(fx) shouldBe 1
+    fx.sent should have size 5
+  }
+
+  it should "pass the restart error through edit unchanged, sending no edit" in {
+    val (wiki, backend) = loggedOutDuringToken(read(10, "old"), csrf)
+    val failure = intercept[RetriesExhausted](wiki.pages.edit("Sandbox", "s")(_ + "!"))
+    isRestartError(failure) shouldBe true
+    failure.attempts shouldBe 1
+    edits(backend.sent) shouldBe 0
+    backend.sent should have size 3
+    backend.assertExhausted()
+  }
+
   "addSection" should "send one request with section=new and no read" in {
     val fx = logged(
       csrf,
