@@ -146,9 +146,12 @@ object Naming:
     val joined = words.head + pascal(words.tail)
     if startsWithDigit(joined) then "p" + joined else joined
 
-  /** Rules 1 to 3 of "Parameter to method": template variables, camel case, the digit prefix. */
-  private def baseMethod(apiName: String): Method =
-    val t = Words.template(apiName)
+  /** Rules 1 to 3 of "Parameter to method": template variables, camel case, the digit prefix. A
+    * name that is not templated has no variables: its braces are separators like any other.
+    */
+  private def baseMethod(apiName: String, templated: Boolean): Method =
+    val t =
+      if templated then Words.template(apiName) else Words.Template(Words.split(apiName), Vector())
     val words = t.words ++ t.variables.flatten
     if words.isEmpty then
       throw IllegalArgumentException(s"parameter name without a word: ${stringLiteral(apiName)}")
@@ -163,13 +166,25 @@ object Naming:
   /** Rules 1 to 4 of "Parameter to method"; keywords are left to `identifier`. Throws
     * `IllegalArgumentException` for a name with no usable word.
     */
-  def method(apiName: String): Method =
-    val base = baseMethod(apiName)
+  def method(apiName: String): Method = method(apiName, templated = true)
+
+  /** `method` for a parameter the API marks as templated or not. */
+  def method(apiName: String, templated: Boolean): Method =
+    val base = baseMethod(apiName, templated)
     val name = if ReservedMembers(base.name) then base.name + "Param" else base.name
     Method(
       checked("method", apiName, name),
       base.variables.map(checked("method", apiName, _))
     )
+
+  /** The argument name of one template variable (its text between the braces), as `method` names
+    * the variables, before backticks. Throws `IllegalArgumentException` for a text without a word.
+    */
+  def variable(text: String): String =
+    val words = Words.split(text)
+    if words.isEmpty then
+      throw IllegalArgumentException(s"template variable without a word: ${stringLiteral(text)}")
+    checked("variable", text, camel(words))
 
   /** Rule 5: a hard keyword in backticks. Throws `IllegalArgumentException` when the name is not an
     * identifier.
@@ -181,8 +196,11 @@ object Naming:
   /** The enum type of a parameter: its method name before rules 4 and 5, capitalised. Throws
     * `IllegalArgumentException` for a name with no usable word.
     */
-  def enumType(apiName: String): String =
-    val name = capitalise(baseMethod(apiName).name)
+  def enumType(apiName: String): String = enumType(apiName, templated = true)
+
+  /** `enumType` for a parameter the API marks as templated or not. */
+  def enumType(apiName: String, templated: Boolean): String =
+    val name = capitalise(baseMethod(apiName, templated).name)
     checked("enumType", apiName, if ReservedTypes(name) then name + "Value" else name)
 
   /** The case name of an enumeration value, rules 1 to 5 of "Enum value to case". */
@@ -201,13 +219,30 @@ object Naming:
     val prefixed = if startsWithDigit(name) then "V" + name else name
     checked("enumCase", wireValue, if prefixed == "Other" then "OtherValue" else prefixed)
 
-  /** A Scala string literal of the text: `\`, `"` and the characters below U+0020 are escaped. */
+  /** Characters that generated text never holds raw, in literals and in comments alike: controls
+    * (below U+0020, DEL, U+0080 to U+009F), format characters (the bidirectional controls,
+    * zero-width characters, the byte-order mark, the soft hyphen), line and paragraph separators,
+    * unassigned and private-use code points and lone surrogates.
+    */
+  private[codegen] def invisible(codePoint: Int): Boolean =
+    Character.getType(codePoint) match
+      case Character.CONTROL | Character.FORMAT | Character.LINE_SEPARATOR |
+          Character.PARAGRAPH_SEPARATOR | Character.SURROGATE | Character.UNASSIGNED |
+          Character.PRIVATE_USE =>
+        true
+      case _ => false
+
+  /** A Scala string literal of the text: `\` and `"` are escaped, and every `invisible` code point
+    * is written as `\uXXXX` (a supplementary one as its two escaped surrogates), so a literal shows
+    * its text as it is and cannot reorder or hide the code around it.
+    */
   def stringLiteral(text: String): String =
     val out = new java.lang.StringBuilder("\"")
-    text.foreach {
-      case '\\'         => out.append("\\\\")
-      case '"'          => out.append("\\\"")
-      case c if c < ' ' => out.append("\\u%04x".format(c.toInt))
-      case c            => out.append(c)
+    text.codePoints().forEach { cp =>
+      if cp == '\\' then out.append("\\\\")
+      else if cp == '"' then out.append("\\\"")
+      else if invisible(cp) then
+        Character.toChars(cp).foreach(c => out.append("\\u%04x".format(c.toInt)))
+      else out.appendCodePoint(cp)
     }
     out.append('"').toString

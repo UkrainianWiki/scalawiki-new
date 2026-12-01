@@ -141,7 +141,7 @@ object ApiModel:
         deprecated = p.deprecated,
         sensitive = p.sensitive,
         templated = templated,
-        templateVars = p.templateVars,
+        templateVars = if templated then p.templateVars else Vector.empty,
         default = p.default,
         min = p.min,
         max = p.max,

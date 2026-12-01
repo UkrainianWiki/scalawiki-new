@@ -27,6 +27,9 @@ object Renderer:
     render(set, pkg, ApiModel.module(module, open), names)
 
   def render(set: String, pkg: String, model: ApiModule, names: ModuleNames): Rendered =
+    guarded(model.path, "the module")(renderModule(set, pkg, model, names))
+
+  private def renderModule(set: String, pkg: String, model: ApiModule, names: ModuleNames) =
     val packageClause = ScalaText.packageClause(pkg)
     val cls = guarded(model.path, s"module ${Naming.stringLiteral(model.name)}")(
       names.classNameOf(model.path, model.name)
@@ -121,7 +124,8 @@ object Renderer:
       Option.when(params.exists(_.isUpload))("FilePart"),
       Some("ParamValue")
     ).flatten
-    val modules = Vector("ModuleGroup", "ModuleMeta", "ParamMeta", "ParamsSupport") ++
+    val modules = Vector("ModuleGroup", "ModuleMeta") ++
+      Option.when(params.nonEmpty)("ParamMeta") ++ Vector("ParamsSupport") ++
       Option.when(params.exists(_.enumeration.isDefined))("WireValue")
     Vector(
       Option.when(params.exists(_.usesInstant))("import java.time.Instant"),

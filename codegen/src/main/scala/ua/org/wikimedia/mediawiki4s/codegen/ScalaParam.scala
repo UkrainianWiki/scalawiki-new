@@ -10,23 +10,37 @@ private[codegen] final class ScalaParam(module: ApiModule, cls: String, val api:
   private def guarded[A](body: => A): A =
     Renderer.guarded(module.path, s"parameter ${Naming.stringLiteral(api.name)}")(body)
 
-  private val method = guarded(Naming.method(api.name))
+  private val method = guarded(Naming.method(api.name, api.templated))
 
   /** The method name before backticks, which collisions are judged by. */
   val name: String = method.name
   private val ident = guarded(Naming.identifier(name))
-  private val variables = guarded(method.variables.map(Naming.identifier))
+
+  /** The model's variables, named by `Naming`; they must be the ones the method name was made of.
+    */
+  private val variableNames = guarded(api.templateVars.map(Naming.variable))
+  if variableNames != method.variables then
+    throw GenerationError(
+      s"${module.path}: parameter ${Naming.stringLiteral(api.name)}: its template variables " +
+        s"${api.templateVars.map(Naming.stringLiteral).mkString("(", ", ", ")")} are not the ones " +
+        "its name has"
+    )
+  private val variables = guarded(variableNames.map(Naming.identifier))
 
   val enumeration: Option[ScalaEnum] = api.kind match
     case ParamKind.Enumeration(values, openness) =>
-      val typeName = guarded(Naming.identifier(Naming.enumType(api.name)))
+      val typeName = guarded(Naming.identifier(Naming.enumType(api.name, api.templated)))
       Some(ScalaEnum(module, cls, api, typeName, values, openness.isOpen))
     case _ => None
 
-  private val wire = ScalaText.wireExpression(api.wireName, variables)
+  /** The wire name: one literal, or for a templated parameter literals joined to its variables. */
+  private val wire =
+    if !api.templated then Naming.stringLiteral(api.wireName)
+    else guarded(ScalaText.templatedWire(module.prefix, api.name, variables))
+
   private val isArgument = api.role == ParamRole.RequiredArgument
 
-  ScalaParam.bodyNames(cls).intersect(method.variables.toSet).headOption.foreach { v =>
+  ScalaParam.bodyNames(cls).intersect(variableNames.toSet).headOption.foreach { v =>
     throw GenerationError(
       s"${module.path}: parameter ${Naming.stringLiteral(api.name)}: its variable `$v` is a name " +
         "the setter uses"

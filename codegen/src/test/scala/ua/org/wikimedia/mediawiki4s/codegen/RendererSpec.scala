@@ -128,7 +128,7 @@ class RendererSpec extends AnyFlatSpec with Matchers:
       "def contentformatSlot(slot: String, value: String | SamplesParams.ContentformatSlot): " +
         "SamplesParams"
     )
-    text should include("s\"smcontentformat-${slot}\"")
+    text should include("withParam(\"smcontentformat-\" + slot, ")
   }
 
   it should "name enum cases, keep their wire values and leave internal values out" in {
@@ -377,6 +377,66 @@ class RendererSpec extends AnyFlatSpec with Matchers:
     lines.take(2).foreach(_ should startWith("// "))
     lines(2) shouldBe "package example.generated"
     lines.head should include("query+x&#x0A;object Evil *&#47;.json.")
+  }
+
+  it should "take templates from the model and never re-read a prefix" in {
+    def templatedIn(prefix: String, name: String) =
+      val m = listModule("x", param(1, name)).copy(prefix = prefix)
+      flat(render(m).source)
+    templatedIn("a${x}b", "body-{slot}") should include(
+      "def bodySlot(slot: String, value: String): XParams = withParam(\"a${x}bbody-\" + slot, "
+    )
+    templatedIn("{", "body-{slot}") should include("withParam(\"{body-\" + slot, ")
+    templatedIn("{z}", "body-{slot}") should include("withParam(\"{z}body-\" + slot, ")
+
+    val plainParams = Vector(param(1, "a${x}b"), param(2, "{z}"))
+    val plain = flat(render(listModule("x").copy(parameters = plainParams)).source)
+    plain should include(
+      "def aXB(value: String): XParams = withParam(\"xxa${x}b\", ParamValue.Single(value))"
+    )
+    plain should include(
+      "def z(value: String): XParams = withParam(\"xx{z}\", ParamValue.Single(value))"
+    )
+    plain should include("ParamMeta(\"a${x}b\", \"xxa${x}b\", \"string\")")
+    plain should not include "x: String"
+  }
+
+  it should "stop when the model's variables and the name's differ" in {
+    val model = ApiModel.module(listModule("x", param(1, "body-{slot}")), open)
+    val odd = model.copy(templated = model.templated.map(_.copy(templateVars = Vector("a", "b"))))
+    val e = the[GenerationError] thrownBy Renderer.render("sample", "example.generated", odd, names)
+    e.getMessage should (include("query+x") and include("\"body-{slot}\""))
+    val none = model.copy(templated = model.templated.map(_.copy(templateVars = Vector.empty)))
+    (the[GenerationError] thrownBy Renderer.render(
+      "sample",
+      "example.generated",
+      none,
+      names
+    )).getMessage should include("\"body-{slot}\"")
+  }
+
+  it should "write a templated wire name as literals and variables, whatever the text holds" in {
+    def wire(prefix: String, name: String) =
+      val m = listModule("x", param(1, name)).copy(prefix = prefix)
+      val setter = "= withParam\\((.+?), ParamValue\\.Single\\(value\\)\\)".r
+      setter.findFirstMatchIn(flat(render(m).source)).map(_.group(1)).getOrElse(fail("no setter"))
+    wire("p$q", "body-{slot}") shouldBe "\"p$qbody-\" + slot"
+    wire("p\\q", "body-{slot}") shouldBe "\"p\\\\qbody-\" + slot"
+    wire("sm", "x$underlying-{slot}") shouldBe "\"smx$underlying-\" + slot"
+    wire("sm", "x\\y-{slot}") shouldBe "\"smx\\\\y-\" + slot"
+    wire("", "{slot}-x") shouldBe "slot + \"-x\""
+    wire("sm", "a-{one}-b-{two}") shouldBe "\"sma-\" + one + \"-b-\" + two"
+    wire("", "{one}{two}") shouldBe "one + two"
+  }
+
+  it should "import only what the class uses" in {
+    val bare = render(action("bare")).source
+    bare should not include "ParamMeta"
+    bare should include("parameters = Vector.empty")
+    bare should include(
+      "import ua.org.wikimedia.mediawiki4s.modules.{ModuleGroup, ModuleMeta, ParamsSupport}"
+    )
+    out("query+oldlist").source should include("ParamMeta, ParamsSupport}")
   }
 
   it should "sample every setter once in the example" in {
