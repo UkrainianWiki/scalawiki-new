@@ -179,7 +179,7 @@ private[mediawiki4s] final class QueryRun[F[_], R](
         if position.isDefined && (offset < 0 || offset >= values.size) then
           bad(s"the offset is outside the ${values.size} values of the page set")
         inProgress.foreach { n =>
-          if n <= 0 || offset + n > values.size then
+          if n <= 0 || n > values.size - offset then
             bad(s"no chunk of $n values from $offset in ${values.size} values")
         }
         val size = inProgress.getOrElse(limit min (values.size - offset))

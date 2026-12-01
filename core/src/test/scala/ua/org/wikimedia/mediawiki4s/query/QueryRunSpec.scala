@@ -310,6 +310,31 @@ class QueryRunSpec extends AnyFlatSpec with Matchers:
     backend.sent shouldBe empty
   }
 
+  it should "reject a chunk size that overflows the page set, sending nothing" in {
+    val (backend, wiki) = setup()
+    val value = "1:2147483647"
+    val pager = wiki.query.titles(numbered.take(51)).batches
+    val e = intercept[IllegalArgumentException](pager.step(Some(Continuation(Map(Key -> value)))))
+    e.getMessage should (include(Key) and include(value))
+    backend.sent shouldBe empty
+  }
+
+  "A chunk size below 1" should "fail inside F on every pager and in requests, sending nothing" in {
+    val (backend, wiki) = setup()
+    val query = wiki.query.titles(numbered.take(3)).prop(counter("alpha", Some(0)))
+    for pager <- Seq(query.batches, query.pages, query.fragments) do
+      intercept[IllegalArgumentException](pager.step(None)).getMessage should include(
+        "chunk size 0"
+      )
+    intercept[IllegalArgumentException](query.requests(50)).getMessage should include(
+      "chunk size 0"
+    )
+    intercept[IllegalArgumentException](
+      wiki.query.titles(numbered.take(3)).requests(-1)
+    ).getMessage should include("chunk size -1")
+    backend.sent shouldBe empty
+  }
+
   "pages" should "name the page whose decoding failed" in {
     val picky = new PropModule["picky", Int]:
       def name: "picky" = "picky"

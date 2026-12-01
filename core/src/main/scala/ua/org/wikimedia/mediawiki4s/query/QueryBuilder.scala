@@ -102,6 +102,8 @@ final class QueryBuilder[F[_], N <: Tuple, V <: Tuple] private[mediawiki4s] (
     def request(set: Vector[(String, ParamValue)]) = ApiRequest("query", props ++ set ++ rest)
     def explicit(key: String, values: Seq[String]) =
       val size = modules.flatMap(_.pageLimit).foldLeft(limit)(_ min _)
+      if size < 1 then
+        throw IllegalArgumentException(s"chunk size $size: a request carries at least one value")
       QueryPlan.Explicit(
         values.distinct.toVector,
         size,
