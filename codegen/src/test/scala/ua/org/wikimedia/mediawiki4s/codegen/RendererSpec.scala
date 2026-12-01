@@ -304,6 +304,47 @@ class RendererSpec extends AnyFlatSpec with Matchers:
     Seq("def text(", "def ids(", "def toGeneratorParams").foreach(s => text should not include s)
   }
 
+  it should "write using in backticks as an argument and a template variable, not as a method" in {
+    val text = flat(
+      render(
+        action(
+          "probe",
+          param(1, "using").copy(required = true),
+          param(2, "body-{using}"),
+          param(3, "x")
+        )
+      ).source
+    )
+    text should include("def apply(`using`: String): ProbeParams")
+    text should include("\"using\" -> ParamValue.Single(`using`)")
+    text should include("def bodyUsing(`using`: String, value: String): ProbeParams")
+    text should include("\"body-\" + `using`")
+    val method = flat(render(action("probe", param(1, "using"))).source)
+    method should include("def using(value: String): ProbeParams")
+  }
+
+  it should "give a session action's token no session-filled shape or scaladoc" in {
+    def logout(required: Boolean) = flat(
+      render(
+        action(
+          "logout",
+          param(1, "token").copy(required = required, sensitive = true, tokenType = Some("csrf"))
+        ).copy(mustBePosted = true, writeRights = true)
+      ).source
+    )
+    val required = logout(required = true)
+    required should include("def apply(token: String): LogoutParams")
+    required should not include "def token("
+    required should not include "the session supplies it"
+    required should include("tokenType = Some(\"csrf\")")
+    val optional = logout(required = false)
+    optional should include("def apply(): LogoutParams")
+    optional should include(
+      "/** `token`: string; sensitive. */ def token(value: String): LogoutParams"
+    )
+    optional should not include "the session supplies it"
+  }
+
   it should "make a required token without a token type an argument of apply" in {
     val m = action(
       "checktoken",
@@ -477,6 +518,15 @@ class RendererSpec extends AnyFlatSpec with Matchers:
     val odd = render(listModule("odd", param(1, "shape", "polygon")))
     flat(odd.source) should include("def shape(value: String): OddParams")
     odd.warnings.exists(w => w.contains("shape") && w.contains("polygon")) shouldBe true
+  }
+
+  it should "write an unknown type name in the scaladoc as an inert code span" in {
+    val hostile = "poly*/gon @see `x` $y"
+    val doc = docOf(render(listModule("odd", param(1, "shape", hostile))).source, "def shape(")
+    flat(doc) should include("`xxshape`: `poly*&#47;gon &#64;see &#96;x&#96; &#36;y`.")
+    flat(render(listModule("odd", param(1, "shape"))).source) should include(
+      "`xxshape`: string."
+    )
   }
 
   it should "write every snapshot string as a literal and make comment text inert" in {

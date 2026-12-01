@@ -11,9 +11,6 @@ final class LogoutParams private (private val underlying: Vector[(String, ParamV
   private def withParam(name: String, value: ParamValue): LogoutParams =
     new LogoutParams(ParamsSupport.put(underlying, name, value))
 
-  /** `token`: string; sensitive; the session supplies it when it is not set. */
-  def token(value: String): LogoutParams = withParam("token", ParamValue.Single(value))
-
   /** Any parameter by its wire name, also one the snapshot lacks; replaces an earlier value. */
   def param(wireName: String, value: ParamValue): LogoutParams = withParam(wireName, value)
 
@@ -31,8 +28,13 @@ final class LogoutParams private (private val underlying: Vector[(String, ParamV
 
 object LogoutParams:
 
-  /** No parameter set yet. */
-  def apply(): LogoutParams = new LogoutParams(Vector.empty)
+  /** The required parameters; the others are set by the methods of the class. */
+  def apply(token: String): LogoutParams =
+    new LogoutParams(
+      Vector(
+        "token" -> ParamValue.Single(token)
+      )
+    )
 
   /** What paraminfo says about `logout`. */
   val meta: ModuleMeta = ModuleMeta(

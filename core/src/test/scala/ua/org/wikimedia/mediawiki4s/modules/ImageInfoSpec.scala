@@ -7,7 +7,7 @@ import scala.compiletime.testing.typeCheckErrors
 import sttp.shared.Identity
 import ua.org.wikimedia.mediawiki4s.Wiki
 import ua.org.wikimedia.mediawiki4s.api.PagedCall
-import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Multi, Single}
+import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Flag, Multi, Single}
 import ua.org.wikimedia.mediawiki4s.model.imageinfo.{ExtMetadataValue, MetadataItem}
 import ua.org.wikimedia.mediawiki4s.query.{Fields, PropModule, QueryTestKit, RowOf}
 import ua.org.wikimedia.mediawiki4s.query.PageResult.*
@@ -408,6 +408,26 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
       have message "requirement failed: iiurlheight must be at least 1: -1"
     backend.sent shouldBe empty
     backend.assertExhausted()
+  }
+
+  it should "check a width or height set through param in any value form" in {
+    val backend = ScriptedBackend.sync()
+    def refused(params: ImageInfoParams): String =
+      val query =
+        wiki(backend).query.titles(Seq("File:A.jpg")).prop(ImageInfo(ImageInfo.thumb, params)).pages
+      (the[IllegalArgumentException] thrownBy query.all).getMessage
+    refused(ImageInfoParams().param("iiurlwidth", Multi(Seq("0")))) shouldBe
+      "requirement failed: iiurlwidth must be at least 1: 0"
+    refused(ImageInfoParams().param("iiurlheight", Multi(Seq("320", "200")))) shouldBe
+      "iiurlheight must be one whole number of pixels, not Multi(List(320, 200))"
+    refused(ImageInfoParams().param("iiurlwidth", Flag)) shouldBe
+      "iiurlwidth must be one whole number of pixels, not Flag"
+    refused(ImageInfoParams().param("iiurlwidth", Single("wide"))) shouldBe
+      "iiurlwidth must be one whole number of pixels, not Single(wide)"
+    backend.sent shouldBe empty
+    backend.assertExhausted()
+    ImageInfo(ImageInfo.thumb, ImageInfoParams().param("iiurlwidth", Multi(Seq("320")))).params
+      .map(_._1) should contain("iiurlwidth")
   }
 
   it should "refuse a caller's iicontinue in the prop form inside F, sending nothing" in {

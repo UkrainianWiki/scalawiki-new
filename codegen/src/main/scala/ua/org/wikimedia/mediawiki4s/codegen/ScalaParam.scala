@@ -1,6 +1,6 @@
 package ua.org.wikimedia.mediawiki4s.codegen
 
-import ScalaText.{code, comment, define}
+import ScalaText.{code, define}
 
 /** The Scala form of one parameter of a generated class `cls`: its setters (or its argument of
   * `apply`), its line in `meta`, its enum and its sample call. "Types of setters" in the plan.
@@ -16,6 +16,9 @@ private[codegen] final class ScalaParam(module: ApiModule, cls: String, val api:
   val name: String = method.name
   private val ident = guarded(Naming.identifier(name))
 
+  /** The name as the argument of `apply`, which may differ from the method's (`using`). */
+  private val argumentIdent = guarded(Naming.argument(name))
+
   if api.templated && api.templateVars.isEmpty then
     throw GenerationError(
       s"${module.path}: parameter ${Naming.stringLiteral(api.name)} is templated but has no " +
@@ -24,7 +27,7 @@ private[codegen] final class ScalaParam(module: ApiModule, cls: String, val api:
 
   /** The names of the variables the snapshot declares (`templatevars`), as `Naming` makes them. */
   private val variableNames = method.variables
-  private val variables = guarded(variableNames.map(Naming.identifier))
+  private val variables = guarded(variableNames.map(Naming.argument))
 
   val enumeration: Option[ScalaEnum] = api.kind match
     case ParamKind.Enumeration(values, openness) =>
@@ -207,7 +210,11 @@ private[codegen] final class ScalaParam(module: ApiModule, cls: String, val api:
     if api.sensitive then parts += "sensitive"
     if api.role == ParamRole.FilledBySession then
       parts += "the session supplies it when it is not set"
-    val kind = comment(api.typeName) + (if api.multi then ", multi-value" else "")
+    // A known type name is the generator's own word; an unknown one is snapshot text.
+    val typeName = api.kind match
+      case ParamKind.Unknown(name) => code(name)
+      case _                       => api.typeName
+    val kind = typeName + (if api.multi then ", multi-value" else "")
     s"${code(api.wireName)}: $kind${parts.result().map("; " + _).mkString}."
 
   // The argument of `apply`
@@ -215,8 +222,9 @@ private[codegen] final class ScalaParam(module: ApiModule, cls: String, val api:
   /** For a required argument: its declaration and its entry in the initial parameters. */
   def argument: Option[(String, String)] =
     Option.when(isArgument) {
-      if api.multi then s"$ident: Seq[$valueType]" -> s"$wire -> ParamValue.Multi(${multi(ident)})"
-      else s"$ident: $valueType" -> s"$wire -> ParamValue.Single(${single(ident)})"
+      val a = argumentIdent
+      if api.multi then s"$a: Seq[$valueType]" -> s"$wire -> ParamValue.Multi(${multi(a)})"
+      else s"$a: $valueType" -> s"$wire -> ParamValue.Single(${single(a)})"
     }
 
   // `meta`

@@ -382,8 +382,11 @@ Module binding shape (layer 4). Since project 4 every request side is generated 
 `…modules.generated`, from `snapshots/{set}/`), and the binding file re-exports it:
 
 - **Request side:** `final class {Module}Params` with a private constructor; the companion `apply`
-  takes the parameters `paraminfo` marks required, except the parameter named `token` that has a
-  token type, which the session supplies; one fluent method per optional parameter, named after
+  takes the parameters `paraminfo` marks required, except two kinds, which stay setters: the
+  parameter named `token` that has a token type, which the session supplies, unless the module is
+  a session action (`login`, `clientlogin`, `logout`: the session fills no token into those, so
+  `LogoutParams(token)` takes it), and a templated, `boolean`, `limit` or `upload` parameter,
+  which has no single value to give; one fluent method per optional parameter, named after
   the unprefixed API name as the API spells it (camel case only where the name has a separator:
   `offset-dir` is `offsetDir`); `toParams: Vector[(String, ParamValue)]` yields prefixed wire names
   in the order the parameters were first set. Adding a parameter upstream adds a method and breaks
@@ -403,6 +406,9 @@ Module binding shape (layer 4). Since project 4 every request side is generated 
   `export generated.{Module}Params`. A response type never uses `Option` to mean "this prop was
   not requested": a module with selectable props takes a `Fields` selection, and inside it a field
   is `Option` only when the server can omit it for a selected prop.
+- **Three response tiers**, stated per module in its scaladoc: *raw* (`ApiResponse`), *fixed*
+  (a case class whose not-guaranteed fields are `Option`), *selected* (a named tuple computed from
+  the chosen `Fields`).
 
 ```scala
 package ua.org.wikimedia.mediawiki4s.modules   // modules/ModuleMeta.scala, project 4
@@ -429,9 +435,6 @@ trait ModuleSet:
   def modules: Vector[ModuleMeta]
   def get(path: String): Option[ModuleMeta]  // concrete: the first module with that path
 ```
-- **Three response tiers**, stated per module in its scaladoc: *raw* (`ApiResponse`), *fixed*
-  (a case class whose not-guaranteed fields are `Option`), *selected* (a named tuple computed from
-  the chosen `Fields`).
 
 Query engine shapes (project 2 fixes the exact members; later plans consume these names):
 
@@ -941,7 +944,12 @@ mistyped command or value, exit status 2 for a usage error, and completion as a 
 subcommand that receives the words typed so far and prints candidates, called by a short stub
 per shell (dynamic, so later also namespaces or page titles; viable because the native binary
 starts in a few milliseconds), with a command that installs the stubs. Estimated at 300 to 400
-lines over decline. It runs on the JVM first. For a native binary, a GraalVM
+lines over decline. For the terminal side a survey of thirty-two libraries, six of them built
+also as native images ([terminal UI libraries](../../research/2026-12-01-tui-libraries-survey.md)),
+suggests per tier: prompts with JLine 4's prompt module (cue4s if Scala Native is wanted; it
+needs one reflection entry in a native image), tables, colour and progress with Mordant behind a
+thin Scala facade (layoutz as the Scala alternative), and a full-screen mode, if one is built,
+with TamboUI (termflow as the Scala alternative). None is chosen yet. It runs on the JVM first. For a native binary, a GraalVM
 native image is the first target because it carries the whole tool, JDBC drivers included, from
 one code base (to verify: the native library that DuckDB's JDBC driver loads). Scala Native would
 serve the raw tier only: sttp has a curl backend and upickle is published for it, and `core`'s

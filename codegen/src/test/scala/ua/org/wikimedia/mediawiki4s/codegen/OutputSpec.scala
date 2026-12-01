@@ -6,6 +6,7 @@ import java.nio.file.attribute.FileTime
 import java.nio.file.{Files, Path}
 
 import scala.jdk.CollectionConverters.*
+import scala.util.Using
 
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
@@ -25,11 +26,8 @@ class OutputSpec extends AnyFlatSpec with Matchers:
   private def state(root: Path): Vector[String] =
     if !Files.exists(root) then Vector("absent")
     else
-      Files
-        .walk(root)
-        .iterator()
-        .asScala
-        .toVector
+      Using
+        .resource(Files.walk(root))(_.iterator().asScala.toVector)
         .sorted
         .map { p =>
           val kind =
@@ -40,7 +38,7 @@ class OutputSpec extends AnyFlatSpec with Matchers:
         }
 
   private def listing(dir: Path): Set[String] =
-    Files.list(dir).iterator().asScala.map(_.getFileName.toString).toSet
+    Using.resource(Files.list(dir))(_.iterator().asScala.map(_.getFileName.toString).toSet)
 
   private def refused(dir: Path, requested: Map[String, String], mentions: String*): Unit =
     val before = state(dir.getParent)
@@ -408,7 +406,7 @@ class OutputSpec extends AnyFlatSpec with Matchers:
     (status, bytes.toString("UTF-8"))
 
   private def copyTree(from: Path, to: Path): Unit =
-    Files.walk(from).iterator().asScala.foreach { p =>
+    Using.resource(Files.walk(from))(_.iterator().asScala.toVector).foreach { p =>
       val target = to.resolve(from.relativize(p).toString)
       if Files.isDirectory(p) then Files.createDirectories(target)
       else Files.copy(p, target)

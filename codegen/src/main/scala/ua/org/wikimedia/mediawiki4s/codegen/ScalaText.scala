@@ -31,8 +31,8 @@ private[codegen] object ScalaText:
         case '@'                               => out.append("&#64;")
         case '$'                               => out.append("&#36;")
         case '\\'                              => out.append("&#92;")
-        case c if invisible(c)                 => out.append("&#x%02X;".format(c))
-        case c                                 => out.appendCodePoint(c)
+        case c if invisible(c) => out.append("&#x%02X;".formatLocal(java.util.Locale.ROOT, c))
+        case c                 => out.appendCodePoint(c)
     }
     out.toString
 

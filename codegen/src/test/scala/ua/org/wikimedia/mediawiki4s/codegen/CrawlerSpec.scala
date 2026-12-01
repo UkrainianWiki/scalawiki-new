@@ -14,6 +14,7 @@ import sttp.model.{Header, Method, StatusCode}
 
 import scala.collection.mutable.ArrayBuffer
 import scala.jdk.CollectionConverters.*
+import scala.util.Using
 
 class CrawlerSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll:
 
@@ -233,7 +234,8 @@ class CrawlerSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll:
 
   override protected def afterAll(): Unit =
     def delete(path: Path): Unit =
-      if Files.isDirectory(path) then Files.list(path).iterator().asScala.toList.foreach(delete)
+      if Files.isDirectory(path) then
+        Using.resource(Files.list(path))(_.iterator().asScala.toList).foreach(delete)
       Files.delete(path)
     tempDirs.foreach(delete)
 
@@ -318,7 +320,9 @@ class CrawlerSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll:
     printed should (include("2 modules") and include("1.43.5") and include("dropped keys: none"))
     printed should (include("changed") and not include ("unchanged"))
     val modules = root.resolve("snapshots/core/modules")
-    Files.list(modules).iterator().asScala.map(_.getFileName.toString).toVector.sorted shouldBe
+    Using
+      .resource(Files.list(modules))(_.iterator().asScala.map(_.getFileName.toString).toVector)
+      .sorted shouldBe
       Vector("main.json", "query.json")
     first.requests.map(r => (r.uri.host, r.uri.port)).distinct shouldBe
       Seq((Some("localhost"), Some(8080)))

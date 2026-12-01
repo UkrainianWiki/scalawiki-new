@@ -282,6 +282,26 @@ class ApiModelSpec extends AnyFlatSpec with Matchers:
     p(prefixed, "token").role shouldBe ParamRole.RequiredArgument
   }
 
+  it should "leave the token of a session action to the caller, as the session fills none there" in {
+    ApiModel.SessionActions shouldBe Set("login", "clientlogin", "logout")
+    def logout(required: Boolean) = ApiModel.module(
+      action(
+        "logout",
+        param(1, "token").copy(required = required, sensitive = true, tokenType = Some("csrf"))
+      ).copy(mustBePosted = true, writeRights = true),
+      open
+    )
+    p(logout(required = true), "token").role shouldBe ParamRole.RequiredArgument
+    p(logout(required = false), "token").role shouldBe ParamRole.OptionalSetter
+    logout(required = true).tokenType shouldBe Some("csrf")
+    val notAction = ApiModel.module(
+      action("logout", param(1, "token").copy(tokenType = Some("csrf")))
+        .copy(group = Some("other")),
+      open
+    )
+    p(notAction, "token").role shouldBe ParamRole.FilledBySession
+  }
+
   it should "give variables only to a templated parameter" in {
     val plain = action("plain", param(1, "{z}"), param(2, "a${x}b"))
       .copy(parameters = Vector(param(1, "{z}"), param(2, "a${x}b")), templated = Vector.empty)

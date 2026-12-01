@@ -342,9 +342,9 @@ class UserModulesSpec extends AnyFlatSpec with Matchers:
     rows.map(r =>
       (r.userid, r.user, r.pageid, r.revid, r.parentid, r.ns, r.title, r.timestamp)
     ) shouldBe Vector(
-      (1001L, "ExampleUser", 101L, 5002L, Some(5000L), 0, "Example page", timestamp),
+      (Some(1001L), "ExampleUser", 101L, 5002L, Some(5000L), 0, "Example page", timestamp),
       (
-        1001L,
+        Some(1001L),
         "ExampleUser",
         102L,
         5001L,
@@ -393,6 +393,18 @@ class UserModulesSpec extends AnyFlatSpec with Matchers:
       )
   }
 
+  it should "read the userid 0 of an unregistered (IP) contributor as None" in {
+    UserContribs
+      .byUser("192.0.2.1", UserContribs.user)
+      .decodeBatch(
+        response(
+          """{"query":{"usercontribs":[{"userid":0,"user":"192.0.2.1"},{"userid":1001,"user":"ExampleUser"}]}}"""
+        )
+      )
+      .map(r => (r.userid, r.user)) shouldBe
+      Vector((None, "192.0.2.1"), (Some(1001L), "ExampleUser"))
+  }
+
   it should "read a hidden comment as None and keep the rest" in {
     val list = UserContribs.byUser("ExampleUser", UserContribs.user ++ UserContribs.comment)
     list
@@ -402,7 +414,7 @@ class UserModulesSpec extends AnyFlatSpec with Matchers:
         )
       )
       .map(r => (r.userid, r.user, r.comment, r.commenthidden)) shouldBe
-      Vector((1001L, "ExampleUser", None, true))
+      Vector((Some(1001L), "ExampleUser", None, true))
   }
 
   it should "read a size the wiki does not have as None, and a flag it leaves out as false" in {

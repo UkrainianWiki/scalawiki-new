@@ -54,6 +54,33 @@ class LinkModulesSpec extends AnyFlatSpec with Matchers:
       Vector("generator" -> Single("links"), "gpllimit" -> Single("5"))
   }
 
+  "Links, Templates and Images" should "send the limit max when the params set no limit" in {
+    Links(LinksParams().namespace(0)).params should contain("pllimit" -> Single("max"))
+    Links(LinksParams().namespace(0).limit(2)).params should
+      (contain("pllimit" -> Single("2")) and not contain ("pllimit" -> Single("max")))
+    Links.generator(LinksParams().namespace(0)).generatorParams should
+      contain("gpllimit" -> Single("max"))
+    Links.generator(LinksParams().namespace(0).limit(2)).generatorParams should
+      (contain("gpllimit" -> Single("2")) and not contain ("gpllimit" -> Single("max")))
+
+    Templates(TemplatesParams().namespace(10)).params should contain("tllimit" -> Single("max"))
+    Templates(TemplatesParams().namespace(10).limit(2)).params should
+      (contain("tllimit" -> Single("2")) and not contain ("tllimit" -> Single("max")))
+    Templates.generator(TemplatesParams().namespace(10)).generatorParams should
+      contain("gtllimit" -> Single("max"))
+    Templates.generator(TemplatesParams().namespace(10).limit(2)).generatorParams should
+      (contain("gtllimit" -> Single("2")) and not contain ("gtllimit" -> Single("max")))
+
+    Images(ImagesParams().dir(ImagesParams.Dir.Descending)).params should
+      contain("imlimit" -> Single("max"))
+    Images(ImagesParams().limit(2)).params should
+      (contain("imlimit" -> Single("2")) and not contain ("imlimit" -> Single("max")))
+    Images.generator(ImagesParams().dir(ImagesParams.Dir.Descending)).generatorParams should
+      contain("gimlimit" -> Single("max"))
+    Images.generator(ImagesParams().limit(2)).generatorParams should
+      (contain("gimlimit" -> Single("2")) and not contain ("gimlimit" -> Single("max")))
+  }
+
   "Templates and Images" should "decode their own key" in {
     Templates().name shouldBe "templates"
     Templates().decode(page("full")).map(_.title) shouldBe
@@ -143,8 +170,8 @@ class LinkModulesSpec extends AnyFlatSpec with Matchers:
         "de",
         "Hilfe:Beispiel",
         Some("https://de.example.org/wiki/Hilfe:Beispiel"),
-        "German",
-        "Deutsch"
+        Some("German"),
+        Some("Deutsch")
       )
     LangLinks().decode(page("plain")).map(r => (r.lang, r.title)) shouldBe
       Vector(("de", "Hilfe:Beispiel"), ("fr", "Aide:Exemple"))
@@ -171,8 +198,21 @@ class LinkModulesSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "fail loudly when a selected field is missing from a row" in {
-    val thrown = the[NoSuchElementException] thrownBy LangLinks(everyLangLink).decode(page("plain"))
-    thrown.getMessage should include("langname")
+    val holder = ujson.read("""{"langlinks":[{"lang":"xx"}]}""").obj
+    val thrown = the[NoSuchElementException] thrownBy LangLinks(everyLangLink).decode(holder)
+    thrown.getMessage should include("title")
+  }
+
+  it should "read a language name the wiki does not have, sent as the empty string, as None" in {
+    val holder = ujson
+      .read(
+        """{"langlinks":[{"lang":"xx","title":"Example","langname":"","autonym":""},
+          |{"lang":"de","title":"Beispiel","langname":"German","autonym":"Deutsch"},
+          |{"lang":"yy","title":"Example"}]}""".stripMargin
+      )
+      .obj
+    LangLinks(everyLangLink).decode(holder).map(r => (r.lang, r.langname, r.autonym)) shouldBe
+      Vector(("xx", None, None), ("de", Some("German"), Some("Deutsch")), ("yy", None, None))
   }
 
   it should "read no url when the server leaves it out of a selected row" in {
@@ -257,5 +297,9 @@ class LinkModulesSpec extends AnyFlatSpec with Matchers:
 
   it should "leave a continue in the generator form as it is" in {
     Links.generator(LinksParams().continue("1|0|A")).generatorParams shouldBe
-      Vector("generator" -> Single("links"), "gplcontinue" -> Single("1|0|A"))
+      Vector(
+        "generator" -> Single("links"),
+        "gplcontinue" -> Single("1|0|A"),
+        "gpllimit" -> Single("max")
+      )
   }

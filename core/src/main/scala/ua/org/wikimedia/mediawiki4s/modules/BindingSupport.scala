@@ -26,10 +26,15 @@ private[modules] object BindingSupport:
   /** The wire name of the module's parameter `name` (unprefixed), as [[parameter]] finds it. */
   def wireName(meta: ModuleMeta, name: String): String = parameter(meta, name).wireName
 
+  /** Whether `params` set the module's limit. */
+  def hasLimit(meta: ModuleMeta, params: Params): Boolean =
+    val limit = wireName(meta, "limit")
+    params.exists(_._1 == limit)
+
   /** `params` with the module's limit at `max` appended, unless they set a limit. */
   def sized(meta: ModuleMeta, params: Params): Params =
-    val limit = wireName(meta, "limit")
-    if params.exists(_._1 == limit) then params else params :+ (limit -> Single("max"))
+    if hasLimit(meta, params) then params
+    else params :+ (wireName(meta, "limit") -> Single("max"))
 
   /** The module's prop parameter from the selection (its values sorted; none when every selected
     * field is sent by default), then `params` without a prop of their own: the selection decides.
@@ -115,18 +120,21 @@ private[modules] object BindingSupport:
   def readRows[A: Reader](page: ujson.Obj, key: String): Vector[A] =
     page.value.get(key) match
       case None | Some(ujson.Null) => Vector.empty
-      case Some(ujson.Arr(items))  =>
-        items.iterator.map {
-          case row: ujson.Obj =>
-            try upickle.default.read[A](row)
-            catch
-              case NonFatal(e) =>
-                // upickle wraps the reader's own failure in one whose message is only the path
-                val detail = Option(e.getCause).fold(e.toString)(c => s"${e.getMessage}: $c")
-                throw IllegalArgumentException(s"$key: $detail in ${show(row)}", e)
-          case other => throw IllegalArgumentException(s"$key: not an object: ${show(other)}")
-        }.toVector
+      case Some(ujson.Arr(items))  => items.iterator.map(readObject[A](key, _)).toVector
       case Some(other) => throw IllegalArgumentException(s"$key is not an array: ${show(other)}")
+
+  /** `value`, found under `key`, read as an `A`: an `IllegalArgumentException` that names the key
+    * for a value that is not an object and for one the reader refuses (a missing or mistyped key).
+    */
+  def readObject[A: Reader](key: String, value: ujson.Value): A = value match
+    case row: ujson.Obj =>
+      try upickle.default.read[A](row)
+      catch
+        case NonFatal(e) =>
+          // upickle wraps the reader's own failure in one whose message is only the path
+          val detail = Option(e.getCause).fold(e.toString)(c => s"${e.getMessage}: $c")
+          throw IllegalArgumentException(s"$key: $detail in ${show(row)}", e)
+    case other => throw IllegalArgumentException(s"$key: not an object: ${show(other)}")
 
   /** A list module of the selection: the module's prop from `fields`, then `params` without their
     * own prop, built on every access; each item is read through `fields`.

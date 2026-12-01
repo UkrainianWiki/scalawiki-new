@@ -655,10 +655,10 @@ object ModuleRegistryExamples:
     ),
     ParamsExample(
       "logout",
-      () => (LogoutParams().token("x")).toParams,
+      () => (LogoutParams("x")).toParams,
       () => Vector.empty,
       () => Vector.empty,
-      () => Some((LogoutParams().token("x")).toRequest)
+      () => Some((LogoutParams("x")).toRequest)
     ),
     ParamsExample(
       "main",

@@ -12,7 +12,10 @@ import java.time.Instant
 /** The parameters of `prop=info`, generated from the snapshot.
   * https://www.mediawiki.org/wiki/API:Info
   *
-  * `inprop` comes from the selected fields: a `prop` set here is replaced by them.
+  * `inprop` comes from the selected fields; a `prop` set here is not sent and does not change what
+  * the selection asks for. It does one thing: a value it names that the stock metadata lacks (an
+  * extension's) is accepted in the selection, which otherwise refuses a value the metadata does not
+  * list (`BindingSupport.propParameter`).
   */
 export generated.InfoParams
 
