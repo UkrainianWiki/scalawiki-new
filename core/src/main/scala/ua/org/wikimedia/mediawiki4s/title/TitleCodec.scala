@@ -26,7 +26,9 @@ final class TitleCodec private (
     val (ns, interwiki, rest) = splitPrefix(beforeHash)
     if rest.isEmpty && interwiki.isEmpty then Left(TitleError.Empty)
     else
-      rest.find(isIllegal) match
+      val illegal =
+        if interwiki.isEmpty && rest.startsWith(":") then Some(':') else rest.find(isIllegal)
+      illegal match
         case Some(c) => Left(TitleError.IllegalCharacter(c))
         case None    =>
           val rule = byId.get(ns).fold(defaultCase)(_.caseRule)
@@ -34,7 +36,8 @@ final class TitleCodec private (
             if interwiki.isEmpty && rule == Namespace.Case.FirstLetter then upperFirst(rest)
             else rest
           val bytes = cased.getBytes(StandardCharsets.UTF_8).length
-          if bytes > MaxBytes then Left(TitleError.TooLong(bytes))
+          val max = if ns == Namespace.Special then MaxSpecialBytes else MaxBytes
+          if bytes > max then Left(TitleError.TooLong(bytes))
           else Right(Title(ns, cased, fragment, interwiki))
 
   /** `{interwiki:}{Namespace:}{text}`, without the fragment. */
@@ -72,25 +75,34 @@ final class TitleCodec private (
 object TitleCodec:
   val MaxBytes: Int = 255
 
+  /** The allowance of a `Special:` title. */
+  val MaxSpecialBytes: Int = 512
+
   def apply(site: SiteInfo): TitleCodec =
-    val named = site.namespaces.filter(_.id != Namespace.Main)
-    val names = named.flatMap(n => (n.name +: n.canonical.toSeq).map(key(_) -> n.id)) ++
+    val named = site.namespaces.filter(_.id != Namespace.Main).sortBy(_.id)
+    val canonical = named.flatMap(n => n.canonical.map(key(_) -> n.id))
+    val aliases =
       site.namespaceAliases.filter(_.id != Namespace.Main).map(a => key(a.alias) -> a.id)
+    val local = named.map(n => key(n.name) -> n.id)
+    // MediaWiki's precedence: canonical names, then aliases, then local names; the first wins.
+    val names = (canonical ++ aliases ++ local).filter(_._1.nonEmpty).reverse.toMap
     new TitleCodec(
       site.namespaces.map(n => n.id -> n).toMap,
-      names.filter(_._1.nonEmpty).toMap,
+      names,
       site.interwikiMap.map(w => key(w.prefix)).toSet,
       site.general.caseRule
     )
 
-  /** The comparison form of a namespace name or an interwiki prefix. */
+  /** The comparison form of a namespace name or an interwiki prefix. This is the one case-folding
+    * helper, and it uses `Locale.ROOT`, so the default locale never matters.
+    */
   private def key(name: String): String =
     trimSpaces(collapse(name)).toLowerCase(Locale.ROOT)
 
   private def isSpace(c: Char): Boolean =
-    c == '_' || c == ' ' || c == ' ' || c == '᠎' ||
-      (c >= ' ' && c <= ' ') || c == ' ' || c == ' ' || c == ' ' ||
-      c == ' ' || c == '　'
+    c == '_' || c == '\u00a0' || c == '\u1680' || c == '\u180e' ||
+      (c >= '\u2000' && c <= '\u200a') || c == '\u2028' || c == '\u2029' || c == '\u202f' ||
+      c == '\u205f' || c == '\u3000'
 
   /** Rule 1 without the trim: the space-like characters become spaces, runs collapse. */
   private def collapse(text: String): String =

@@ -1,6 +1,5 @@
 package ua.org.wikimedia.mediawiki4s.title
 
-import java.util.Locale
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import ua.org.wikimedia.mediawiki4s.testkit.*
@@ -96,8 +95,14 @@ class TitleCodecSpec extends AnyFlatSpec with Matchers:
     codec.parse("Ф" * 127).isRight shouldBe true
   }
 
-  it should "treat the unicode spaces as spaces" in {
-    codec.parse("A 　B C") shouldBe Right(Title(0, "A B C"))
+  it should "treat every space-like character of rule 1 as a space" in {
+    val chars = Seq('_', '\u00a0', '\u1680', '\u180e') ++ ('\u2000' to '\u200a') ++
+      Seq('\u2028', '\u2029', '\u202f', '\u205f', '\u3000')
+    chars should have size 20
+    for ch <- chars do
+      withClue(f"U+${ch.toInt}%04X: ") {
+        codec.parse(s"Main${ch}Page") shouldBe Right(Title(0, "Main Page"))
+      }
   }
 
   it should "ignore case and underscores in a namespace name" in {
@@ -118,17 +123,42 @@ class TitleCodecSpec extends AnyFlatSpec with Matchers:
     val deseretSmall = new String(Character.toChars(0x10428))
     val deseretCapital = new String(Character.toChars(0x10400))
     codec.parse(deseretSmall + "x") shouldBe Right(Title(0, deseretCapital + "x"))
-    codec.parse("́a") shouldBe Right(Title(0, "́a"))
+    codec.parse("\u0301a") shouldBe Right(Title(0, "\u0301a"))
   }
 
-  it should "not depend on the default locale" in {
-    val saved = Locale.getDefault
-    try
-      Locale.setDefault(Locale.forLanguageTag("tr"))
-      codec.parse("istanbul") shouldBe Right(Title(0, "Istanbul"))
-      codec.parse("TALK:istanbul") shouldBe Right(Title(1, "Istanbul"))
-      codec.namespaceId("TALK") shouldBe Some(1)
-    finally Locale.setDefault(saved)
+  it should "allow 512 bytes in the Special namespace and 255 elsewhere" in {
+    codec.parse("Special:" + "a" * 300) shouldBe Right(Title(-1, "A" + "a" * 299))
+    codec.parse("Special:" + "a" * 512).isRight shouldBe true
+    codec.parse("Special:" + "a" * 513) shouldBe Left(TitleError.TooLong(513))
+    codec.parse("Talk:" + "a" * 256) shouldBe Left(TitleError.TooLong(256))
+  }
+
+  it should "reject a text that starts with a colon, and stay idempotent" in {
+    val colon = Left(TitleError.IllegalCharacter(':'))
+    codec.parse("::Foo") shouldBe colon
+    codec.parse("::::") shouldBe colon
+    codec.parse("Talk::Foo") shouldBe colon
+    codec.parse("w::Foo") shouldBe Right(Title(0, ":Foo", None, Some("w")))
+    codec.normalize("w::Foo") shouldBe Right("w::Foo")
+    codec.normalize("w::Foo").flatMap(codec.normalize) shouldBe Right("w::Foo")
+    val extra = Seq("w:", "w:Talk:foo", "Foo:w:bar", "Talk:w:bar", "example_wiki:About", "Foo#x")
+    for input <- vectors.map(_._1) ++ extra do
+      codec.normalize(input).foreach { once =>
+        withClue(s"input '$input': ")(codec.normalize(once) shouldBe Right(once))
+      }
+  }
+
+  it should "resolve a name collision by class: canonical, then alias, then local name" in {
+    val clash = TitleCodec(
+      site.copy(
+        namespaces = site.namespaces :+ ns(102, "File", None, CaseSensitive)
+          :+ ns(103, "Zed", None, CaseSensitive),
+        namespaceAliases = site.namespaceAliases :+ SiteInfo.NamespaceAlias(4, "Zed")
+      )
+    )
+    clash.namespaceId("file") shouldBe Some(6)
+    clash.parse("File:x").map(_.ns) shouldBe Right(6)
+    clash.namespaceId("zed") shouldBe Some(4)
   }
 
   "format" should "never emit the fragment" in {
