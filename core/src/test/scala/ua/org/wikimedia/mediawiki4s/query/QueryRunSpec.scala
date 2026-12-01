@@ -1,0 +1,232 @@
+package ua.org.wikimedia.mediawiki4s.query
+
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
+import scala.concurrent.{Await, ExecutionContext}
+import scala.concurrent.duration.*
+import ua.org.wikimedia.mediawiki4s.{ApiError, DecodeError, Wiki}
+import ua.org.wikimedia.mediawiki4s.api.{Continuation, ParamValue}
+import ua.org.wikimedia.mediawiki4s.testkit.*
+import sttp.shared.Identity
+import PageResult.*
+import QueryTestKit.*
+
+class QueryRunSpec extends AnyFlatSpec with Matchers:
+
+  private given ExecutionContext = ExecutionContext.global
+
+  /** A query step: `action=query` plus `pairs`. */
+  private def q(pairs: (String, String)*)(reply: Reply): Step =
+    Step.api(("action" -> "query") +: pairs*)(reply)
+
+  private def fixture(name: String): Reply = Reply.fixture("/query", name)
+
+  private val ab = Seq("prop" -> "alpha|beta", "alphax" -> "1", "betax" -> "1")
+  private val abTitles = ab :+ ("titles" -> "Example A|Example B")
+
+  private def two(w: Wiki[Identity]) =
+    w.query.titles(Seq("Example A", "Example B")).prop(counter("alpha")).prop(counter("beta"))
+
+  private val three = Seq(
+    q(abTitles*)(fixture("three_part1")),
+    q(abTitles ++ Seq("betacontinue" -> "b1", "continue" -> "||alpha")*)(fixture("three_part2")),
+    q(abTitles ++ Seq("betacontinue" -> "b2", "continue" -> "||alpha")*)(fixture("three_part3"))
+  )
+
+  private val allMissing = Seq(
+    q("generator" -> "links", "gpllimit" -> "max", "prop" -> "alpha", "alphax" -> "1")(
+      fixture("all_missing1")
+    ),
+    q(
+      "generator" -> "links",
+      "gpllimit" -> "max",
+      "prop" -> "alpha",
+      "alphax" -> "1",
+      "gplcontinue" -> "1|0|Example_C",
+      "continue" -> "gplcontinue||"
+    )(fixture("all_missing2"))
+  )
+
+  private def setup(steps: Step*): (ScriptedBackend[Identity], Wiki[Identity]) =
+    val backend = ScriptedBackend.sync(steps*)
+    (backend, Wiki(TestWiki.config, backend))
+
+  "pages" should "merge a page that arrives in three fragments, one of them without the prop" in {
+    val (backend, wiki) = setup(three*)
+    val result = two(wiki).pages.all
+    result.map(_.title) shouldBe Vector(Some("Example A"), Some("Example B"))
+    result(0) match
+      case Found(1L, 0, "Example A", p, raw) =>
+        (p.alpha, p.beta) shouldBe (Vector(1), Vector(10, 11))
+        raw("beta").arr.map(_.num.toInt) shouldBe Seq(10, 11)
+      case other => fail(s"not the found page A: $other")
+    result(1) match
+      case Found(2L, 0, "Example B", p, _) => (p.alpha, p.beta) shouldBe (Vector(2), Vector(20))
+      case other                           => fail(s"not the found page B: $other")
+    backend.assertExhausted()
+  }
+
+  "fragments" should "emit what each response holds" in {
+    val (backend, wiki) = setup(three*)
+    val f = two(wiki).fragments.all
+    f should have size 6
+    f(2) match
+      case Found(1L, _, "Example A", p, _) => p.beta shouldBe empty
+      case other                           => fail(s"not page A of the second response: $other")
+    backend.assertExhausted()
+  }
+
+  "batches" should "answer once for two spellings of one title" in {
+    val (backend, wiki) = setup(
+      q("prop" -> "alpha", "alphax" -> "1", "titles" -> "Main_Page|Main Page", "redirects" -> "")(
+        fixture("normalized")
+      )
+    )
+    val b = wiki.query
+      .titles(Seq("Main_Page", "Main Page"))
+      .redirects()
+      .prop(counter("alpha"))
+      .batches
+      .all
+    b should have size 1
+    b.head.pages.map(_.title) shouldBe Vector(Some("Example Home"))
+    b.head.titles.resolve("Main_Page") shouldBe "Example Home"
+    b.head.titles.resolve("Main Page") shouldBe "Example Home"
+    backend.assertExhausted()
+  }
+
+  "pages" should "report every page of an all-missing generator batch and go on" in {
+    val (backend, wiki) = setup(allMissing*)
+    wiki.query.generator(links).prop(counter("alpha")).pages.all shouldBe Vector(
+      Missing(Some("Example A"), None),
+      Missing(Some("Example B"), None),
+      Missing(Some("Example C"), None)
+    )
+    backend.assertExhausted()
+  }
+
+  it should "batch 51 titles and report the one invalid title once" in {
+    val input = (1 to 9).map(i => s"T$i") ++ Seq("Bad<Title") ++ (10 to 50).map(i => s"T$i")
+    val (backend, wiki) = setup(
+      q("titles" -> input.take(50).mkString("|"))(
+        Reply.json(pagesJson(input.take(50).filterNot(_ == "Bad<Title"), Some("Bad<Title")))
+      ),
+      q("titles" -> "T50")(Reply.json(pagesJson(Seq("T50"))))
+    )
+    val r = wiki.query.titles(input).pages.all
+    r should have size 51
+    r.count(_.isInstanceOf[Found[?]]) shouldBe 50
+    r.collect { case i: Invalid => i } shouldBe Vector(Invalid("Bad<Title", "bad title"))
+    backend.assertExhausted()
+  }
+
+  it should "request the next generator batch only when the first is used up" in {
+    val (backend, wiki) = setup(allMissing*)
+    wiki.query.generator(links).prop(counter("alpha")).pages.take(2) should have size 2
+    backend.sent should have size 1
+  }
+
+  it should "fail with DecodeError when a continuation repeats inside a batch" in {
+    val (backend, wiki) = setup(
+      three(0),
+      three(1),
+      q(abTitles ++ Seq("betacontinue" -> "b2", "continue" -> "||alpha")*)(fixture("three_part2"))
+    )
+    intercept[DecodeError](two(wiki).pages.all).getMessage should include("did not advance")
+    backend.sent should have size 3
+  }
+
+  "fragments" should "fail with DecodeError when a response repeats the continuation it was sent" in {
+    val (backend, wiki) = setup(
+      q(abTitles ++ Seq("betacontinue" -> "b1", "continue" -> "||alpha")*)(fixture("three_part1"))
+    )
+    val sent = Continuation(Map("betacontinue" -> "b1", "continue" -> "||alpha"))
+    intercept[DecodeError](two(wiki).fragments.step(Some(sent))).getMessage should include(
+      "did not advance"
+    )
+    backend.assertExhausted()
+  }
+
+  "pages" should "classify special, shared and interwiki results" in {
+    val (backend, wiki) = setup(
+      q(
+        "prop" -> "alpha",
+        "alphax" -> "1",
+        "titles" -> "Special:Version|File:Shared.jpg|w:Example"
+      )(fixture("mixed"))
+    )
+    val r = wiki.query
+      .titles(Seq("Special:Version", "File:Shared.jpg", "w:Example"))
+      .prop(counter("alpha"))
+      .pages
+      .all
+    r should have size 3
+    r(0) shouldBe Special("Special:Version")
+    r(1) match
+      case Known(6, "File:Shared.jpg", p, _) => p.alpha shouldBe Vector(5)
+      case other                             => fail(s"not the shared file: $other")
+    r(2) shouldBe Interwiki("w:Example", "w")
+    backend.assertExhausted()
+  }
+
+  it should "keep missing page ids apart and treat a response without query as no pages" in {
+    val (backend, wiki) = setup(
+      q("pageids" -> "999999998|999999999")(Reply.fixture("/revisions", "missing_pageids")),
+      q("titles" -> "A")(Reply.fixture("/revisions", "no_query"))
+    )
+    wiki.query.pageIds(Seq(999999998L, 999999999L)).pages.all shouldBe Vector(
+      Missing(None, Some(999999998L)),
+      Missing(None, Some(999999999L))
+    )
+    wiki.query.titles(Seq("A")).pages.all shouldBe empty
+    backend.assertExhausted()
+  }
+
+  it should "fail inside F without a page set, and send nothing for an empty one" in {
+    val (backend, wiki) = setup()
+    val p = wiki.query.prop(counter("alpha")).pages
+    an[IllegalArgumentException] should be thrownBy p.all
+    wiki.query.titles(Nil).pages.all shouldBe empty
+    backend.sent shouldBe empty
+    val future = Wiki(TestWiki.config, ScriptedBackend.future())
+    val result = future.query.pages.all
+    an[IllegalArgumentException] should be thrownBy Await.result(result, 5.seconds)
+  }
+
+  it should "turn a decoder failure into DecodeError and pass an API error through" in {
+    val boom = new PropModule["boom", Int]:
+      def name: "boom" = "boom"
+      def params: Vector[(String, ParamValue)] = Vector.empty
+      def decode(page: ujson.Obj): Int = throw new IllegalStateException("no boom")
+      def merge(earlier: Int, later: Int): Int = later
+    val (backend, wiki) = setup(
+      q("prop" -> "boom", "titles" -> "A")(Reply.json(pagesJson(Seq("A")))),
+      q("titles" -> "A|B")(Reply.fixture("/errors", "invalidparammix"))
+    )
+    a[DecodeError] should be thrownBy wiki.query.titles(Seq("A")).prop(boom).pages.all
+    intercept[ApiError](wiki.query.titles(Seq("A", "B")).pages.all).code shouldBe
+      "invalidparammix"
+    backend.assertExhausted()
+  }
+
+  it should "carry the warnings of its responses" in {
+    val (backend, wiki) = setup(
+      q("titles" -> "A")(Reply.fixture("/warnings", "unrecognizedvalues"))
+    )
+    wiki.query.titles(Seq("A")).batches.step(None).warnings.map(_.code) shouldBe
+      List("unrecognizedvalues")
+    backend.assertExhausted()
+  }
+
+  "titleMap" should "send the page set without props" in {
+    val (backend, wiki) = setup(
+      q("titles" -> "Main_Page|Main Page", "redirects" -> "")(fixture("normalized"))
+    )
+    wiki.query
+      .titles(Seq("Main_Page", "Main Page"))
+      .redirects()
+      .prop(counter("alpha"))
+      .titleMap
+      .resolve("Main_Page") shouldBe "Example Home"
+    backend.assertExhausted()
+  }

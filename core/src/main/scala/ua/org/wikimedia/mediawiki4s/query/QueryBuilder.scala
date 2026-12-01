@@ -1,7 +1,7 @@
 package ua.org.wikimedia.mediawiki4s.query
 
 import ua.org.wikimedia.mediawiki4s.Wiki
-import ua.org.wikimedia.mediawiki4s.api.{ApiRequest, ParamValue}
+import ua.org.wikimedia.mediawiki4s.api.{ApiRequest, Pager, ParamValue}
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Flag, Multi}
 
 /** One composed `action=query` request: a page set, the prop modules in call order and whether
@@ -38,6 +38,44 @@ final class QueryBuilder[F[_], N <: Tuple, V <: Tuple] private[mediawiki4s] (
     new QueryBuilder(wiki, pageSet, modules :+ module, resolveRedirects)
 
   def redirects(): QueryBuilder[F, N, V] = new QueryBuilder(wiki, pageSet, modules, true)
+
+  /** Complete pages, one batch per step: the fragments of a page are merged by each module's
+    * `merge` until `batchcomplete`, and each page is emitted once. A continuation it hands out is a
+    * complete resume token for an equal query.
+    */
+  def pages: Pager[F, PageResult[RowOf[N, V]]] = run.pages
+
+  /** What each response holds, one response per step, without merging. */
+  def fragments: Pager[F, PageResult[RowOf[N, V]]] = run.fragments
+
+  /** One item per complete batch, with the title map of the same responses. */
+  def batches: Pager[F, QueryBatch[RowOf[N, V]]] = run.batches
+
+  /** The title map of the page set: the same requests without props, every continuation followed.
+    */
+  def titleMap: F[TitleMap] =
+    new QueryBuilder[F, EmptyTuple, EmptyTuple](
+      wiki,
+      pageSet,
+      Vector.empty,
+      resolveRedirects
+    ).batches
+      .foldLeft(TitleMap.empty)(_ ++ _.titles)
+
+  /** Complete pages that `pf` is defined at. */
+  private[mediawiki4s] def collect[B](
+      pf: PartialFunction[PageResult[RowOf[N, V]], B]
+  ): Pager[F, B] =
+    run.collect(pf)
+
+  private def run: QueryRun[F, RowOf[N, V]] =
+    val labels = modules.map(_.name: String)
+    new QueryRun(
+      wiki,
+      requests(_),
+      modules,
+      cells => RowOf.build[N, V](labels, cells.map(_.asInstanceOf[AnyRef]).toArray)
+    )
 
   /** One request per chunk of the page set. Values are deduplicated keeping the first occurrence
     * and grouped by `limit`, or by the smallest `pageLimit` of the modules when that is smaller. A
