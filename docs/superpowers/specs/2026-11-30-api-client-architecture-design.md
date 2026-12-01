@@ -856,7 +856,25 @@ the API, later dumps and replicas) lands rows in a local store and exploration a
 SQL and chart definitions over that store, not a query language of our own. A sensible order is
 the pipeline first, as a library-level module without an interface, because it has a user and
 requirements today and forces the description, the store and the outputs that the other two
-need. Nothing of this is scheduled.
+need.
+
+The store is a choice of deployment behind one export interface over JDBC: a DuckDB file with
+Parquet as the interchange format on one machine (Polars, pandas and DuckDB read Parquet, and an
+existing exploration tool can sit on the file, so the exploration half of the first flavour may
+not need building at first), and MariaDB when the tool is hosted, which is where the jury tools
+wlxjury and Montage already keep the contest data they import; wlxjury's import is the same
+extract-and-load step and would be a second consumer of it. Table definitions are derived from a
+field selection, with a nullable column only where the server can omit a value; a scheduled
+export continues from a stored continuation instead of fetching again; report SQL stays within
+what both dialects share or carries a query per dialect. Charts are published with MediaWiki's
+Chart extension: a tabular data page and a chart definition page (both JSON content, written with
+the guarded edit), included on a wiki page, so a scheduled run rewrites only the data page and
+every page that shows the chart follows; only aggregated results go to the wiki, the rows stay in
+the store; the same chart definition can also render to an image or HTML for a local report. To
+verify before designing against them: the bulk-loading interface of DuckDB's JDBC driver, the
+DuckDB driver of the exploration tool, that a tool's database and the wiki replicas cannot be
+joined in one query, and the Chart extension's current formats, size limit, chart types and the
+permissions that data pages need. Nothing of this is scheduled.
 
 **Other languages.** Wide adoption outside Scala would come through wrappers, not through the core: the effect parameter of `Wiki[F]`, the typed field selections (named tuples) and Scala's `Option`, collections and default arguments cannot be used from other languages. In order of value:
 
