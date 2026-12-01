@@ -382,8 +382,11 @@ Module binding shape (layer 4). Since project 4 every request side is generated 
 `…modules.generated`, from `snapshots/{set}/`), and the binding file re-exports it:
 
 - **Request side:** `final class {Module}Params` with a private constructor; the companion `apply`
-  takes the parameters `paraminfo` marks required, except the parameter named `token` that has a
-  token type, which the session supplies; one fluent method per optional parameter, named after
+  takes the parameters `paraminfo` marks required, except two kinds, which stay setters: the
+  parameter named `token` that has a token type, which the session supplies, unless the module is
+  a session action (`login`, `clientlogin`, `logout`: the session fills no token into those, so
+  `LogoutParams(token)` takes it), and a templated, `boolean`, `limit` or `upload` parameter,
+  which has no single value to give; one fluent method per optional parameter, named after
   the unprefixed API name as the API spells it (camel case only where the name has a separator:
   `offset-dir` is `offsetDir`); `toParams: Vector[(String, ParamValue)]` yields prefixed wire names
   in the order the parameters were first set. Adding a parameter upstream adds a method and breaks
@@ -403,6 +406,9 @@ Module binding shape (layer 4). Since project 4 every request side is generated 
   `export generated.{Module}Params`. A response type never uses `Option` to mean "this prop was
   not requested": a module with selectable props takes a `Fields` selection, and inside it a field
   is `Option` only when the server can omit it for a selected prop.
+- **Three response tiers**, stated per module in its scaladoc: *raw* (`ApiResponse`), *fixed*
+  (a case class whose not-guaranteed fields are `Option`), *selected* (a named tuple computed from
+  the chosen `Fields`).
 
 ```scala
 package ua.org.wikimedia.mediawiki4s.modules   // modules/ModuleMeta.scala, project 4
@@ -429,9 +435,6 @@ trait ModuleSet:
   def modules: Vector[ModuleMeta]
   def get(path: String): Option[ModuleMeta]  // concrete: the first module with that path
 ```
-- **Three response tiers**, stated per module in its scaladoc: *raw* (`ApiResponse`), *fixed*
-  (a case class whose not-guaranteed fields are `Option`), *selected* (a named tuple computed from
-  the chosen `Fields`).
 
 Query engine shapes (project 2 fixes the exact members; later plans consume these names):
 

@@ -37,9 +37,15 @@ Items Project 4 left open, to be placed in the task that touches the code concer
 - Pin `ParamMeta.open` in both directions: no test fails when an enumeration that `open-enums.tsv` opens is generated closed, or the reverse.
 - Split a set's registry and examples into chunks: each is one initialiser today, which a set of a few thousand modules would not compile.
 - A Java facade names the package `modules.generated`: the generated classes live there, and the bindings' `export` does not reach Java.
-- Make `max` for limits a fact of the generator's language-neutral model; the Scala emitter writes it as a literal.
+- Make `max` for limits and the generator prefix `g` facts of the generator's language-neutral model; the Scala emitter writes both as literals.
 - Generation runs on the JDK major that CI uses (Temurin 21), because the generator escapes characters by the JDK's Unicode tables; a change of that major regenerates in its own commit.
 - State `Response tier: selected` in the scaladoc of `AllUsers`, `Categories`, `LangLinks`, `UserContribs` and `Users` before the coverage report counts typed modules (Task 12).
+- Before a set from a third party is read: `Snapshot.read` checks each module file's `path` against its file name, and the manifest's module list against the files present.
+- `Snapshot.write` refuses two module paths that differ only in case, as `Output` does for class files.
+- Before the first crawl of a wiki that is not the local container: the crawler bounds its loop (the number of `paraminfo` requests) and the size of a response it reads, and escapes the wiki's text in its messages.
+- Decide `ApiModel.tokenTypeOf`'s fallback: when no parameter is named `token`, a module's token type is that of its first parameter that has one (`createaccount`'s `createtoken`), which `ModuleMeta.request` never sends as a token type; keep it as metadata and say so, or drop it.
+- Before a `schedule` is enabled for `Snapshot refresh`: split it into a read-only job (container, crawl, generation, compile) and a job that only commits, pushes and opens the pull request, and pin the container image by digest.
+- Inconsistencies between the bindings that Project 4 left: the limit `max` is still not sent for caller's params without a limit in `Categories.generator(params)`, `UserContribs.apply(params, fields)`, `CategoryMembers(params)` and `EmbeddedIn(params)`; `Users.apply` and `UserContribs.apply` take the params first, the other selection bindings the fields first; `Revisions`, `ImageInfo`, `Links`, `Templates`, `Images`, the generators and `AllUsers.active` use default arguments where `Info`, `Categories` and `LangLinks` use overloads.
 
 ## Review Focus
 
@@ -65,7 +71,7 @@ Items Project 4 left open, to be placed in the task that touches the code concer
 - **Lockstep versions.** All artifacts share one version and must be used at one version; `private[mediawiki4s]` members are the interface between them and are outside the compatibility gates.
 - **Compatibility baseline in one place:** `CompatBaseline` in `build.sbt`, `None` until the first release, overridable with `-Dmediawiki4s.compat.baseline={version}` for a probe.
 - **TASTy-MiMa runs with overrides** (`tasty-mima` 1.4.1, `tasty-query` 1.10.0): sbt-tasty-mima 1.4.0 alone stops at "TASTy signature has wrong version" on Scala 3.8 and later.
-- **Coverage is derived, not listed.** `sbt coverageReport` counts a module as typed when a hand-written binding file exports its generated class (`export generated.{Module}Params`) and states `Response tier: fixed` or `selected` in its scaladoc, both of which the binding shape already requires.
+- **Coverage is derived, not listed.** `sbt coverageReport` counts a module as typed when a hand-written binding file exports its generated class (`export generated.{Module}Params`) and states `Response tier: fixed` or `selected` in its scaladoc, both of which the binding shape requires; five selection bindings of Project 4 state no tier yet and gain it first (see "Carried from Project 4").
 - **No documentation generator.** Every Scala block of `README.md` and of the migration guide is a run of lines of a compiled file of the unpublished `examples` project, checked by a test.
 - **The first release is uploaded, not auto-published** (`CI_SONATYPE_RELEASE=sonaUpload`): the owner publishes or drops the deployment in the Central Portal.
 

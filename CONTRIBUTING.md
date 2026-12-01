@@ -47,8 +47,8 @@ file there without its header, on a symbolic link and on file names that differ 
 same snapshot, name files and generator give byte-identical files.
 
 `snapshots/{set}/` holds `set.json` (hand-kept), `manifest.json` (the set, its source, the MediaWiki
-version, the date, the module paths and `droppedKeys`) and one normalised `modules/{path}.json` per module, with sorted
-keys and without help texts. The crawl that writes them,
+version, the date, the module paths and `droppedKeys`) and one normalised `modules/{path}.json` per
+module, with sorted keys and without help texts. The crawl that writes them,
 `MEDIAWIKI4S_CONTAINER=1 sbt "snapshotParamInfo core"`, reads `paraminfo` anonymously from the stock
 container (`scripts/mediawiki-container.sh up`; the endpoint from `MEDIAWIKI4S_CONTAINER_URL`, by
 default `http://localhost:8080/api.php`), refuses an endpoint that is not on a loopback host,
@@ -58,19 +58,23 @@ An unchanged wiki leaves the tree unchanged.
 The `generated` job of the `Build` workflow runs `sbt generateModules` on the pull request and fails
 when `git status` then shows any modified or untracked file: generated sources that differ from the
 snapshot, or a source file that is not formatted (`sbt generateModules` also formats). Run
-`sbt generateModules` locally on Java 21 (Temurin), the major version CI uses: the generator escapes
-characters by the JDK's Unicode tables, so another major could render a different file and the job
-would fail for a tree that is up to date. The job name `generated` is stable, so a branch ruleset can
-require it.
+`sbt generateModules` locally on Java 21 (Temurin), the major version CI uses: the generator's word
+splitting, capitalisation, identifier check and escaping all use the JDK's Unicode tables, so
+another major could render a different file and the job would fail for a tree that is up to date.
+The job name `generated` is stable, so a branch ruleset can require it.
 
 The snapshot is refreshed by the `Snapshot refresh` workflow, which a maintainer starts by hand from
 the Actions page, on `main`. It starts the stock container, records `paraminfo`, regenerates, and
 when anything changed pushes the branch `snapshot-refresh`, opens or updates a pull request and
 starts `Build` and `Private strings` on that branch. It stages only `snapshots/` and the generated
 directories named by each `snapshots/*/set.json`, and fails if anything else is modified. The branch
-is force-pushed on every run, so a commit of a person's on `snapshot-refresh` would be lost: the
-workflow refuses to push while the branch has a commit, not on `main`, whose author is not the
-workflow's own (`snapshot-refresh@example.org`). Merge or remove such commits before the next run;
+is replaced on every run, so a commit of a person's on `snapshot-refresh` would be lost: the
+workflow refuses to push while the branch has a commit, not on `main`, whose author or committer is
+not the workflow's own (`snapshot-refresh@example.org`); an amended commit keeps its author, so the
+committer counts too. It pushes with a lease on the commit it checked
+(`--force-with-lease=refs/heads/snapshot-refresh:{commit}`, or that the branch is absent), so a
+commit that reaches the branch between the check and the push is not overwritten: the run fails
+instead. A failing `git` command stops the step. Merge or remove such commits before the next run;
 to fix a refresh, commit the fix to a branch of your own, not to `snapshot-refresh`. The pull
 request body names the run that made it and the MediaWiki version, which must be a plain
 `1.43.13`-style number.
@@ -157,9 +161,9 @@ props takes a `Fields` selection, one `Fields` value per prop value, and a field
 selected does not compile. Inside a selection a field is plain when the server always sends it for
 that prop, `Boolean` for a flag, and `Option` only when the server can omit it for a selected prop.
 Which of these applies is decided by reading the module's PHP source in MediaWiki, at the minimum
-version, not by a recording, which cannot show an omission; the field's scaladoc
-gives the reason. An empty string or 0 that means "none" reads as `None`. The selection's prop
-value must be one the module's generated metadata lists, or the binding refuses it.
+version, not by a recording, which cannot show an omission; the field's scaladoc gives the reason.
+An empty string or 0 that means "none" reads as `None`. The selection's prop value must be one the
+module's generated metadata lists, or the binding refuses it.
 
 ## Tests that write
 
