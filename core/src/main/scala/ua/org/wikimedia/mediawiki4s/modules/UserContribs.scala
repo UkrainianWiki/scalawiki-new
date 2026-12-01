@@ -5,6 +5,8 @@ import ua.org.wikimedia.mediawiki4s.query.Fields.{flag, optional, optionalId, re
 
 import java.time.Instant
 
+import BindingSupport.{selectedList, sized}
+
 /** The parameters of `list=usercontribs`, generated from the snapshot.
   * https://www.mediawiki.org/wiki/API:Usercontribs
   *
@@ -82,14 +84,16 @@ object UserContribs:
   /** What MediaWiki sends without `ucprop`. */
   val default = user ++ ids ++ title ++ timestamp ++ comment ++ size ++ flags
 
+  /** `uclimit=max` is sent unless `params` set a limit; `params` name the users. */
   def apply[N <: Tuple, V <: Tuple](
-      params: UserContribsParams,
-      fields: Fields[N, V]
+      fields: Fields[N, V],
+      params: UserContribsParams
   ): ListModule[RowOf[N, V]] =
-    BindingSupport.selectedList(UserContribsParams.meta, fields, params.toParams)
+    val meta = UserContribsParams.meta
+    selectedList(meta, fields, sized(meta, params.toParams))
 
   /** The user's contributions with the [[default]] selection, `uclimit=max`. */
   def byUser(user: String): ListModule[default.Row] = byUser(user, default)
 
   def byUser[N <: Tuple, V <: Tuple](user: String, fields: Fields[N, V]): ListModule[RowOf[N, V]] =
-    apply(UserContribsParams().user(user).limitMax(), fields)
+    apply(fields, UserContribsParams().user(user))

@@ -51,10 +51,18 @@ object AllUsers:
   ): ListModule[RowOf[N, V]] =
     selectedList(AllUsersParams.meta, fields, sized(AllUsersParams.meta, params.toParams))
 
-  /** Only active users (`auactiveusers`), each with the number of its recent actions. */
+  /** Only active users (`auactiveusers`), each with the number of its recent actions; `identity`
+    * only, `aulimit=max`.
+    */
+  def active(): ListModule[ActiveUser[Users.default.Row]] = active(Users.default)
+
+  def active[N <: Tuple, V <: Tuple](fields: Fields[N, V]): ListModule[ActiveUser[RowOf[N, V]]] =
+    active(fields, AllUsersParams())
+
+  /** `aulimit=max` is sent unless `params` set a limit. */
   def active[N <: Tuple, V <: Tuple](
       fields: Fields[N, V],
-      params: AllUsersParams = AllUsersParams()
+      params: AllUsersParams
   ): ListModule[ActiveUser[RowOf[N, V]]] =
     ListModule("allusers", activeParams(fields, params)) { item =>
       val obj = objectOf(item, "allusers")

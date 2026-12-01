@@ -2,7 +2,7 @@ package ua.org.wikimedia.mediawiki4s.modules
 
 import ua.org.wikimedia.mediawiki4s.api.ParamValue
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Multi, Single}
-import ua.org.wikimedia.mediawiki4s.query.{Fields, ListModule, PropModule, RowOf}
+import ua.org.wikimedia.mediawiki4s.query.{Fields, GeneratorModule, ListModule, PropModule, RowOf}
 import upickle.default.Reader
 
 import scala.util.control.NonFatal
@@ -35,6 +35,15 @@ private[mediawiki4s] object BindingSupport:
   def sized(meta: ModuleMeta, params: Params): Params =
     if hasLimit(meta, params) then params
     else params :+ (wireName(meta, "limit") -> Single("max"))
+
+  /** The generator form of a prop module (`prop=links` as `generator=links`): `generator` with the
+    * module's name, then `params` with the limit `max` unless they set one ([[sized]]), each name
+    * prefixed with `g`; built on every access.
+    */
+  def propGenerator(meta: ModuleMeta, params: => Params): GeneratorModule =
+    new GeneratorModule:
+      def generatorParams: Params =
+        ("generator" -> Single(meta.name)) +: sized(meta, params).map((k, v) => ("g" + k) -> v)
 
   /** The module's prop parameter from the selection (its values sorted; none when every selected
     * field is sent by default), then `params` without a prop of their own: the selection decides.

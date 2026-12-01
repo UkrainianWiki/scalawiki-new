@@ -4,6 +4,8 @@ import ua.org.wikimedia.mediawiki4s.model.CategoryMember
 import ua.org.wikimedia.mediawiki4s.query.{GeneratorModule, ListModule}
 import upickle.default.reader
 
+import BindingSupport.sized
+
 /** The parameters of `list=categorymembers`, generated from the snapshot.
   * https://www.mediawiki.org/wiki/API:Categorymembers
   */
@@ -17,8 +19,11 @@ export generated.CategoryMembersParams
 object CategoryMembers:
   private val members = reader[CategoryMember]
 
+  /** `cmlimit=max` is sent unless `params` set a limit. */
   def apply(params: CategoryMembersParams): ListModule[CategoryMember] & GeneratorModule =
-    ListModule.generator("categorymembers", params.toParams)(_.transform(members))
+    val meta = CategoryMembersParams.meta
+    ListModule.generator(meta.name, sized(meta, params.toParams))(_.transform(members))
 
+  /** The members of the category `title`, `cmlimit=max`. */
   def apply(title: String): ListModule[CategoryMember] & GeneratorModule =
-    apply(CategoryMembersParams().title(title).limitMax())
+    apply(CategoryMembersParams().title(title))

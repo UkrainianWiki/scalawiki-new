@@ -93,9 +93,10 @@ object Users:
       editCount = Some(row.editcount)
     )
 
+  /** The users that `params` name (`users`, `userids`); the count is not checked. */
   def apply[N <: Tuple, V <: Tuple](
-      params: UsersParams,
-      fields: Fields[N, V]
+      fields: Fields[N, V],
+      params: UsersParams
   ): ListModule[UserLookup[RowOf[N, V]]] =
     ListModule("users", propParameter(UsersParams.meta, fields, params.toParams))(lookup(fields, _))
 

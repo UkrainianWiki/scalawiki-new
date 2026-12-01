@@ -9,6 +9,8 @@ import ua.org.wikimedia.mediawiki4s.title.Title
 
 import java.time.Instant
 
+import BindingSupport.{propForm, propParameter}
+
 /** The parameters of `prop=info`, generated from the snapshot.
   * https://www.mediawiki.org/wiki/API:Info
   *
@@ -95,9 +97,9 @@ object Info:
     def name: "info" = "info"
 
     def params: Vector[(String, ParamValue)] =
-      BindingSupport.propForm(
+      propForm(
         InfoParams.meta,
-        BindingSupport.propParameter(InfoParams.meta, fields, options.toParams)
+        propParameter(InfoParams.meta, fields, options.toParams)
       )
 
     def decode(page: ujson.Obj): RowOf[N, V] = fields.decode(page)

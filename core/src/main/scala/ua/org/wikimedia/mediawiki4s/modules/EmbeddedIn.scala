@@ -4,6 +4,8 @@ import ua.org.wikimedia.mediawiki4s.model.EmbeddedInPage
 import ua.org.wikimedia.mediawiki4s.query.{GeneratorModule, ListModule}
 import upickle.default.reader
 
+import BindingSupport.sized
+
 /** The parameters of `list=embeddedin`, generated from the snapshot.
   * https://www.mediawiki.org/wiki/API:Embeddedin
   */
@@ -16,8 +18,11 @@ export generated.EmbeddedInParams
 object EmbeddedIn:
   private val pages = reader[EmbeddedInPage]
 
+  /** `eilimit=max` is sent unless `params` set a limit. */
   def apply(params: EmbeddedInParams): ListModule[EmbeddedInPage] & GeneratorModule =
-    ListModule.generator("embeddedin", params.toParams)(_.transform(pages))
+    val meta = EmbeddedInParams.meta
+    ListModule.generator(meta.name, sized(meta, params.toParams))(_.transform(pages))
 
+  /** The pages that transclude `title`, `eilimit=max`. */
   def apply(title: String): ListModule[EmbeddedInPage] & GeneratorModule =
-    apply(EmbeddedInParams().title(title).limitMax())
+    apply(EmbeddedInParams().title(title))

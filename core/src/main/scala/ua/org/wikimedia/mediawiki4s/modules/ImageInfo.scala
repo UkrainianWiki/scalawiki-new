@@ -190,8 +190,13 @@ object ImageInfo:
 
   /** The versions of each file in a query: a page's row is `(imageinfo: Vector[row])`. */
   def apply[N <: Tuple, V <: Tuple](
+      fields: Fields[N, V]
+  ): PropModule["imageinfo", Vector[RowOf[N, V]]] = apply(fields, ImageInfoParams())
+
+  /** No `iilimit` is added: it counts the versions of each file, and without it the latest only. */
+  def apply[N <: Tuple, V <: Tuple](
       fields: Fields[N, V],
-      params: ImageInfoParams = ImageInfoParams()
+      params: ImageInfoParams
   ): PropModule["imageinfo", Vector[RowOf[N, V]]] =
     new SelectedRows(
       "imageinfo",
@@ -207,12 +212,16 @@ object ImageInfo:
       override def declinedContinuation: Set[String] = Set("iistart")
 
   /** The versions of one file, latest first; a missing file, or a page without `imageinfo`, gives
-    * no items. Without a limit in `params`, `iilimit=max` is sent.
+    * no items.
     */
+  def history[N <: Tuple, V <: Tuple](title: String, fields: Fields[N, V]): PagedCall[RowOf[N, V]] =
+    history(title, fields, ImageInfoParams())
+
+  /** Without a limit in `params`, `iilimit=max` is sent. */
   def history[N <: Tuple, V <: Tuple](
       title: String,
       fields: Fields[N, V],
-      params: ImageInfoParams = ImageInfoParams()
+      params: ImageInfoParams
   ): PagedCall[RowOf[N, V]] =
     val target = "titles" -> Multi(Seq(title))
     PagedCall {
