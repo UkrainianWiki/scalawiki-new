@@ -2,7 +2,7 @@ package ua.org.wikimedia.mediawiki4s
 
 import sttp.client4.*
 import sttp.model.Uri
-import ua.org.wikimedia.mediawiki4s.api.RetryPolicy
+import ua.org.wikimedia.mediawiki4s.api.{ApiRequest, RetryPolicy}
 import scala.concurrent.duration.*
 
 /** The User-Agent of a wiki's requests. */
@@ -29,8 +29,11 @@ object UserAgent:
 /** The configuration of one wiki.
   *
   * @param dryRun
-  *   until Project 3 implements dry run, a write on such a configuration fails with
-  *   `IllegalStateException` and is not sent; reads are sent as usual.
+  *   a write (`write = true`) is not sent: the pipeline passes it to `onDryRun` and answers with a
+  *   marker that `Pipeline.isDryRun` recognises, without taking a permit or waiting. Reads are sent
+  *   as usual.
+  * @param onDryRun
+  *   receives each write a dry run does not send; by default it is logged by `logDryRun`.
   */
 final case class WikiConfig(
     endpoint: Uri,
@@ -40,7 +43,8 @@ final case class WikiConfig(
     maxConcurrent: Int = 1,
     writeInterval: FiniteDuration = 10.seconds,
     dryRun: Boolean = false,
-    onWarning: ApiMessage => Unit = WikiConfig.logWarning
+    onWarning: ApiMessage => Unit = WikiConfig.logWarning,
+    onDryRun: ApiRequest => Unit = WikiConfig.logDryRun
 ):
   require(maxConcurrent >= 1 && maxConcurrent <= 3, s"maxConcurrent must be 1 to 3: $maxConcurrent")
 
@@ -57,6 +61,17 @@ object WikiConfig:
     System
       .getLogger(LoggerName)
       .log(System.Logger.Level.WARNING, s"${message.code}: ${message.text}")
+
+  /** Logs `dryRunNotice` at level `INFO` through the logger of `logWarning`. */
+  val logDryRun: ApiRequest => Unit = request =>
+    System.getLogger(LoggerName).log(System.Logger.Level.INFO, dryRunNotice(request))
+
+  /** The line `logDryRun` logs: the action and the names of the parameters and file parts. It
+    * carries no value, because a value may be a token, a password or the text of an edit.
+    */
+  private[mediawiki4s] def dryRunNotice(request: ApiRequest): String =
+    val names = request.params.map(_._1) ++ request.files.map(_.name)
+    s"dry run: action=${request.action} was not sent; parameters: ${names.mkString(", ")}"
 
   val WikimediaDomains: Set[String] = Set(
     "wikipedia.org",
