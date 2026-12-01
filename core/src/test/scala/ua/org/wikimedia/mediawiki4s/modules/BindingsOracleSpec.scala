@@ -97,15 +97,33 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
         )
         .request
         .continued(c("iistart")),
-      ImageInfo.history("File:Example.jpg", ImageInfo.url).request
+      ImageInfo.history("File:Example.jpg", ImageInfo.url).request,
+      ImageInfo
+        .history(
+          "File:Example.jpg",
+          ImageInfo.url ++ ImageInfo.thumb,
+          ImageInfoParams().urlwidth(320).urlheight(200)
+        )
+        .request,
+      wiki.query
+        .titles(Seq("File:Example.jpg"))
+        .prop(ImageInfo(ImageInfo.thumb, ImageInfoParams().urlwidth(320).urlheight(200)))
+        .requests(50)
+        .head
     )
     imageInfo.foreach(r => check(r, "query", "imageinfo") shouldBe empty)
     imageInfo.map(_.params.toMap.get("iilimit")) shouldBe Seq(
       Some(Single("3")),
       Some(Single("max")),
       Some(Single("3")),
-      Some(Single("max"))
+      Some(Single("max")),
+      Some(Single("max")),
+      None
     )
+    imageInfo.takeRight(2).foreach { r =>
+      r.params.toMap.get("iiurlwidth") shouldBe Some(Single("320"))
+      r.params.toMap.get("iiurlheight") shouldBe Some(Single("200"))
+    }
     for i <- Seq(0, 2) do
       imageInfo(i).params.toMap.get("iiprop").collect { case Multi(v) => v.size } shouldBe Some(18)
     imageInfo(2).params.toMap.get("titles") shouldBe Some(Multi(Seq("File:Example.jpg")))

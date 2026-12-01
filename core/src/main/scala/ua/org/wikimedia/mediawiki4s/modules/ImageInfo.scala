@@ -28,6 +28,16 @@ final class ImageInfoParams private (private val entries: Vector[(String, ParamV
   /** The server's ceiling per request. */
   def limitMax: ImageInfoParams = set("iilimit", Single("max"))
 
+  /** The width in pixels of the thumbnail the server addresses (`iiurlwidth`), at least 1. */
+  def urlwidth(pixels: Int): ImageInfoParams =
+    require(pixels >= 1, s"iiurlwidth must be at least 1: $pixels")
+    set("iiurlwidth", Single(pixels.toString))
+
+  /** The height in pixels of the thumbnail the server addresses (`iiurlheight`), at least 1. */
+  def urlheight(pixels: Int): ImageInfoParams =
+    require(pixels >= 1, s"iiurlheight must be at least 1: $pixels")
+    set("iiurlheight", Single(pixels.toString))
+
   def toParams: Vector[(String, ParamValue)] = entries
 
   private[modules] def has(name: String): Boolean = entries.exists(_._1 == name)
@@ -76,6 +86,17 @@ object ImageInfo:
   ] =
     optional[String]("url") ++ optional[String]("descriptionurl", Gate.anyOf("url")) ++
       optional[String]("descriptionshorturl", Gate.anyOf("url"))
+
+  /** The thumbnail's address and size. The server fills them only when `urlwidth` or `urlheight`
+    * was asked for, otherwise they are `None`. Not part of [[all]].
+    */
+  val thumb: Fields[
+    "thumburl" *: "thumbwidth" *: "thumbheight" *: EmptyTuple,
+    Option[String] *: Option[Int] *: Option[Int] *: EmptyTuple
+  ] =
+    optional[String]("thumburl", Gate.anyOf("url")) ++
+      optional[Int]("thumbwidth", Gate.anyOf("url")) ++
+      optional[Int]("thumbheight", Gate.anyOf("url"))
 
   /** The size in bytes, the width and the height. */
   val size: Fields[

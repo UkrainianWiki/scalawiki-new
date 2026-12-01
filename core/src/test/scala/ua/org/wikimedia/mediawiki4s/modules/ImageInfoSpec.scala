@@ -336,3 +336,57 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
     for _ <- 1 to 3 do wiki(backend).pager(history).all shouldBe empty
     backend.assertExhausted()
   }
+
+  "ImageInfo.thumb" should "ask for a width and read the thumbnail" in {
+    val module = ImageInfo(ImageInfo.url ++ ImageInfo.thumb, ImageInfoParams().urlwidth(320))
+    module.params should contain("iiurlwidth" -> Single("320"))
+    module.params should contain("iiprop" -> Multi(Seq("url")))
+    val row = (ImageInfo.url ++ ImageInfo.thumb).decode(
+      ujson
+        .read(
+          """{"url":"https://example.org/Example.png",""" +
+            """"thumburl":"https://example.org/thumb/Example.png/320px-Example.png",""" +
+            """"thumbwidth":320,"thumbheight":240}"""
+        )
+        .obj
+    )
+    row.thumburl shouldBe Some("https://example.org/thumb/Example.png/320px-Example.png")
+    row.thumbwidth shouldBe Some(320)
+    row.thumbheight shouldBe Some(240)
+  }
+
+  it should "leave the thumbnail empty when none was asked for" in {
+    val row = (ImageInfo.url ++ ImageInfo.thumb).decode(
+      ujson.read("""{"url":"https://example.org/Example.png"}""").obj
+    )
+    row.thumburl shouldBe None
+    row.thumbwidth shouldBe None
+    row.thumbheight shouldBe None
+  }
+
+  it should "run through a query with the width and height asked for" in {
+    val title = "File:Example.png"
+    val backend = ScriptedBackend.sync(
+      ii(title, "iiprop" -> "url", "iiurlwidth" -> "320", "iiurlheight" -> "200")(
+        Reply.json(
+          """{"batchcomplete":true,"query":{"pages":[{"pageid":7,"ns":6,"title":"File:Example.png",""" +
+            """"imageinfo":[{"url":"https://example.org/Example.png",""" +
+            """"thumburl":"https://example.org/thumb/Example.png/320px-Example.png",""" +
+            """"thumbwidth":320,"thumbheight":200}]}]}}"""
+        )
+      )
+    )
+    val module =
+      ImageInfo(ImageInfo.thumb, ImageInfoParams().urlwidth(320).urlheight(200))
+    val found = wiki(backend).query.titles(Seq(title)).prop(module).pages.all
+    found.collectFirst { case Found(_, _, _, p, _) => p.imageinfo.map(_.thumburl) } shouldBe
+      Some(Vector(Some("https://example.org/thumb/Example.png/320px-Example.png")))
+    backend.assertExhausted()
+  }
+
+  it should "reject a width or height below 1" in {
+    the[IllegalArgumentException] thrownBy ImageInfoParams().urlwidth(0) should
+      have message "requirement failed: iiurlwidth must be at least 1: 0"
+    the[IllegalArgumentException] thrownBy ImageInfoParams().urlheight(-1) should
+      have message "requirement failed: iiurlheight must be at least 1: -1"
+  }
