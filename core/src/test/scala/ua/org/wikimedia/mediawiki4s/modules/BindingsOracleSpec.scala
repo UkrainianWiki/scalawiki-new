@@ -5,18 +5,19 @@ import org.scalatest.matchers.should.Matchers
 import ua.org.wikimedia.mediawiki4s.{Wiki, WikiConfig}
 import ua.org.wikimedia.mediawiki4s.api.*
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Multi, Single}
-import ua.org.wikimedia.mediawiki4s.model
 import ua.org.wikimedia.mediawiki4s.model.ModuleInfo
 import ua.org.wikimedia.mediawiki4s.session.{SessionCore, UserInfo}
 import ua.org.wikimedia.mediawiki4s.testkit.*
-import upickle.default.read
 
 import java.time.Instant
 
 class BindingsOracleSpec extends AnyFlatSpec with Matchers:
 
+  /** The modules as the core snapshot records them: a name is its own path when the snapshot has it
+    * (`main`, `json`, `paraminfo`, `edit`, ...), else a query submodule (`query+{name}`).
+    */
   private def modules(names: String*): Seq[ModuleInfo] =
-    names.flatMap(n => read[model.ParamInfo](Fixtures.load("/paraminfo", n)).modules)
+    names.map(n => CoreSnapshot.info(if CoreSnapshot.paths.contains(n) then n else s"query+$n"))
 
   private def check(request: ApiRequest, names: String*): Vector[String] =
     ParamInfoOracle.violations(
