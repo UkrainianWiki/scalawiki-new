@@ -3,42 +3,14 @@ package ua.org.wikimedia.mediawiki4s.modules
 import java.util.Locale
 import ua.org.wikimedia.mediawiki4s.*
 import ua.org.wikimedia.mediawiki4s.api.*
-import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Flag, Multi, Single}
+import ua.org.wikimedia.mediawiki4s.api.ParamValue.Single
 import ua.org.wikimedia.mediawiki4s.model.{UploadResult, UploadWarning}
 
-/** The parameters of `action=upload`, in the order they were set. The token is the session's; the
-  * file or chunk travels as a file part of the request, not as a parameter.
-  * https://www.mediawiki.org/wiki/API:Upload
+/** The parameters of `action=upload`, generated from the snapshot, in the order they were set. The
+  * token is the session's; the binding sends the file or chunk as a file part of the request, not
+  * as a parameter. https://www.mediawiki.org/wiki/API:Upload
   */
-final class UploadParams private (private val entries: Vector[(String, ParamValue)]):
-
-  private def set(name: String, value: ParamValue): UploadParams =
-    val at = entries.indexWhere(_._1 == name)
-    new UploadParams(
-      if at >= 0 then entries.updated(at, name -> value) else entries :+ (name -> value)
-    )
-
-  private def flag(name: String, on: Boolean): UploadParams =
-    if on then set(name, Flag) else new UploadParams(entries.filterNot(_._1 == name))
-
-  def comment(value: String): UploadParams = set("comment", Single(value))
-  def text(value: String): UploadParams = set("text", Single(value))
-  def tags(values: String*): UploadParams = set("tags", Multi(values))
-  def ignorewarnings(on: Boolean = true): UploadParams = flag("ignorewarnings", on)
-  def filekey(value: String): UploadParams = set("filekey", Single(value))
-  def stash(on: Boolean = true): UploadParams = flag("stash", on)
-  def filesize(bytes: Long): UploadParams = set("filesize", Single(bytes.toString))
-  def offset(bytes: Long): UploadParams = set("offset", Single(bytes.toString))
-
-  def toParams: Vector[(String, ParamValue)] = entries
-
-  /** The target file name, which also names the file part. */
-  private[modules] def filename: String =
-    entries.collectFirst { case ("filename", Single(name)) => name }.getOrElse("")
-
-object UploadParams:
-  def apply(filename: String): UploadParams =
-    new UploadParams(Vector("filename" -> Single(filename)))
+export generated.UploadParams
 
 /** How `wiki.pages.upload` sends a file: its content type (`None`: by the file name's extension,
   * [[Upload.contentType]]), whether the wiki's warnings are ignored, and the size above which the
@@ -115,7 +87,7 @@ object Upload:
 
   /** Uploads `bytes` in one request, as the file part `file` of type `contentType`. */
   def file(params: UploadParams, bytes: Array[Byte], contentType: String): ApiCall[UploadResult] =
-    published(params, Vector(FilePart("file", params.filename, contentType, bytes)))
+    published(params, Vector(FilePart("file", filename(params), contentType, bytes)))
 
   /** Sends one chunk, the file part `chunk`; `params` carry `stash`, `filesize`, `offset` and,
     * after the first chunk, the `filekey` of the previous answer.
@@ -123,7 +95,10 @@ object Upload:
   def chunk(params: UploadParams, bytes: Array[Byte]): ApiCall[ChunkResult] =
     new ApiCall[ChunkResult]:
       def request: ApiRequest =
-        write(params, Vector(FilePart("chunk", params.filename, "application/octet-stream", bytes)))
+        write(
+          params,
+          Vector(FilePart("chunk", filename(params), "application/octet-stream", bytes))
+        )
 
       def decode(response: ApiResponse): ChunkResult =
         if response.isDryRun then ChunkResult.DryRun(request)
@@ -165,8 +140,15 @@ object Upload:
               )
             case other => unexpected(other)
 
+  /** The request of `params` with exactly `files` as its file parts: the binding owns them, so a
+    * file part set on `params` (`UploadParams.file`, `chunk`) is not sent.
+    */
   private def write(params: UploadParams, files: Vector[FilePart]): ApiRequest =
-    ApiRequest("upload", params.toParams, files, write = true, token = Some("csrf"))
+    params.toRequest.copy(files = files)
+
+  /** The target file name, which also names the file part; empty when `params` set none. */
+  private def filename(params: UploadParams): String =
+    params.toParams.collectFirst { case ("filename", Single(name)) => name }.getOrElse("")
 
   private def answer(response: ApiResponse): ujson.Value =
     response.body.objOpt

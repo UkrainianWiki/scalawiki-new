@@ -10,19 +10,12 @@ import ua.org.wikimedia.mediawiki4s.title.Title
 
 import java.time.Instant
 
-/** The parameters of `prop=info`. https://www.mediawiki.org/wiki/API:Info
+/** The parameters of `prop=info`, generated from the snapshot.
+  * https://www.mediawiki.org/wiki/API:Info
   *
   * `inprop` comes from the selected fields: a `prop` set here is replaced by them.
   */
-final class InfoParams private (private val entries: Vector[(String, ParamValue)]):
-
-  def prop(values: String*): InfoParams =
-    new InfoParams(entries.filterNot(_._1 == "inprop") :+ ("inprop" -> Multi(values)))
-
-  def toParams: Vector[(String, ParamValue)] = entries
-
-object InfoParams:
-  def apply(): InfoParams = new InfoParams(Vector.empty)
+export generated.InfoParams
 
 /** Response tier: selected. The fields are read from the page object itself, so a page's row is
   * `(info: row)`; a page the server sends in two fragments joins them field by field.

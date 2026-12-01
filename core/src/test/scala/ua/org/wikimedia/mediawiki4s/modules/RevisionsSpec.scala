@@ -221,12 +221,45 @@ class RevisionsSpec extends AnyFlatSpec with Matchers:
   it should "refuse a direction on a prop inside F" in {
     val (backend, wiki) = setup()
     val pager =
-      wiki.query.titles(Seq("A")).prop(Revisions(meta, RevisionsParams().dir("newer"))).pages
+      wiki.query
+        .titles(Seq("A"))
+        .prop(Revisions(meta, RevisionsParams().dir(RevisionsParams.Dir.Newer)))
+        .pages
     val error = intercept[IllegalArgumentException](pager.all)
     error.getMessage should include("rvdir")
     error.getMessage should include("Revisions.history")
     backend.sent shouldBe empty
     backend.assertExhausted()
+  }
+
+  it should "refuse every other single-page parameter on a prop inside F" in {
+    // paraminfo marks these single-page only (`singlepageonly`); `rvtag` is not, so it passes.
+    val at = Instant.parse("2026-01-01T00:00:00Z")
+    val singlePage = Seq(
+      "rvstart" -> RevisionsParams().start(at),
+      "rvend" -> RevisionsParams().end(at),
+      "rvstartid" -> RevisionsParams().startid(1L),
+      "rvendid" -> RevisionsParams().endid(1L),
+      "rvuser" -> RevisionsParams().user("ExampleUser"),
+      "rvexcludeuser" -> RevisionsParams().excludeuser("ExampleUser")
+    )
+    val (backend, wiki) = setup()
+    singlePage.foreach { (name, params) =>
+      val pager = wiki.query.titles(Seq("A")).prop(Revisions(meta, params)).pages
+      val error = intercept[IllegalArgumentException](pager.all)
+      error.getMessage should include(name)
+      error.getMessage should include("Revisions.history")
+    }
+    backend.sent shouldBe empty
+    backend.assertExhausted()
+    val (tagged, tagWiki) = setup(
+      base("titles" -> "A|B", "rvtag" -> "example")(
+        Reply.json("""{"batchcomplete":true,"query":{"pages":[]}}""")
+      )
+    )
+    val withTag = Revisions(meta, RevisionsParams().tag("example"))
+    tagWiki.query.titles(Seq("A", "B")).prop(withTag).pages.all shouldBe empty
+    tagged.assertExhausted()
   }
 
   it should "lower the page batch to 50 when content is selected" in {
@@ -328,7 +361,10 @@ class RevisionsSpec extends AnyFlatSpec with Matchers:
       base("titles" -> "Main Page", "rvlimit" -> "max", "rvdir" -> "newer")(fixture("page2"))
     )
     wiki
-      .pager(Revisions.history("Main Page", meta, RevisionsParams().limitMax.dir("newer")))
+      .pager(
+        Revisions
+          .history("Main Page", meta, RevisionsParams().limitMax().dir(RevisionsParams.Dir.Newer))
+      )
       .all should have size 1
     backend.assertExhausted()
   }

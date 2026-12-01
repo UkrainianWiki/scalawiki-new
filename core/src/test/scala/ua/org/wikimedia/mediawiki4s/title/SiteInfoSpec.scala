@@ -109,6 +109,6 @@ class SiteInfoSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "send only the requested sections" in {
-    modules.SiteInfoParams().prop("general").toParams shouldBe
+    modules.SiteInfoParams().prop(modules.SiteInfoParams.Prop.General).toParams shouldBe
       Vector("siprop" -> ua.org.wikimedia.mediawiki4s.api.ParamValue.Multi(Seq("general")))
   }

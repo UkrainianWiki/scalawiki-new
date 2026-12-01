@@ -30,13 +30,18 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
   "every binding" should "send only parameters and enum values that paraminfo lists" in {
     val categoryMembers = Seq(
       CategoryMembers(
-        CategoryMembersParams("Category:Example")
+        CategoryMembersParams()
+          .title("Category:Example")
           .limit(10)
           .namespace(0, 14)
-          .`type`("page", "subcat", "file")
+          .`type`(
+            CategoryMembersParams.Type.Page,
+            CategoryMembersParams.Type.Subcat,
+            CategoryMembersParams.Type.File
+          )
       ).request,
       CategoryMembers("Category:Example").request.continued(c("cmcontinue")),
-      CategoryMembers(CategoryMembersParams.byPageId(1L)).request
+      CategoryMembers(CategoryMembersParams().pageid(1L)).request
     )
     categoryMembers.foreach(r => check(r, "query", "categorymembers") shouldBe empty)
 
@@ -60,8 +65,10 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
         .continued(c("rvcontinue")),
       wiki.query.pageIds(Seq(1L, 2L)).prop(Revisions(meta)).requests(50).head,
       Revisions.historyById(1L, meta).request,
-      Revisions.history("A", everyProp, RevisionsParams().limit(5).dir("newer")).request,
-      Revisions.history("A", meta, RevisionsParams().dir("older")).request
+      Revisions
+        .history("A", everyProp, RevisionsParams().limit(5).dir(RevisionsParams.Dir.Newer))
+        .request,
+      Revisions.history("A", meta, RevisionsParams().dir(RevisionsParams.Dir.Older)).request
     )
     revisions.foreach(r => check(r, "query", "revisions") shouldBe empty)
     revisions.map(_.params.toMap.get("rvlimit")) shouldBe
@@ -89,7 +96,7 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
         .continued(c("iicontinue")),
       wiki.query
         .titles(Seq("File:Example.jpg"))
-        .prop(ImageInfo(ImageInfo.url, ImageInfoParams().limitMax))
+        .prop(ImageInfo(ImageInfo.url, ImageInfoParams().limitMax()))
         .requests(50)
         .head,
       ImageInfo
@@ -170,13 +177,19 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
 
     val siteInfoRequests = Seq(
       SiteInfo().request,
-      SiteInfo(SiteInfoParams().prop("general", "statistics")).request
+      SiteInfo(
+        SiteInfoParams().prop(SiteInfoParams.Prop.General, SiteInfoParams.Prop.Statistics)
+      ).request
     )
     siteInfoRequests.foreach(r => check(r, "query", "siteinfo") shouldBe empty)
     siteInfoRequests.head.params.toMap.get("siprop") shouldBe Some(Multi(SiteInfo.DefaultProps))
 
     val generator = CategoryMembers(
-      CategoryMembersParams("Category:Example").limit(10).namespace(0, 14).`type`("page")
+      CategoryMembersParams()
+        .title("Category:Example")
+        .limit(10)
+        .namespace(0, 14)
+        .`type`(CategoryMembersParams.Type.Page)
     ).generatorParams
     ParamInfoOracle.generatorViolations(
       generator,
@@ -185,7 +198,9 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
     ) shouldBe empty
 
     val flagship = wiki.query
-      .generator(CategoryMembers(CategoryMembersParams("Category:Example").namespace(6).limitMax))
+      .generator(
+        CategoryMembers(CategoryMembersParams().title("Category:Example").namespace(6).limitMax())
+      )
       .prop(Info(Info.default ++ Info.url ++ Info.protection ++ Info.talkid ++ Info.displaytitle))
       .prop(Revisions(Revisions.ids ++ Revisions.timestamp ++ Revisions.content))
       .prop(ImageInfo(ImageInfo.all))
@@ -213,7 +228,11 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
 
     check(
       EmbeddedIn(
-        EmbeddedInParams("Template:Example").namespace(0, 6).limit(10).filterRedir("nonredirects")
+        EmbeddedInParams()
+          .title("Template:Example")
+          .namespace(0, 6)
+          .limit(10)
+          .filterredir(EmbeddedInParams.Filterredir.Nonredirects)
       ).request.continued(c("eicontinue")),
       "query",
       "embeddedin"
@@ -305,15 +324,19 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "check the three values of eifilterredir" in {
-    Seq("all", "nonredirects", "redirects").foreach { v =>
+    EmbeddedInParams.Filterredir.values.map(_.wire).toSeq shouldBe
+      Seq("all", "nonredirects", "redirects")
+    EmbeddedInParams.Filterredir.values.foreach { v =>
       check(
-        EmbeddedIn(EmbeddedInParams("Template:Example").filterRedir(v)).request,
+        EmbeddedIn(EmbeddedInParams().title("Template:Example").filterredir(v)).request,
         "query",
         "embeddedin"
       ) shouldBe empty
     }
     check(
-      EmbeddedIn(EmbeddedInParams("Template:Example").filterRedir("bogus")).request,
+      EmbeddedIn(
+        EmbeddedInParams().title("Template:Example").param("eifilterredir", Single("bogus"))
+      ).request,
       "query",
       "embeddedin"
     ) should have size 1
@@ -330,11 +353,12 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
 
   "the write and session requests" should "send only parameters and values that paraminfo lists" in {
     val t = Instant.parse("2026-01-01T00:00:00Z")
-    val p = UploadParams("Example.png")
+    val p = UploadParams().filename("Example.png")
     // `tags` is left out of these checks: a stock wiki defines no tag, so its enum is empty.
     val edits = Seq(
       Edit(
-        EditParams("A")
+        EditParams()
+          .title("A")
           .text("x")
           .summary("s")
           .baserevid(1)
@@ -350,7 +374,7 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
           .bot()
           .md5("00")
       ).request,
-      Edit(EditParams.byPageId(1).text("x")).request
+      Edit(EditParams().pageid(1).text("x")).request
     )
     edits.foreach(r => check(asSent(r), "edit") shouldBe empty)
     val uploads = Seq(
@@ -401,8 +425,8 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
 
   it should "know the tags parameter and report any tag, as a stock wiki lists none" in {
     val tagged = Seq(
-      Edit(EditParams("A").tags("example")).request,
-      Upload.publish(UploadParams("Example.png").tags("example")).request
+      Edit(EditParams().title("A").tags("example")).request,
+      Upload.publish(UploadParams().filename("Example.png").tags("example")).request
     )
     tagged.zip(Seq("edit", "upload")).foreach { (r, m) =>
       val found = check(asSent(r), m)
@@ -412,12 +436,17 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "report an unknown parameter, value or flag of each module family" in {
-    check(asSent(Edit(EditParams("A")).request.param("bogus", Single("x"))), "edit") should
-      have size 1
-    check(asSent(Edit(EditParams("A")).request.param("text", ParamValue.Flag)), "edit") should
+    check(asSent(Edit(EditParams().title("A")).request.param("bogus", Single("x"))), "edit") should
       have size 1
     check(
-      asSent(Upload.publish(UploadParams("Example.png")).request.param("bogus", Single("x"))),
+      asSent(Edit(EditParams().title("A")).request.param("text", ParamValue.Flag)),
+      "edit"
+    ) should
+      have size 1
+    check(
+      asSent(
+        Upload.publish(UploadParams().filename("Example.png")).request.param("bogus", Single("x"))
+      ),
       "upload"
     ) should have size 1
     check(asSent(SessionCore.tokenRequest("notatoken")), "query", "tokens") should have size 1

@@ -121,7 +121,7 @@ final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
     monad.flatMap(this.text(title)) {
       case Some(page) => wiki.call(Edit(guarded(title, page, text, summary)))
       case None       =>
-        wiki.call(Edit(EditParams(title).text(text).summary(summary).createonly()))
+        wiki.call(Edit(EditParams().title(title).text(text).summary(summary).createonly()))
     }
 
   /** Reads the current text of `title`, applies `transform` and saves the result guarded by that
@@ -161,7 +161,9 @@ final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
     */
   def addSection(title: String, heading: String, text: String, summary: String): F[EditResult] =
     wiki.call(
-      Edit(EditParams(title).section("new").sectiontitle(heading).text(text).summary(summary))
+      Edit(
+        EditParams().title(title).section("new").sectiontitle(heading).text(text).summary(summary)
+      )
     )
 
   /** Uploads `bytes` as `File:{fileName}` with the description page `text` and the log `comment`,
@@ -208,7 +210,7 @@ final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
       comment: String,
       options: UploadOptions
   ): F[UploadResult] =
-    val base = UploadParams(fileName).ignorewarnings(options.ignoreWarnings)
+    val base = UploadParams().filename(fileName).ignorewarnings(options.ignoreWarnings)
     val commented = if comment.isEmpty then base else base.comment(comment)
     val described = if text.isEmpty then commented else commented.text(text)
     if bytes.length <= options.chunkSize then
@@ -254,7 +256,8 @@ final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
     * own normalisation.
     */
   private def guarded(title: String, page: PageText, text: String, summary: String): EditParams =
-    EditParams(title)
+    EditParams()
+      .title(title)
       .text(text)
       .summary(summary)
       .baserevid(page.revId)

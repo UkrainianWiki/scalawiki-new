@@ -22,7 +22,9 @@ class FlagshipSpec extends AnyFlatSpec with Matchers:
 
   private def files(wiki: Wiki[Identity]) = wiki.query
     .generator(
-      CategoryMembers(CategoryMembersParams("Category:Example files").namespace(6).limit(55))
+      CategoryMembers(
+        CategoryMembersParams().title("Category:Example files").namespace(6).limit(55)
+      )
     )
     .prop(Info())
     .prop(Revisions(rev))

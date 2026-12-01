@@ -1,62 +1,22 @@
 package ua.org.wikimedia.mediawiki4s.modules
 
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 import ua.org.wikimedia.mediawiki4s.*
 import ua.org.wikimedia.mediawiki4s.api.*
-import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Flag, Multi, Single}
+import ua.org.wikimedia.mediawiki4s.api.ParamValue.Single
 import ua.org.wikimedia.mediawiki4s.model.EditResult
 
-/** The parameters of `action=edit`, in the order they were set. The token is the session's.
-  * https://www.mediawiki.org/wiki/API:Edit
+/** The parameters of `action=edit`, generated from the snapshot, in the order they were set. The
+  * token is the session's. https://www.mediawiki.org/wiki/API:Edit
   */
-final class EditParams private (private val entries: Vector[(String, ParamValue)]):
-
-  private def set(name: String, value: ParamValue): EditParams =
-    val at = entries.indexWhere(_._1 == name)
-    new EditParams(
-      if at >= 0 then entries.updated(at, name -> value) else entries :+ (name -> value)
-    )
-
-  private def flag(name: String, on: Boolean): EditParams =
-    if on then set(name, Flag) else new EditParams(entries.filterNot(_._1 == name))
-
-  private def time(name: String, at: Instant): EditParams =
-    set(name, Single(at.truncatedTo(ChronoUnit.SECONDS).toString))
-
-  def text(value: String): EditParams = set("text", Single(value))
-  def summary(value: String): EditParams = set("summary", Single(value))
-  def baserevid(id: Long): EditParams = set("baserevid", Single(id.toString))
-  def basetimestamp(at: Instant): EditParams = time("basetimestamp", at)
-  def starttimestamp(at: Instant): EditParams = time("starttimestamp", at)
-  def createonly(on: Boolean = true): EditParams = flag("createonly", on)
-  def nocreate(on: Boolean = true): EditParams = flag("nocreate", on)
-
-  /** `"0"`, `"3"` or `"new"`. */
-  def section(value: String): EditParams = set("section", Single(value))
-  def sectiontitle(value: String): EditParams = set("sectiontitle", Single(value))
-  def appendtext(value: String): EditParams = set("appendtext", Single(value))
-  def prependtext(value: String): EditParams = set("prependtext", Single(value))
-  def minor(on: Boolean = true): EditParams = flag("minor", on)
-  def bot(on: Boolean = true): EditParams = flag("bot", on)
-  def tags(values: String*): EditParams = set("tags", Multi(values))
-  def md5(value: String): EditParams = set("md5", Single(value))
-
-  def toParams: Vector[(String, ParamValue)] = entries
-
-object EditParams:
-  def apply(title: String): EditParams = new EditParams(Vector("title" -> Single(title)))
-
-  def byPageId(pageId: Long): EditParams =
-    new EditParams(Vector("pageid" -> Single(pageId.toString)))
+export generated.EditParams
 
 /** Response tier: fixed (`model.EditResult`). Failures: `EditError`. */
 object Edit:
 
   def apply(params: EditParams): ApiCall[EditResult] =
     new ApiCall[EditResult]:
-      def request: ApiRequest =
-        ApiRequest("edit", params.toParams, write = true, token = Some("csrf"))
+      def request: ApiRequest = params.toRequest
 
       def decode(response: ApiResponse): EditResult =
         if response.isDryRun then EditResult.DryRun(request)

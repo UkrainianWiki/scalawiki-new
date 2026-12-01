@@ -8,36 +8,12 @@ import ua.org.wikimedia.mediawiki4s.query.{Fields, Gate, PropModule, RowOf}
 import ua.org.wikimedia.mediawiki4s.query.Fields.{computed, flag, optional, optionalId, required}
 import ua.org.wikimedia.mediawiki4s.record.{Contributor, RevisionRecord, Sha1, Visibility}
 
-/** The parameters of `prop=revisions`. https://www.mediawiki.org/wiki/API:Revisions
+/** The parameters of `prop=revisions`, generated from the snapshot.
+  * https://www.mediawiki.org/wiki/API:Revisions
   *
   * `rvprop` comes from the selected fields: a `prop` set here is replaced by them.
   */
-final class RevisionsParams private (private val entries: Vector[(String, ParamValue)]):
-
-  private def set(name: String, value: ParamValue): RevisionsParams =
-    val at = entries.indexWhere(_._1 == name)
-    new RevisionsParams(
-      if at >= 0 then entries.updated(at, name -> value) else entries :+ (name -> value)
-    )
-
-  def prop(values: String*): RevisionsParams = set("rvprop", Multi(values))
-  def slots(values: String*): RevisionsParams = set("rvslots", Multi(values))
-
-  /** Revisions per request; only for [[Revisions.history]]. */
-  def limit(n: Int): RevisionsParams = set("rvlimit", Single(n.toString))
-
-  /** The server's ceiling per request; only for [[Revisions.history]]. */
-  def limitMax: RevisionsParams = set("rvlimit", Single("max"))
-
-  /** `newer` (oldest first) or `older` (latest first, default); only for [[Revisions.history]]. */
-  def dir(value: String): RevisionsParams = set("rvdir", Single(value))
-
-  def toParams: Vector[(String, ParamValue)] = entries
-
-  private[modules] def has(name: String): Boolean = entries.exists(_._1 == name)
-
-object RevisionsParams:
-  def apply(): RevisionsParams = new RevisionsParams(Vector.empty)
+export generated.RevisionsParams
 
 /** Response tier: selected. A row holds exactly the fields that were selected, combined with `++`:
   * {{{
@@ -46,7 +22,7 @@ object RevisionsParams:
   * wiki.pager(Revisions.history("Main Page", meta)).take(100)        // the 100 latest revisions
   * }}}
   * A history has three limits: `take(n)` on its pager is the total cap, `RevisionsParams.limit(n)`
-  * the size of one request, and `limitMax` (the default) the server's ceiling.
+  * the size of one request, and `limitMax()` (the default) the server's ceiling.
   */
 object Revisions:
 
@@ -115,7 +91,7 @@ object Revisions:
     computed("content", Gate.anyOf("content"))(slotsOf(_).get("main").flatMap(_.content))
 
   /** Every slot that was sent, by role; empty when there are none. All roles need
-    * `RevisionsParams().slots("*")`; without `rvslots` only `main` is sent.
+    * `RevisionsParams().slotsAll()`; without `rvslots` only `main` is sent.
     */
   val slots: Fields["slots" *: EmptyTuple, Map[String, RevisionSlot] *: EmptyTuple] =
     computed("slots", Gate.anyOf("content"))(slotsOf)
@@ -187,8 +163,9 @@ object Revisions:
     )
 
   /** The latest revision of each page in a query: a page's row is `(revisions: Vector[row])`, empty
-    * for a page without revisions. A limit or a direction in `params` fails inside `F` when the
-    * query runs: it would page through the history of every page; use [[history]].
+    * for a page without revisions. A limit, a direction, a start or end (time or id), a user or an
+    * excluded user in `params` fails inside `F` when the query runs: it would page through the
+    * history of every page; use [[history]].
     */
   def apply[N <: Tuple, V <: Tuple](
       fields: Fields[N, V],
@@ -196,8 +173,8 @@ object Revisions:
   ): PropModule["revisions", Vector[RowOf[N, V]]] =
     Prop(fields, params)
 
-  /** The revisions of one page, latest first unless `params` set `dir("newer")`; no page, or a
-    * missing one, gives no items. Without a limit in `params`, `rvlimit=max` is sent.
+  /** The revisions of one page, latest first unless `params` set `dir(RevisionsParams.Dir.Newer)`;
+    * no page, or a missing one, gives no items. Without a limit in `params`, `rvlimit=max` is sent.
     */
   def history[N <: Tuple, V <: Tuple](
       title: String,
@@ -214,16 +191,18 @@ object Revisions:
     historyOf("pageids" -> Multi(Seq(pageId.toString)), fields, params)
 
   /** The parameters `RevisionsParams` can set that put the module in enumeration mode, where it
-    * pages through one page's history; the prop form refuses them.
+    * pages through one page's history (paraminfo marks them `singlepageonly`); the prop form
+    * refuses them.
     */
-  private val EnumerationOnly: Seq[String] = Seq("rvlimit", "rvdir")
+  private val EnumerationOnly: Seq[String] =
+    Seq("rvlimit", "rvdir", "rvstart", "rvend", "rvstartid", "rvendid", "rvuser", "rvexcludeuser")
 
   private final class Prop[N <: Tuple, V <: Tuple](fields: Fields[N, V], options: RevisionsParams)
       extends PropModule["revisions", Vector[RowOf[N, V]]]:
     def name: "revisions" = "revisions"
 
     def params: Vector[(String, ParamValue)] =
-      EnumerationOnly.find(options.has).foreach { name =>
+      EnumerationOnly.find(has(options, _)).foreach { name =>
         throw IllegalArgumentException(s"$name pages one page's history: use Revisions.history")
       }
       wire(fields, options)
@@ -240,7 +219,7 @@ object Revisions:
       fields: Fields[N, V],
       params: RevisionsParams
   ): PagedCall[RowOf[N, V]] =
-    val sized = if params.has("rvlimit") then params else params.limitMax
+    val sized = if has(params, "rvlimit") then params else params.limitMax()
     PagedCall(
       ApiRequest("query", Vector("prop" -> Single("revisions"), target) ++ wire(fields, sized))
     ) { response =>
@@ -258,8 +237,12 @@ object Revisions:
     val values = fields.values
     val prop = Option.when(values.nonEmpty)("rvprop" -> Multi(values.toSeq.sorted))
     val slots =
-      Option.when(values("content") && !params.has("rvslots"))("rvslots" -> Multi(Seq("main")))
+      Option.when(values("content") && !has(params, "rvslots"))("rvslots" -> Multi(Seq("main")))
     prop.toVector ++ params.toParams.filterNot(_._1 == "rvprop") ++ slots
+
+  /** The params set `name`. */
+  private def has(params: RevisionsParams, name: String): Boolean =
+    params.toParams.exists(_._1 == name)
 
   /** `mainSlot` is `None` when no content was selected, `Some(None)` when no main slot was sent. */
   private def revisionRecord(
