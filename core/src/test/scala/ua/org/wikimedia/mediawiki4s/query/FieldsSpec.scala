@@ -95,6 +95,13 @@ class FieldsSpec extends AnyFlatSpec with Matchers:
     typeCheckErrors(
       """Fields.optional[String]("user") ++ Fields.optional[Long]("userid") ++ Fields.optional[String]("user")"""
     ).map(_.message) shouldBe List("selected twice: user. A field or prop may be selected once.")
+    val a = Fields.optional[String]("a")
+    val b = Fields.optional[String]("b")
+    val c = Fields.optional[String]("c")
+    typeCheckErrors("""(a ++ b) ++ (c ++ b)""").map(_.message) shouldBe
+      List("selected twice: b. A field or prop may be selected once.")
+    typeCheckErrors("""a ++ (c ++ a)""").map(_.message) shouldBe
+      List("selected twice: a. A field or prop may be selected once.")
   }
 
   "reading a field that was not selected" should "not compile" in {
@@ -107,4 +114,31 @@ class FieldsSpec extends AnyFlatSpec with Matchers:
     an[IllegalArgumentException] should be thrownBy Fields.optional[Long]("size")
     Fields.Reserved should contain allOf ("size", "head", "map")
     typeChecks("""Fields.optional[String]("user").decode(ujson.Obj()).size""") shouldBe true
+  }
+
+  "toSeqMap" should "be a reserved label, a member Scala 3.9 adds to every named tuple" in {
+    an[IllegalArgumentException] should be thrownBy Fields.optional[String]("toSeqMap")
+    typeChecks("""Fields.optional[String]("user").decode(ujson.Obj()).toSeqMap""") shouldBe true
+  }
+
+  "a gate with no prop values" should "be rejected when the field is defined" in {
+    an[IllegalArgumentException] should be thrownBy Fields.optional[String]("user", Gate.AnyOf(Nil))
+    an[IllegalArgumentException] should be thrownBy Fields.flag("minor", Gate.AnyOf(Nil))
+  }
+
+  "a value of the wrong JSON type" should "fail naming the label, the key and the cause" in {
+    def failure(decode: => Any): IllegalArgumentException =
+      intercept[IllegalArgumentException](decode)
+    failure(Fields.optional[Long]("revid").decode(o("revid" -> "x"))).getMessage should
+      include("revid")
+    val instant = failure(Fields.required[Instant]("timestamp").decode(o("timestamp" -> 5)))
+    instant.getMessage should (include("timestamp") and include("Expected ujson.Str"))
+    instant.getCause shouldBe a[ujson.Value.InvalidData]
+    failure(Fields.optional[Vector[String]]("tags").decode(o("tags" -> "a"))).getMessage should
+      include("tags")
+    val renamed = Fields.optional[Long]("bytes", Gate.anyOf("size"), "size")
+    failure(renamed.decode(o("size" -> "x"))).getMessage should
+      (include("bytes") and include("size"))
+    val content = Fields.computed("content", Gate.Always)(r => r("slots").str)
+    failure(content.decode(o())).getMessage should include("content")
   }

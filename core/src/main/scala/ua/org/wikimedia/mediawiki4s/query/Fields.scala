@@ -1,6 +1,7 @@
 package ua.org.wikimedia.mediawiki4s.query
 
 import java.time.Instant
+import scala.util.control.NonFatal
 
 /** Which prop values make the server send a field. */
 enum Gate:
@@ -19,7 +20,8 @@ trait FieldReader[A]:
 
 private[query] trait LowPriorityFieldReaders:
   given fromUpickle[A](using reader: upickle.default.Reader[A]): FieldReader[A] =
-    value => upickle.default.read[A](value)
+    // without the trace, the failure carries upickle's own message rather than only a JSON path
+    value => upickle.default.read[A](value, trace = false)
 
 object FieldReader extends LowPriorityFieldReaders:
   given instant: FieldReader[Instant] = value => Instant.parse(value.str)
@@ -121,7 +123,8 @@ object Fields:
     "zip",
     "toList",
     "toArray",
-    "toIArray"
+    "toIArray",
+    "toSeqMap"
   )
 
   val empty: Fields[EmptyTuple, EmptyTuple] = new Fields(Vector.empty)
@@ -151,7 +154,7 @@ object Fields:
   def computed[T](label: String & Singleton, gate: Gate)(
       read: ujson.Obj => T
   ): Fields[label.type *: EmptyTuple, T *: EmptyTuple] =
-    single(label, gate, read, (earlier, _) => earlier)
+    single(label, gate, obj => reading(s"field $label")(read(obj)), (earlier, _) => earlier)
 
   /** The definition of a field of one kind: how a value of `A` read from a key becomes a cell of
     * `T`, and how two cells are joined.
@@ -188,14 +191,21 @@ object Fields:
     obj.value.get(key) match
       case None | Some(ujson.Null) =>
         throw new NoSuchElementException(s"field $label: key $key is absent")
-      case Some(value) => reader.read(value)
+      case Some(value) => reading(s"field $label: key $key")(reader.read(value))
 
   private def readOptional[A](label: String, key: String, reader: FieldReader[A])(
       obj: ujson.Obj
   ): Option[A] =
     obj.value.get(key) match
       case None | Some(ujson.Null) => None
-      case Some(value)             => Some(reader.read(value))
+      case Some(value)             => Some(reading(s"field $label: key $key")(reader.read(value)))
+
+  /** Runs `read`; a failure becomes an `IllegalArgumentException` that names the field. */
+  private def reading[A](field: String)(read: => A): A =
+    try read
+    catch
+      case NonFatal(cause) =>
+        throw IllegalArgumentException(s"$field: $cause", cause)
 
   private def readFlag(key: String)(obj: ujson.Obj): Boolean =
     obj.value.get(key) match
