@@ -1,0 +1,29 @@
+# {family}<TAB>{module path glob}<TAB>{parameter name glob}, sorted. Enumerations of these parameters stay open.
+contentformat	*	*contentformat*
+contentmodel	*	*contentmodel*
+contentmodel	changecontentmodel	model
+groups	*	excludegroup
+groups	*	group
+groups	userrights	add
+groups	userrights	remove
+interwiki	import	interwikisource
+languages	setpagelanguage	lang
+logtypes	query+logevents	action
+logtypes	query+logevents	type
+protection	query+allpages	prlevel
+protection	query+allpages	prtype
+protection	query+protectedtitles	level
+protocols	*	protocol
+rights	*	excluderights
+rights	*	rights
+searchprofiles	query+search	sort
+skins	parse	useskin
+slots	*	*slots
+slots	query+recentchanges	slot
+specialpages	query+querypage	page
+tags	*	tags
+tags	feedcontributions	tagfilter
+tags	tag	add
+tokentypes	checktoken	type
+tokentypes	query+tokens	type
+
