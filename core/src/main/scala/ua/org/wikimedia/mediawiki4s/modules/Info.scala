@@ -1,7 +1,6 @@
 package ua.org.wikimedia.mediawiki4s.modules
 
 import ua.org.wikimedia.mediawiki4s.api.ParamValue
-import ua.org.wikimedia.mediawiki4s.api.ParamValue.Multi
 import ua.org.wikimedia.mediawiki4s.model.Protection
 import ua.org.wikimedia.mediawiki4s.query.{Fields, Gate, PropModule, RowOf}
 import ua.org.wikimedia.mediawiki4s.query.Fields.{flag, optional, optionalId}
@@ -91,9 +90,7 @@ object Info:
     def name: "info" = "info"
 
     def params: Vector[(String, ParamValue)] =
-      val values = fields.values
-      Option.when(values.nonEmpty)("inprop" -> Multi(values.toSeq.sorted)).toVector ++
-        options.toParams.filterNot(_._1 == "inprop")
+      BindingSupport.propParameter(InfoParams.meta, fields, options.toParams)
 
     def decode(page: ujson.Obj): RowOf[N, V] = fields.decode(page)
 

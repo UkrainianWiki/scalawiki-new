@@ -1,13 +1,13 @@
 package ua.org.wikimedia.mediawiki4s.modules
 
-import ua.org.wikimedia.mediawiki4s.api.ParamValue
-import ua.org.wikimedia.mediawiki4s.api.ParamValue.Multi
 import ua.org.wikimedia.mediawiki4s.model.{UserBlock, UserLookup}
 import ua.org.wikimedia.mediawiki4s.record.AccountRecord
 import ua.org.wikimedia.mediawiki4s.query.{Fields, Gate, ListModule, RowOf}
-import ua.org.wikimedia.mediawiki4s.query.Fields.{computed, flag, optional, required}
+import ua.org.wikimedia.mediawiki4s.query.Fields.{computed, flag, required}
 
 import java.time.Instant
+
+import BindingSupport.{objectOf, propParameter}
 
 /** The parameters of `list=users`, generated from the snapshot.
   * https://www.mediawiki.org/wiki/API:Users
@@ -92,7 +92,7 @@ object Users:
       params: UsersParams,
       fields: Fields[N, V]
   ): ListModule[UserLookup[RowOf[N, V]]] =
-    ListModule("users", wire(fields, params))(lookup(fields, _))
+    ListModule("users", propParameter(UsersParams.meta, fields, params.toParams))(lookup(fields, _))
 
   /** The users with these names, with `identity`. For no name and for more than [[MaxNames]] the
     * call fails inside the pager, sending nothing.
@@ -104,19 +104,15 @@ object Users:
       names: Seq[String],
       fields: Fields[N, V]
   ): ListModule[UserLookup[RowOf[N, V]]] =
-    ListModule("users", wire(fields, named(names)))(lookup(fields, _))
+    ListModule("users", propParameter(UsersParams.meta, fields, named(names).toParams))(
+      lookup(fields, _)
+    )
 
   private def named(names: Seq[String]): UsersParams =
     if names.isEmpty then throw IllegalArgumentException("no user name given")
     if names.size > MaxNames then
       throw IllegalArgumentException(s"${names.size} names: at most $MaxNames in one request")
     UsersParams().users(names*)
-
-  /** `usprop` from the fields; the other parameters are the params' own. */
-  private def wire(fields: Fields[?, ?], params: UsersParams): Vector[(String, ParamValue)] =
-    val values = fields.values
-    Option.when(values.nonEmpty)("usprop" -> Multi(values.toSeq.sorted)).toVector ++
-      params.toParams.filterNot(_._1 == "usprop")
 
   private def lookup[N <: Tuple, V <: Tuple](
       fields: Fields[N, V],
@@ -129,12 +125,6 @@ object Users:
         case Some(name) => UserLookup.MissingName(name.str)
         case None       => UserLookup.MissingId(key(obj, "userid").num.toLong)
     else UserLookup.Found(fields.decode(obj))
-
-  /** The item as an object, or a failure naming the list. */
-  private[modules] def objectOf(item: ujson.Value, list: String): ujson.Obj = item match
-    case obj: ujson.Obj => obj
-    case other          =>
-      throw IllegalArgumentException(s"$list: not an object: ${other.toString.take(200)}")
 
   private def present(obj: ujson.Obj, key: String): Boolean =
     obj.value.get(key).exists(v => v != ujson.False && v != ujson.Null)

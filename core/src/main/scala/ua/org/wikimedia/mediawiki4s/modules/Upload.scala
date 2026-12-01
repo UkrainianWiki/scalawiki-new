@@ -148,7 +148,7 @@ object Upload:
 
   /** The target file name, which also names the file part; empty when `params` set none. */
   private def filename(params: UploadParams): String =
-    params.toParams.collectFirst { case ("filename", Single(name)) => name }.getOrElse("")
+    params.get("filename").collect { case Single(name) => name }.getOrElse("")
 
   private def answer(response: ApiResponse): ujson.Value =
     response.body.objOpt

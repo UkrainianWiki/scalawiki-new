@@ -10,6 +10,8 @@ import ua.org.wikimedia.mediawiki4s.title.Title
 
 import java.time.Instant
 
+import BindingSupport.{SelectedRows, propParameter, sized}
+
 /** The parameters of `prop=imageinfo`, generated from the snapshot.
   * https://www.mediawiki.org/wiki/API:Imageinfo
   *
@@ -186,7 +188,12 @@ object ImageInfo:
       fields: Fields[N, V],
       params: ImageInfoParams = ImageInfoParams()
   ): PropModule["imageinfo", Vector[RowOf[N, V]]] =
-    Prop(fields, params)
+    new SelectedRows("imageinfo", "imageinfo", fields, () => wire(fields, params.toParams)):
+      /** `iistart` continues one file's versions, and the server sets it only when the request
+        * holds exactly one file; following it would make the result depend on how the page set is
+        * chunked. `iicontinue`, between the files of a request, is followed.
+        */
+      override def declinedContinuation: Set[String] = Set("iistart")
 
   /** The versions of one file, latest first; a missing file, or a page without `imageinfo`, gives
     * no items. Without a limit in `params`, `iilimit=max` is sent.
@@ -196,11 +203,11 @@ object ImageInfo:
       fields: Fields[N, V],
       params: ImageInfoParams = ImageInfoParams()
   ): PagedCall[RowOf[N, V]] =
-    val sized = if has(params, "iilimit") then params else params.limitMax()
     val target = "titles" -> Multi(Seq(title))
-    PagedCall(
-      ApiRequest("query", Vector("prop" -> Single("imageinfo"), target) ++ wire(fields, sized))
-    ) { response =>
+    PagedCall {
+      val own = sized(ImageInfoParams.meta, params.toParams)
+      ApiRequest("query", Vector("prop" -> Single("imageinfo"), target) ++ wire(fields, own))
+    } { response =>
       // an absent "query" or "pages" means no pages
       response.body.obj
         .get("query")
@@ -208,37 +215,16 @@ object ImageInfo:
         .fold(Vector.empty)(_.arr.toVector.flatMap(page => fields.decodeArray(page, "imageinfo")))
     }
 
-  private final class Prop[N <: Tuple, V <: Tuple](fields: Fields[N, V], options: ImageInfoParams)
-      extends PropModule["imageinfo", Vector[RowOf[N, V]]]:
-    def name: "imageinfo" = "imageinfo"
-
-    def params: Vector[(String, ParamValue)] = wire(fields, options)
-
-    /** The page's `imageinfo`; absent is none, as for a missing page. */
-    def decode(page: ujson.Obj): Vector[RowOf[N, V]] = fields.decodeArray(page, "imageinfo")
-
-    def merge(earlier: Vector[RowOf[N, V]], later: Vector[RowOf[N, V]]): Vector[RowOf[N, V]] =
-      earlier ++ later
-
-    /** `iistart` continues one file's versions, and the server sets it only when the request holds
-      * exactly one file; following it would make the result depend on how the page set is chunked.
-      * `iicontinue`, between the files of a request, is followed.
-      */
-    override def declinedContinuation: Set[String] = Set("iistart")
-
   /** `iiprop` from the fields; the other parameters are the params' own. A thumbnail width or
     * height below 1 (`ImageInfoParams.urlwidth`, `urlheight`) fails with `IllegalArgumentException`
     * inside `F`, before anything is sent.
     */
-  private def wire(fields: Fields[?, ?], params: ImageInfoParams): Vector[(String, ParamValue)] =
+  private def wire(
+      fields: Fields[?, ?],
+      params: Vector[(String, ParamValue)]
+  ): Vector[(String, ParamValue)] =
     for
-      case (name @ ("iiurlwidth" | "iiurlheight"), Single(value)) <- params.toParams
+      case (name @ ("iiurlwidth" | "iiurlheight"), Single(value)) <- params
       pixels <- value.toLongOption
     do require(pixels >= 1, s"$name must be at least 1: $pixels")
-    val values = fields.values
-    Option.when(values.nonEmpty)("iiprop" -> Multi(values.toSeq.sorted)).toVector ++
-      params.toParams.filterNot(_._1 == "iiprop")
-
-  /** The params set `name`. */
-  private def has(params: ImageInfoParams, name: String): Boolean =
-    params.toParams.exists(_._1 == name)
+    propParameter(ImageInfoParams.meta, fields, params)

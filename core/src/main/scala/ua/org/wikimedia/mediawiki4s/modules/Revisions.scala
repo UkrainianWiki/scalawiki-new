@@ -8,6 +8,8 @@ import ua.org.wikimedia.mediawiki4s.query.{Fields, Gate, PropModule, RowOf}
 import ua.org.wikimedia.mediawiki4s.query.Fields.{computed, flag, optional, optionalId, required}
 import ua.org.wikimedia.mediawiki4s.record.{Contributor, RevisionRecord, Sha1, Visibility}
 
+import BindingSupport.{SelectedRows, propParameter, sized}
+
 /** The parameters of `prop=revisions`, generated from the snapshot.
   * https://www.mediawiki.org/wiki/API:Revisions
   *
@@ -171,7 +173,8 @@ object Revisions:
       fields: Fields[N, V],
       params: RevisionsParams = RevisionsParams()
   ): PropModule["revisions", Vector[RowOf[N, V]]] =
-    Prop(fields, params)
+    new SelectedRows("revisions", "revisions", fields, () => propForm(fields, params)):
+      override def pageLimit: Option[Int] = Option.when(fields.values("content"))(ContentPageLimit)
 
   /** The revisions of one page, latest first unless `params` set `dir(RevisionsParams.Dir.Newer)`;
     * no page, or a missing one, gives no items. Without a limit in `params`, `rvlimit=max` is sent.
@@ -197,32 +200,28 @@ object Revisions:
   private val EnumerationOnly: Seq[String] =
     Seq("rvlimit", "rvdir", "rvstart", "rvend", "rvstartid", "rvendid", "rvuser", "rvexcludeuser")
 
-  private final class Prop[N <: Tuple, V <: Tuple](fields: Fields[N, V], options: RevisionsParams)
-      extends PropModule["revisions", Vector[RowOf[N, V]]]:
-    def name: "revisions" = "revisions"
-
-    def params: Vector[(String, ParamValue)] =
-      EnumerationOnly.find(has(options, _)).foreach { name =>
-        throw IllegalArgumentException(s"$name pages one page's history: use Revisions.history")
-      }
-      wire(fields, options)
-
-    def decode(page: ujson.Obj): Vector[RowOf[N, V]] = fields.decodeArray(page, "revisions")
-
-    def merge(earlier: Vector[RowOf[N, V]], later: Vector[RowOf[N, V]]): Vector[RowOf[N, V]] =
-      earlier ++ later
-
-    override def pageLimit: Option[Int] = Option.when(fields.values("content"))(ContentPageLimit)
+  /** The parameters of the prop form; an enumeration parameter fails. */
+  private def propForm(
+      fields: Fields[?, ?],
+      params: RevisionsParams
+  ): Vector[(String, ParamValue)] =
+    EnumerationOnly.find(params.contains).foreach { name =>
+      throw IllegalArgumentException(s"$name pages one page's history: use Revisions.history")
+    }
+    wire(fields, params, params.toParams)
 
   private def historyOf[N <: Tuple, V <: Tuple](
       target: (String, ParamValue),
       fields: Fields[N, V],
       params: RevisionsParams
   ): PagedCall[RowOf[N, V]] =
-    val sized = if has(params, "rvlimit") then params else params.limitMax()
-    PagedCall(
-      ApiRequest("query", Vector("prop" -> Single("revisions"), target) ++ wire(fields, sized))
-    ) { response =>
+    PagedCall {
+      val own = sized(RevisionsParams.meta, params.toParams)
+      ApiRequest(
+        "query",
+        Vector("prop" -> Single("revisions"), target) ++ wire(fields, params, own)
+      )
+    } { response =>
       // an absent "query" or "pages" means no pages
       response.body.obj
         .get("query")
@@ -230,19 +229,18 @@ object Revisions:
         .fold(Vector.empty)(_.arr.toVector.flatMap(page => fields.decodeArray(page, "revisions")))
     }
 
-  /** `rvprop` from the fields, and `rvslots=main` for content unless the params name the slots; the
-    * other parameters are the params' own.
+  /** `rvprop` from the fields, then `own` (the params' parameters, perhaps sized), then
+    * `rvslots=main` for content unless the params name the slots.
     */
-  private def wire(fields: Fields[?, ?], params: RevisionsParams): Vector[(String, ParamValue)] =
-    val values = fields.values
-    val prop = Option.when(values.nonEmpty)("rvprop" -> Multi(values.toSeq.sorted))
-    val slots =
-      Option.when(values("content") && !has(params, "rvslots"))("rvslots" -> Multi(Seq("main")))
-    prop.toVector ++ params.toParams.filterNot(_._1 == "rvprop") ++ slots
-
-  /** The params set `name`. */
-  private def has(params: RevisionsParams, name: String): Boolean =
-    params.toParams.exists(_._1 == name)
+  private def wire(
+      fields: Fields[?, ?],
+      params: RevisionsParams,
+      own: Vector[(String, ParamValue)]
+  ): Vector[(String, ParamValue)] =
+    val slots = Option.when(fields.values("content") && !params.contains("rvslots"))(
+      "rvslots" -> Multi(Seq("main"))
+    )
+    propParameter(RevisionsParams.meta, fields, own) ++ slots
 
   /** `mainSlot` is `None` when no content was selected, `Some(None)` when no main slot was sent. */
   private def revisionRecord(
