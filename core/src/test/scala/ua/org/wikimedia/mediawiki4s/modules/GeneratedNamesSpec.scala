@@ -85,3 +85,13 @@ class GeneratedNamesSpec extends AnyFlatSpec with Matchers:
     EditParams().param("captchaid", Single("1")).toParams shouldBe
       Vector("captchaid" -> Single("1"))
   }
+
+  it should "look a value up by wire name" in {
+    val params = EditParams().title("A")
+    params.get("title") shouldBe Some(Single("A"))
+    params.get("summary") shouldBe None
+    params.contains("title") shouldBe true
+    params.contains("summary") shouldBe false
+    params.bot().get("bot") shouldBe Some(Flag)
+    params.bot().bot(false).contains("bot") shouldBe false
+  }

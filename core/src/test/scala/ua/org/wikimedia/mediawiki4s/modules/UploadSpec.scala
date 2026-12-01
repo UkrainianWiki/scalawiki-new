@@ -7,7 +7,7 @@ import ua.org.wikimedia.mediawiki4s.api.*
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Flag, Multi, Single}
 import ua.org.wikimedia.mediawiki4s.model.{UploadResult, UploadWarning}
 import ua.org.wikimedia.mediawiki4s.model.UploadWarning.*
-import ua.org.wikimedia.mediawiki4s.testkit.Fixtures
+import ua.org.wikimedia.mediawiki4s.testkit.{Fixtures, ScriptedBackend, TestWiki}
 
 class UploadSpec extends AnyFlatSpec with Matchers:
 
@@ -83,16 +83,46 @@ class UploadSpec extends AnyFlatSpec with Matchers:
       Seq.fill(3)(("upload", true, true, Some("csrf")))
   }
 
-  it should "send only its own file part, whatever file parts the params carry" in {
-    val carrying = p.file("Other.png", "image/png", bytes).chunk("Other.png", "image/png", bytes)
-    Upload
-      .file(carrying, bytes, "image/gif")
-      .request
-      .files
-      .map(f => (f.name, f.contentType)) shouldBe
-      Vector(("file", "image/gif"))
-    Upload.chunk(carrying, bytes).request.files.map(_.name) shouldBe Vector("chunk")
-    Upload.publish(carrying).request.files shouldBe empty
+  /** The message of the `IllegalArgumentException` that `call` fails with inside `F`, and that
+    * nothing was sent.
+    */
+  private def refusal[R](call: ApiCall[R]): String =
+    val backend = ScriptedBackend.sync()
+    val wiki = Wiki(TestWiki.config.copy(anonymousWrites = true), backend)
+    val message = (the[IllegalArgumentException] thrownBy wiki.call(call)).getMessage
+    backend.sent shouldBe empty
+    backend.assertExhausted()
+    message
+
+  it should "refuse params that carry a file part of their own, in all three forms" in {
+    val withFile = p.file("Other.png", "image/png", bytes)
+    val withChunk = p.chunk("Other.png", "image/png", bytes)
+    val both = withFile.chunk("Other.png", "image/png", bytes)
+    val expected = "UploadParams carry the file part file: Upload sends its own; build the " +
+      "params without file(...) and chunk(...)"
+    refusal(Upload.file(withFile, bytes, "image/gif")) shouldBe expected
+    refusal(Upload.chunk(withFile, bytes)) shouldBe expected
+    refusal(Upload.publish(withFile)) shouldBe expected
+    refusal(Upload.publish(withChunk)) should startWith("UploadParams carry the file part chunk:")
+    refusal(Upload.file(both, bytes, "image/gif")) should
+      startWith("UploadParams carry the file parts file, chunk:")
+  }
+
+  it should "refuse async and checkstatus, whose queued answer it cannot read" in {
+    refusal(Upload.publish(p.filekey("k").async())) shouldBe
+      "async is set: Upload cannot read a queued upload's answer, so the outcome would be " +
+      "unknown; upload without async"
+    refusal(Upload.file(p.checkstatus(), bytes, "image/png")) should
+      startWith("checkstatus is set: ")
+    refusal(Upload.chunk(p.async(), bytes)) should startWith("async is set: ")
+    Upload.publish(p.async().async(false)).request.params.map(_._1) should not contain "async"
+  }
+
+  it should "refuse a file or a chunk without a filename" in {
+    val unnamed = UploadParams().comment("c")
+    refusal(Upload.file(unnamed, bytes, "image/png")) shouldBe
+      "filename is not set: the file part is named after it; set UploadParams().filename(...)"
+    refusal(Upload.chunk(unnamed.stash(), bytes)) should startWith("filename is not set: ")
   }
 
   it should "show a file part's name and size, never its bytes" in {

@@ -1,11 +1,12 @@
 package ua.org.wikimedia.mediawiki4s.modules
 
 import ua.org.wikimedia.mediawiki4s.api.ParamValue
-import ua.org.wikimedia.mediawiki4s.api.ParamValue.Multi
 import ua.org.wikimedia.mediawiki4s.query.{Fields, Gate, GeneratorModule, PropModule, RowOf}
 import ua.org.wikimedia.mediawiki4s.query.Fields.{flag, required}
 
 import java.time.Instant
+
+import BindingSupport.{SelectedRows, propParameter, sized}
 
 /** The parameters of `prop=categories`, generated from the snapshot.
   * https://www.mediawiki.org/wiki/API:Categories
@@ -41,36 +42,32 @@ object Categories:
 
   val default: title.type = title
 
-  def apply(): PropModule["categories", Vector[default.Row]] = Prop(default, sized(None))
+  def apply(): PropModule["categories", Vector[default.Row]] = module(default, CategoriesParams())
 
   def apply[N <: Tuple, V <: Tuple](
       fields: Fields[N, V]
-  ): PropModule["categories", Vector[RowOf[N, V]]] = Prop(fields, sized(None))
+  ): PropModule["categories", Vector[RowOf[N, V]]] = module(fields, CategoriesParams())
 
   def apply[N <: Tuple, V <: Tuple](
       fields: Fields[N, V],
       params: CategoriesParams
-  ): PropModule["categories", Vector[RowOf[N, V]]] = Prop(fields, sized(Some(params)))
+  ): PropModule["categories", Vector[RowOf[N, V]]] = module(fields, params)
 
   /** The categories of the queried pages as a generator of a query. */
   def generator(params: CategoriesParams = CategoriesParams().limitMax()): GeneratorModule =
     new GeneratorModule:
       def generatorParams: Vector[(String, ParamValue)] = params.toGeneratorParams
 
-  private def sized(params: Option[CategoriesParams]): CategoriesParams =
-    val set = params.getOrElse(CategoriesParams())
-    if set.toParams.exists(_._1 == "cllimit") then set else set.limitMax()
-
-  private final class Prop[N <: Tuple, V <: Tuple](fields: Fields[N, V], options: CategoriesParams)
-      extends PropModule["categories", Vector[RowOf[N, V]]]:
-    def name: "categories" = "categories"
-
-    def params: Vector[(String, ParamValue)] =
-      val values = fields.values
-      Option.when(values.nonEmpty)("clprop" -> Multi(values.toSeq.sorted)).toVector ++
-        options.toParams.filterNot(_._1 == "clprop")
-
-    def decode(page: ujson.Obj): Vector[RowOf[N, V]] = fields.decodeArray(page, "categories")
-
-    def merge(earlier: Vector[RowOf[N, V]], later: Vector[RowOf[N, V]]): Vector[RowOf[N, V]] =
-      earlier ++ later
+  /** `cllimit=max` unless `params` set a limit; `clprop` from the selection. */
+  private def module[N <: Tuple, V <: Tuple](
+      fields: Fields[N, V],
+      params: CategoriesParams
+  ): PropModule["categories", Vector[RowOf[N, V]]] =
+    SelectedRows(
+      "categories",
+      "categories",
+      CategoriesParams.meta,
+      fields,
+      () =>
+        propParameter(CategoriesParams.meta, fields, sized(CategoriesParams.meta, params.toParams))
+    )

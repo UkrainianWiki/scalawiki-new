@@ -1,9 +1,9 @@
 package ua.org.wikimedia.mediawiki4s.modules
 
-import ua.org.wikimedia.mediawiki4s.api.ParamValue
-import ua.org.wikimedia.mediawiki4s.api.ParamValue.Multi
 import ua.org.wikimedia.mediawiki4s.query.{Fields, Gate, PropModule, RowOf}
 import ua.org.wikimedia.mediawiki4s.query.Fields.{optional, required}
+
+import BindingSupport.{SelectedRows, propParameter, sized}
 
 /** The parameters of `prop=langlinks`, generated from the snapshot.
   * https://www.mediawiki.org/wiki/API:Langlinks
@@ -38,31 +38,27 @@ object LangLinks:
 
   val default: link.type = link
 
-  def apply(): PropModule["langlinks", Vector[default.Row]] = Prop(default, sized(None))
+  def apply(): PropModule["langlinks", Vector[default.Row]] = module(default, LangLinksParams())
 
   def apply[N <: Tuple, V <: Tuple](
       fields: Fields[N, V]
-  ): PropModule["langlinks", Vector[RowOf[N, V]]] = Prop(fields, sized(None))
+  ): PropModule["langlinks", Vector[RowOf[N, V]]] = module(fields, LangLinksParams())
 
   def apply[N <: Tuple, V <: Tuple](
       fields: Fields[N, V],
       params: LangLinksParams
-  ): PropModule["langlinks", Vector[RowOf[N, V]]] = Prop(fields, sized(Some(params)))
+  ): PropModule["langlinks", Vector[RowOf[N, V]]] = module(fields, params)
 
-  private def sized(params: Option[LangLinksParams]): LangLinksParams =
-    val set = params.getOrElse(LangLinksParams())
-    if set.toParams.exists(_._1 == "lllimit") then set else set.limitMax()
-
-  private final class Prop[N <: Tuple, V <: Tuple](fields: Fields[N, V], options: LangLinksParams)
-      extends PropModule["langlinks", Vector[RowOf[N, V]]]:
-    def name: "langlinks" = "langlinks"
-
-    def params: Vector[(String, ParamValue)] =
-      val values = fields.values
-      Option.when(values.nonEmpty)("llprop" -> Multi(values.toSeq.sorted)).toVector ++
-        options.toParams.filterNot(_._1 == "llprop")
-
-    def decode(page: ujson.Obj): Vector[RowOf[N, V]] = fields.decodeArray(page, "langlinks")
-
-    def merge(earlier: Vector[RowOf[N, V]], later: Vector[RowOf[N, V]]): Vector[RowOf[N, V]] =
-      earlier ++ later
+  /** `lllimit=max` unless `params` set a limit; `llprop` from the selection. */
+  private def module[N <: Tuple, V <: Tuple](
+      fields: Fields[N, V],
+      params: LangLinksParams
+  ): PropModule["langlinks", Vector[RowOf[N, V]]] =
+    SelectedRows(
+      "langlinks",
+      "langlinks",
+      LangLinksParams.meta,
+      fields,
+      () =>
+        propParameter(LangLinksParams.meta, fields, sized(LangLinksParams.meta, params.toParams))
+    )

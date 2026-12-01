@@ -23,7 +23,8 @@ object CategoryInfo:
       extends PropModule["categoryinfo", Option[model.CategoryInfo]]:
     def name: "categoryinfo" = "categoryinfo"
 
-    def params: Vector[(String, ParamValue)] = options.toParams
+    def params: Vector[(String, ParamValue)] =
+      BindingSupport.propForm(CategoryInfoParams.meta, options.toParams)
 
     def decode(page: ujson.Obj): Option[model.CategoryInfo] =
       page.value.get("categoryinfo") match

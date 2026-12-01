@@ -1,7 +1,5 @@
 package ua.org.wikimedia.mediawiki4s.modules
 
-import ua.org.wikimedia.mediawiki4s.api.ParamValue
-import ua.org.wikimedia.mediawiki4s.api.ParamValue.Multi
 import ua.org.wikimedia.mediawiki4s.query.{Fields, Gate, ListModule, RowOf}
 import ua.org.wikimedia.mediawiki4s.query.Fields.{flag, optional, optionalId, required}
 
@@ -81,17 +79,10 @@ object UserContribs:
       params: UserContribsParams,
       fields: Fields[N, V]
   ): ListModule[RowOf[N, V]] =
-    ListModule("usercontribs", wire(fields, params))(item =>
-      fields.decode(Users.objectOf(item, "usercontribs"))
-    )
+    BindingSupport.selectedList(UserContribsParams.meta, fields, params.toParams)
 
   /** The user's contributions with the [[default]] selection, `uclimit=max`. */
   def byUser(user: String): ListModule[default.Row] = byUser(user, default)
 
   def byUser[N <: Tuple, V <: Tuple](user: String, fields: Fields[N, V]): ListModule[RowOf[N, V]] =
     apply(UserContribsParams().user(user).limitMax(), fields)
-
-  private def wire(fields: Fields[?, ?], params: UserContribsParams): Vector[(String, ParamValue)] =
-    val values = fields.values
-    Option.when(values.nonEmpty)("ucprop" -> Multi(values.toSeq.sorted)).toVector ++
-      params.toParams.filterNot(_._1 == "ucprop")

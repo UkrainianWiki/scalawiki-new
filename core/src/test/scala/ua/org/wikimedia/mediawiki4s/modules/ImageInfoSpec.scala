@@ -409,3 +409,14 @@ class ImageInfoSpec extends AnyFlatSpec with Matchers:
     backend.sent shouldBe empty
     backend.assertExhausted()
   }
+
+  it should "refuse a caller's iicontinue in the prop form inside F, sending nothing" in {
+    val backend = ScriptedBackend.sync()
+    val module = ImageInfo(ImageInfo.url, ImageInfoParams().continue("Example.png|20260101000000"))
+    val query = wiki(backend).query.titles(Seq("File:A.jpg")).prop(module).pages
+    (the[IllegalArgumentException] thrownBy query.all).getMessage shouldBe
+      "iicontinue is set: the query engine continues prop=imageinfo itself; resume a query from " +
+      "its pager's continuation instead"
+    backend.sent shouldBe empty
+    backend.assertExhausted()
+  }

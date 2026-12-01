@@ -26,7 +26,7 @@ object Edit:
 
       /** The page's title when the edit is addressed by title; `None` for a page id. */
       private def title: Option[String] =
-        params.toParams.collectFirst { case ("title", Single(t)) => t }
+        params.get("title").collect { case Single(t) => t }
 
   private def read(edit: ujson.Value): EditResult =
     edit("result").str match

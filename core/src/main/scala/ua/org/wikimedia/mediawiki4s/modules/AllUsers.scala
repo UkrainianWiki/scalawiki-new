@@ -1,10 +1,12 @@
 package ua.org.wikimedia.mediawiki4s.modules
 
 import ua.org.wikimedia.mediawiki4s.api.ParamValue
-import ua.org.wikimedia.mediawiki4s.api.ParamValue.Multi
+import ua.org.wikimedia.mediawiki4s.api.ParamValue.Flag
 import ua.org.wikimedia.mediawiki4s.model.ActiveUser
 import ua.org.wikimedia.mediawiki4s.query.{Fields, Gate, ListModule, RowOf}
 import ua.org.wikimedia.mediawiki4s.query.Fields.required
+
+import BindingSupport.{objectOf, propParameter, selectedList, sized, wireName}
 
 /** The parameters of `list=allusers`, generated from the snapshot.
   * https://www.mediawiki.org/wiki/API:Allusers
@@ -42,24 +44,25 @@ object AllUsers:
       fields: Fields[N, V],
       params: AllUsersParams
   ): ListModule[RowOf[N, V]] =
-    ListModule("allusers", wire(fields, sized(params)))(item =>
-      fields.decode(Users.objectOf(item, "allusers"))
-    )
+    selectedList(AllUsersParams.meta, fields, sized(AllUsersParams.meta, params.toParams))
 
   /** Only active users (`auactiveusers`), each with the number of its recent actions. */
   def active[N <: Tuple, V <: Tuple](
       fields: Fields[N, V],
       params: AllUsersParams = AllUsersParams()
   ): ListModule[ActiveUser[RowOf[N, V]]] =
-    ListModule("allusers", wire(fields, sized(params).activeusers())) { item =>
-      val obj = Users.objectOf(item, "allusers")
+    ListModule("allusers", activeParams(fields, params)) { item =>
+      val obj = objectOf(item, "allusers")
       ActiveUser(fields.decode(obj), recentactions.decode(obj).recentactions)
     }
 
-  private def wire(fields: Fields[?, ?], params: AllUsersParams): Vector[(String, ParamValue)] =
-    val values = fields.values
-    Option.when(values.nonEmpty)("auprop" -> Multi(values.toSeq.sorted)).toVector ++
-      params.toParams.filterNot(_._1 == "auprop")
-
-  private def sized(params: AllUsersParams): AllUsersParams =
-    if params.toParams.exists(_._1 == "aulimit") then params else params.limitMax()
+  /** `auprop` from the fields, the params' own with `aulimit=max` unless they set a limit, then
+    * `auactiveusers` (in place when the params set it), as `sized(params).activeusers()` would.
+    */
+  private def activeParams(
+      fields: Fields[?, ?],
+      params: AllUsersParams
+  ): Vector[(String, ParamValue)] =
+    val meta = AllUsersParams.meta
+    val active = wireName(meta, "activeusers")
+    propParameter(meta, fields, ParamsSupport.put(sized(meta, params.toParams), active, Flag))

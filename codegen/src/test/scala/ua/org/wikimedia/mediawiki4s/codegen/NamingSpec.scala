@@ -27,6 +27,8 @@ class NamingSpec extends AnyFlatSpec with Matchers:
     Naming.method("wait").name shouldBe "waitParam"
     Naming.method("toParams").name shouldBe "toParamsParam"
     Naming.method("underlying").name shouldBe "underlyingParam"
+    Naming.method("get").name shouldBe "getParam"
+    Naming.method("contains").name shouldBe "containsParam"
     Naming.method("continue").name shouldBe "continue"
   }
 
