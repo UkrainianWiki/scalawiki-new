@@ -5,6 +5,7 @@ import sttp.client4.{Backend, DefaultSyncBackend}
 import sttp.monad.MonadError
 import sttp.shared.Identity
 import ua.org.wikimedia.mediawiki4s.api.*
+import ua.org.wikimedia.mediawiki4s.query.QueryBuilder
 
 /** One wiki: a configuration and the pipeline that sends its requests. The set of methods is
   * closed; the modules of the library are values that `request`, `call` and `pager` run.
@@ -14,8 +15,8 @@ import ua.org.wikimedia.mediawiki4s.api.*
 final class Wiki[F[_]] private (
     val config: WikiConfig,
     pipeline: Pipeline[F],
-    monad: MonadError[F],
-    runtime: ApiRuntime[F]
+    private[mediawiki4s] val monad: MonadError[F],
+    private[mediawiki4s] val runtime: ApiRuntime[F]
 ):
 
   /** Sends the request through the pipeline and returns the raw response. */
@@ -47,6 +48,12 @@ final class Wiki[F[_]] private (
           }
       }
     }
+
+  /** A query with no page set and no prop module. */
+  def query: QueryBuilder[F, EmptyTuple, EmptyTuple] = QueryBuilder.start(this)
+
+  /** How many values one multi-value parameter may carry. */
+  private[mediawiki4s] def multiValueLimit: F[Int] = monad.unit(50)
 
   private def withContinuation(
       request: ApiRequest,
