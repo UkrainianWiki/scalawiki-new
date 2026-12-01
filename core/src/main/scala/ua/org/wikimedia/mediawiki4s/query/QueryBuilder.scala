@@ -66,12 +66,6 @@ final class QueryBuilder[F[_], N <: Tuple, V <: Tuple] private[mediawiki4s] (
     ).batches
       .foldLeft(TitleMap.empty)(_ ++ _.titles)
 
-  /** Complete pages that `pf` is defined at. */
-  private[mediawiki4s] def collect[B](
-      pf: PartialFunction[PageResult[RowOf[N, V]], B]
-  ): Pager[F, B] =
-    run.collect(pf)
-
   private def run: QueryRun[F, RowOf[N, V]] =
     val labels = modules.map(_.name: String)
     new QueryRun(
