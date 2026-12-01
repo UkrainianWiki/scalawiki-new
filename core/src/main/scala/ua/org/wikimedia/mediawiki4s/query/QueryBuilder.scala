@@ -45,9 +45,10 @@ final class QueryBuilder[F[_], N <: Tuple, V <: Tuple] private[mediawiki4s] (
     */
   def pages: Pager[F, PageResult[RowOf[N, V]]] = run.pages
 
-  /** What each response holds, one response per step, without merging. Its continuations resume
-    * `fragments` only: handed to `pages` or `batches` in the middle of a batch, they would give
-    * partial pages as complete ones.
+  /** What each response holds, one response per step, without merging. A continuation it takes at
+    * the end of a batch resumes any of the three pagers; one it takes inside a batch is marked and
+    * resumes `fragments` only: `pages` and `batches` refuse it inside `F`, since they would give the
+    * rest of the batch as complete pages.
     */
   def fragments: Pager[F, PageResult[RowOf[N, V]]] = run.fragments
 
