@@ -831,6 +831,33 @@ from the layers below already exists or is cheap to keep:
   OAuth 2 authorisation-code flow, which decision 8 leaves out.
 - A server-side front end needs none of that and can use the JVM artifacts as they are.
 
+**Explorer, snippets and reports** (the user interface above, made concrete by three kinds of user).
+The wiki's own API sandbox builds a form from `paraminfo` and shows raw JSON; the aim here is the
+same reach with results one can work with. Three flavours of one tool:
+
+1. *An editor, analyst or project coordinator* explores: picks a module or a starting point, fills
+   a form that knows the parameters, and sees the answer as a table to sort, filter and chart, in
+   the manner of a data-exploration tool such as Superset.
+2. *A tool author* takes what the interface showed and gets it as code, in the manner of an API
+   reference with snippet generation such as Scalar: Scala over this library first, then curl and
+   other languages.
+3. *A pipeline* runs the same thing unattended and publishes a report (tables, charts, a wiki
+   page), as the contest statistics of the legacy library do today.
+
+They are one thing at three stages if what the interface builds is a saved *description* (source
+and modules, selected fields, filters, grouping, outputs) rather than screen state: the interface
+edits it, a snippet emitter renders it as code, a runner executes it on a schedule. What exists
+for it: the snapshots and the generator's language-neutral model describe every module's request
+side, and a snippet generator is one more emitter over that model; modules with typed field
+selections give typed columns. What shapes it: MediaWiki publishes no schema for responses, so
+typed tables exist only for curated modules and the rest is inferred from JSON; and grouping or
+charting over many rows cannot be done through live paged requests, so extraction (this library:
+the API, later dumps and replicas) lands rows in a local store and exploration and reports are
+SQL and chart definitions over that store, not a query language of our own. A sensible order is
+the pipeline first, as a library-level module without an interface, because it has a user and
+requirements today and forces the description, the store and the outputs that the other two
+need. Nothing of this is scheduled.
+
 **Other languages.** Wide adoption outside Scala would come through wrappers, not through the core: the effect parameter of `Wiki[F]`, the typed field selections (named tuples) and Scala's `Option`, collections and default arguments cannot be used from other languages. In order of value:
 
 1. A Java facade (`mediawiki4s-java`), written in Scala after Project 5: a blocking client and one returning `CompletableFuture`, `java.util` collections and `Optional`, pagers as `Iterator` or `Stream`, the `record` package in place of typed selections, raw JSON as the escape hatch. A thin Kotlin layer (`suspend` functions and `Flow`) sits on top.
