@@ -4,6 +4,10 @@ import java.time.Instant
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import scala.compiletime.testing.{typeCheckErrors, typeChecks}
+import sttp.shared.Identity
+import ua.org.wikimedia.mediawiki4s.Wiki
+import ua.org.wikimedia.mediawiki4s.modules.{CategoryInfo, Info}
+import ua.org.wikimedia.mediawiki4s.testkit.{ScriptedBackend, TestWiki}
 
 class FieldsSpec extends AnyFlatSpec with Matchers:
 
@@ -133,6 +137,35 @@ class FieldsSpec extends AnyFlatSpec with Matchers:
       List("selected twice: b. A field or prop may be selected once.")
     typeCheckErrors("""a ++ (c ++ a)""").map(_.message) shouldBe
       List("selected twice: a. A field or prop may be selected once.")
+  }
+
+  "Fields.Distinct" should "say what to declare when the row type is abstract" in {
+    val abstractRow = List(
+      "cannot check that fields are selected once for an abstract row type: declare (using " +
+        "Fields.Distinct[N, M]) on the generic method, with N and M as your method names them."
+    )
+    typeCheckErrors(
+      """def both[N <: Tuple, V <: Tuple](q: QueryBuilder[Identity, N, V]) = q.prop(Info())"""
+    ).map(_.message) shouldBe abstractRow
+    typeCheckErrors(
+      """def join[N <: Tuple, V <: Tuple](f: Fields[N, V]) = f ++ Fields.optional[String]("user")"""
+    ).map(_.message) shouldBe abstractRow
+  }
+
+  it should "accept a generic method that declares the evidence" in {
+    val wiki = Wiki(TestWiki.config, ScriptedBackend.sync())
+    typeCheckErrors(
+      """def both[N <: Tuple, V <: Tuple](q: QueryBuilder[Identity, N, V])(using
+           Fields.Distinct[N, "info" *: EmptyTuple]
+         ) = q.prop(Info())"""
+    ) shouldBe empty
+    def both[N <: Tuple, V <: Tuple](q: QueryBuilder[Identity, N, V])(using
+        Fields.Distinct[N, "info" *: EmptyTuple]
+    ) = q.prop(Info())
+    typeCheckErrors("""both(wiki.query.titles(Seq("A")))""") shouldBe empty
+    typeCheckErrors("""both(wiki.query.prop(CategoryInfo()))""") shouldBe empty
+    typeCheckErrors("""both(wiki.query.prop(CategoryInfo()).prop(Info()))""")
+      .map(_.message) shouldBe List("selected twice: info. A field or prop may be selected once.")
   }
 
   "reading a field that was not selected" should "not compile" in {

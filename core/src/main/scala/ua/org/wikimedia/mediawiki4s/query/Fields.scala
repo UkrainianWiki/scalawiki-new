@@ -102,7 +102,11 @@ object Fields:
       merge: (Any, Any) => Any
   )
 
-  /** Evidence that no label of `A` is in `B`. */
+  /** Evidence that no label of `A` is in `B`.
+    *
+    * It is decided only for known labels: a generic method whose row labels are a type parameter
+    * declares the evidence it needs, `(using Fields.Distinct[N, M])`, and its callers are checked.
+    */
   sealed trait Distinct[A <: Tuple, B <: Tuple]
 
   object Distinct:
@@ -114,10 +118,19 @@ object Fields:
       compiletime.summonFrom {
         case _: (Tuple.Disjoint[A, B] =:= true) => instance.asInstanceOf[Distinct[A, B]]
         case _                                  =>
-          compiletime.error(
-            "selected twice: " + compiletime.constValue[FirstCommon[A, B]] +
-              ". A field or prop may be selected once."
-          )
+          // no common label can be named when a label tuple is abstract
+          inline compiletime.constValueOpt[FirstCommon[A, B]] match
+            case Some(_) =>
+              compiletime.error(
+                "selected twice: " + compiletime.constValue[FirstCommon[A, B]] +
+                  ". A field or prop may be selected once."
+              )
+            case None =>
+              compiletime.error(
+                "cannot check that fields are selected once for an abstract row type: " +
+                  "declare (using Fields.Distinct[N, M]) on the generic method, " +
+                  "with N and M as your method names them."
+              )
       }
 
   /** Members every named tuple has: a field with such a label would compile on a row that lacks it.
