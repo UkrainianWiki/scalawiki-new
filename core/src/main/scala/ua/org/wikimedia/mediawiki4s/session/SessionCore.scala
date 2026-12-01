@@ -334,7 +334,9 @@ private[mediawiki4s] final class SessionCore[F[_]](
       case Credentials.OAuth2(accessToken) => Some(accessToken)
       case Credentials.BotPassword(_, _)   => None
     def attempt: F[UserInfo] =
-      val installed = state.modify { s =>
+      // A def: on a runtime whose cells change at once (Identity, Future) a val would install the
+      // new state before the earlier session is forgotten.
+      def installed = state.modify { s =>
         (State(Some(credentials), None, s.generation + 1), ())
       }
       monad.flatMap(forgetSession) { _ =>

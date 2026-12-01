@@ -8,7 +8,15 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import sttp.shared.Identity
 import ua.org.wikimedia.mediawiki4s.*
-import ua.org.wikimedia.mediawiki4s.api.{ApiCall, ApiRequest, PagedCall, PipelineTesting}
+import ua.org.wikimedia.mediawiki4s.api.{
+  ApiCall,
+  ApiRequest,
+  ApiRuntime,
+  Cell,
+  Limiter,
+  PagedCall,
+  PipelineTesting
+}
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.Single
 import ua.org.wikimedia.mediawiki4s.testkit.*
 
@@ -181,6 +189,68 @@ class SessionSpec extends AnyFlatSpec with Matchers:
     intercept[LoginFailed](w.wiki.session.login(TestSession.credentials))
     w.wiki.core.generation should not be before
     w.backend.assertExhausted()
+  }
+
+  /** A runtime whose cells record, in one log shared by all of them, which cell each `modify`
+    * changed: `bearer`, `cookies`, `wallet` or `state`. Everything else is `underlying`'s.
+    */
+  private final class SpyCells[F[_]](underlying: ApiRuntime[F]) extends ApiRuntime[F]:
+    private val log = new java.util.concurrent.ConcurrentLinkedQueue[String]()
+    @volatile private var cookiesMade = false
+
+    def modified: Vector[String] =
+      import scala.jdk.CollectionConverters.*
+      log.asScala.toVector
+
+    def sleep(duration: FiniteDuration): F[Unit] = underlying.sleep(duration)
+    def monotonic: F[FiniteDuration] = underlying.monotonic
+    def unsafeLimiter(permits: Int): Limiter[F] = underlying.unsafeLimiter(permits)
+    def loop[S, B](initial: S)(step: S => F[Either[S, B]]): F[B] = underlying.loop(initial)(step)
+
+    def unsafeCell[A](initial: A): Cell[F, A] =
+      // The pipeline makes the bearer cell right after the cookie jar's.
+      val label = initial match
+        case _: CookieJar                                    => cookiesMade = true; "cookies"
+        case _: SessionCore.State                            => "state"
+        case w if w.toString.startsWith("TokenWallet.State") => "wallet"
+        case None if cookiesMade                             => "bearer"
+        case _                                               => "other"
+      val cell = underlying.unsafeCell(initial)
+      new Cell[F, A]:
+        def get: F[A] = cell.get
+        def modify[B](f: A => (A, B)): F[B] = cell.modify { a =>
+          val result = f(a)
+          log.add(label)
+          result
+        }
+
+  /** The order in which a second login changes the cells, up to its state install. */
+  private def firstChanges[F[_]](spy: SpyCells[F], before: Int): Vector[String] =
+    spy.modified.drop(before).takeWhile(_ != "state") :+ "state"
+
+  "a login" should "forget the bearer, the cookies and the tokens before it installs the new state, on Identity" in {
+    val spy = SpyCells(VirtualTime[Identity])
+    val backend = ScriptedBackend.sync((TestSession.login() ++ TestSession.login())*)
+    val wiki = Wiki(TestWiki.config, backend)(using spy)
+    wiki.session.login(TestSession.credentials)
+    val before = spy.modified.size
+    wiki.session.login(TestSession.credentials)
+    firstChanges(spy, before).filter(_ != "other") shouldBe
+      Vector("bearer", "cookies", "wallet", "state")
+    backend.assertExhausted()
+  }
+
+  it should "do so on Future" in {
+    given ExecutionContext = ExecutionContext.global
+    val spy = SpyCells(VirtualTime[Future])
+    val backend = ScriptedBackend.future((TestSession.login() ++ TestSession.login())*)
+    val wiki = Wiki(TestWiki.config, backend)(using spy)
+    Await.result(wiki.session.login(TestSession.credentials), 5.seconds)
+    val before = spy.modified.size
+    Await.result(wiki.session.login(TestSession.credentials), 5.seconds)
+    firstChanges(spy, before).filter(_ != "other") shouldBe
+      Vector("bearer", "cookies", "wallet", "state")
+    backend.assertExhausted()
   }
 
   it should "keep asserting and drop the bearer when the login token request fails" in {
