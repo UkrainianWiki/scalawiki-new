@@ -364,6 +364,31 @@ class OutputSpec extends AnyFlatSpec with Matchers:
     err.linesIterator.size shouldBe 1
   }
 
+  it should "print one line and give status 1 for any unexpected exception" in {
+    val bytes = ByteArrayOutputStream()
+    val status = Main.execute(
+      List("generate"),
+      temp(),
+      PrintStream(bytes, true, "UTF-8"),
+      _ => throw java.util.NoSuchElementException("example\nsecond line")
+    )
+    status shouldBe 1
+    val err = bytes.toString("UTF-8")
+    err.linesIterator.size shouldBe 1
+    err should include("example")
+  }
+
+  it should "say that a file which is not JSON is not valid JSON, naming the file first" in {
+    for file <- Seq("set.json", "manifest.json", "modules/main.json") do
+      val (_, (status, err)) = breakFile(file, "{")
+      withClue(file) {
+        status shouldBe 1
+        err.linesIterator.size shouldBe 1
+        err should include(s"$file: not valid JSON")
+        err should not include "$"
+      }
+  }
+
   it should "print the usage and give status 2 for an unknown command" in {
     for args <- Seq(Seq("frobnicate"), Seq(), Seq("generate", "extra")) do
       val (status, err) = execute(temp(), args*)

@@ -36,9 +36,10 @@ class SnapshotSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll:
   private val tempDirs = scala.collection.mutable.ArrayBuffer.empty[Path]
 
   private def tempDir(): Path =
-    val dir = Files.createTempDirectory("snapshot-spec")
-    tempDirs += dir
-    dir
+    // the directory sits in a private parent, so a test that lists the parent sees only its own
+    val parent = Files.createTempDirectory("snapshot-spec")
+    tempDirs += parent
+    Files.createDirectory(parent.resolve("d"))
 
   override protected def afterAll(): Unit =
     def delete(path: Path): Unit =
