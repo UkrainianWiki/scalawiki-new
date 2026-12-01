@@ -9,14 +9,14 @@ val Fs2Version = "3.13.0"
 val ZioVersion = "2.1.25"
 val PekkoVersion = "1.1.3"
 
-// Live-API tests are tagged Integration and only run with MEDIAWIKI4S_INTEGRATION=1.
+// Live-API tests (Integration) and disposable-container tests (Container) run only on request.
 lazy val integrationSettings = Seq(
-  Test / testOptions ++= {
-    if (sys.env.get("MEDIAWIKI4S_INTEGRATION").contains("1")) Nil
-    else
-      Seq(
-        Tests.Argument(TestFrameworks.ScalaTest, "-l", "ua.org.wikimedia.mediawiki4s.Integration")
-      )
+  Test / testOptions ++= Seq(
+    "MEDIAWIKI4S_INTEGRATION" -> "ua.org.wikimedia.mediawiki4s.Integration",
+    "MEDIAWIKI4S_CONTAINER" -> "ua.org.wikimedia.mediawiki4s.Container"
+  ).collect {
+    case (variable, tag) if !sys.env.get(variable).contains("1") =>
+      Tests.Argument(TestFrameworks.ScalaTest, "-l", tag)
   }
 )
 
