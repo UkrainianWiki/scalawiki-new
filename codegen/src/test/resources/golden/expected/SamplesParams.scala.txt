@@ -36,7 +36,7 @@ final class SamplesParams private (private val underlying: Vector[(String, Param
     withParam("smnamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `smnamespace` = `*`: every value. */
-  def namespaceAll: SamplesParams = withParam("smnamespace", ParamValue.Single("*"))
+  def namespaceAll(): SamplesParams = withParam("smnamespace", ParamValue.Single("*"))
 
   /** `smtype`: enum, multi-value; at most 50 values (500 with `apihighlimits`); default
     * `page|file`.
@@ -49,7 +49,7 @@ final class SamplesParams private (private val underlying: Vector[(String, Param
   def limit(n: Int): SamplesParams = withParam("smlimit", ParamValue.Single(n.toString))
 
   /** `smlimit` = `max`: the highest limit the user may use. */
-  def limitMax: SamplesParams = withParam("smlimit", ParamValue.Single("max"))
+  def limitMax(): SamplesParams = withParam("smlimit", ParamValue.Single("max"))
 
   /** `smstart`: timestamp. */
   def start(value: Instant): SamplesParams =
@@ -135,19 +135,19 @@ object SamplesParams:
       ParamMeta("title", "smtitle", "string"),
       ParamMeta("pageid", "smpageid", "integer"),
       ParamMeta("namespace", "smnamespace", "namespace", multi = true),
-      ParamMeta("type", "smtype", "enum", multi = true),
+      ParamMeta("type", "smtype", "enum", multi = true, values = Vector("file", "page")),
       ParamMeta("limit", "smlimit", "limit"),
       ParamMeta("start", "smstart", "timestamp"),
       ParamMeta("export", "smexport", "boolean"),
-      ParamMeta("show", "smshow", "enum", multi = true),
-      ParamMeta("format", "smformat", "enum"),
-      ParamMeta("contentmodel", "smcontentmodel", "enum"),
-      ParamMeta("tags", "smtags", "enum", multi = true),
-      ParamMeta("offset-dir", "smoffset-dir", "enum"),
+      ParamMeta("show", "smshow", "enum", multi = true, values = Vector("!minor", "minor")),
+      ParamMeta("format", "smformat", "enum", values = Vector("", "0.10", "none", "old", "text/x-wiki", "vector")),
+      ParamMeta("contentmodel", "smcontentmodel", "enum", values = Vector("other", "wikitext"), open = true),
+      ParamMeta("tags", "smtags", "enum", multi = true, open = true),
+      ParamMeta("offset-dir", "smoffset-dir", "enum", values = Vector("fwd", "rev")),
       ParamMeta("wait", "smwait", "string"),
       ParamMeta("user", "smuser", "user", multi = true),
       ParamMeta("oldkey", "smoldkey", "string", deprecated = true),
-      ParamMeta("contentformat-{slot}", "smcontentformat-{slot}", "enum", templated = true)
+      ParamMeta("contentformat-{slot}", "smcontentformat-{slot}", "enum", templated = true, values = Vector("text/x-wiki"), open = true)
     )
   )
 

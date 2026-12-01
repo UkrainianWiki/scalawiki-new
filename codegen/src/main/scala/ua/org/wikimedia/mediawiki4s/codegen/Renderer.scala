@@ -8,7 +8,8 @@ final case class Rendered(
     className: String,
     source: String,
     example: String,
-    warnings: Vector[String]
+    warnings: Vector[String],
+    exampleEnums: String = "Vector.empty"
 )
 
 /** The Scala emitter: one `{Module}Params` file from the language-neutral model of one module. */
@@ -44,7 +45,14 @@ object Renderer:
       classDefinition(model, cls, params),
       companion(model, cls, params, enums)
     ).mkString("", "\n\n", "\n")
-    Rendered(cls, source, example(cls, params), model.warnings ++ enums.flatMap(_.warnings))
+    val enumValues = params.flatMap(_.exampleEnum)
+    Rendered(
+      cls,
+      source,
+      example(cls, params),
+      model.warnings ++ enums.flatMap(_.warnings),
+      if enumValues.isEmpty then "Vector.empty" else enumValues.mkString("Vector(", ", ", ")")
+    )
 
   /** Runs `body`; a naming failure (`IllegalArgumentException`) becomes a `GenerationError` that
     * names the module and what was being named.

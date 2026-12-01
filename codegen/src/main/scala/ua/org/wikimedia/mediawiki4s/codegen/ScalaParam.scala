@@ -94,21 +94,19 @@ private[codegen] final class ScalaParam(module: ApiModule, cls: String, val api:
 
   // Setters
 
-  /** One member with its scaladoc and annotations. Without arguments a setter has `()` (it changes
-    * the request), a derived member none. The signature stays on one line.
+  /** One member with its scaladoc and annotations. A setter always has `()`, also without arguments
+    * (it changes the request); so have `limitMax` and `namespaceAll`, which are setters too. The
+    * signature stays on one line.
     */
   private def member(
       doc: String,
       method: String,
       args: Seq[String],
       body: String,
-      variadic: Boolean = false,
-      derived: Boolean = false
+      variadic: Boolean = false
   ): String =
     val all = variables.map(v => s"$v: String") ++ args
-    val definition =
-      if all.isEmpty && derived then define("  ", s"def $method: $cls", body)
-      else define("  ", s"def $method(${all.mkString(", ")}): $cls", body)
+    val definition = define("  ", s"def $method(${all.mkString(", ")}): $cls", body)
     (Vector(ScalaText.doc("  ", doc)) ++
       Option.when(api.deprecated)(s"  ${ScalaText.Deprecated}") ++
       Option.when(variadic)("  @varargs") :+ definition).mkString("\n")
@@ -174,8 +172,7 @@ private[codegen] final class ScalaParam(module: ApiModule, cls: String, val api:
           s"${code(api.wireName)} = `max`: the highest limit the user may use.",
           Naming.identifier(name + "Max"),
           Nil,
-          put("ParamValue.Single(\"max\")"),
-          derived = true
+          put("ParamValue.Single(\"max\")")
         )
       )
       val all = api.allSpecifier.filter(_ => hasAll).map { spec =>
@@ -183,8 +180,7 @@ private[codegen] final class ScalaParam(module: ApiModule, cls: String, val api:
           s"${code(api.wireName)} = ${code(spec)}: every value.",
           Naming.identifier(name + "All"),
           Nil,
-          put(s"ParamValue.Single(${Naming.stringLiteral(spec)})"),
-          derived = true
+          put(s"ParamValue.Single(${Naming.stringLiteral(spec)})")
         )
       }
       main ++ max ++ all
@@ -234,7 +230,20 @@ private[codegen] final class ScalaParam(module: ApiModule, cls: String, val api:
       "templated" -> api.templated
     ).collect { case (flag, true) => s", $flag = true" }
     val strings = Vector(api.name, api.wireName, api.typeName).map(Naming.stringLiteral)
-    s"ParamMeta(${strings.mkString(", ")}${flags.mkString})"
+    val values = api.kind match
+      case ParamKind.Enumeration(vs, _) if vs.nonEmpty =>
+        Vector(s", values = Vector(${vs.map(v => Naming.stringLiteral(v.wire)).mkString(", ")})")
+      case _ => Vector.empty
+    val open = if enumeration.exists(_.open) then Vector(", open = true") else Vector.empty
+    s"ParamMeta(${strings.mkString(", ")}${flags.mkString}${values.mkString}${open.mkString})"
+
+  /** For an enumeration: its wire name with the wire values of all its generated cases, read from
+    * the generated enum itself (`values` of a closed one, `known` of an open one).
+    */
+  def exampleEnum: Option[String] = enumeration.map { e =>
+    val cases = if e.open then "known" else "values.toVector"
+    s"${Naming.stringLiteral(api.wireName)} -> $cls.${e.typeName}.$cases.map(_.wire)"
+  }
 
   // The example
 

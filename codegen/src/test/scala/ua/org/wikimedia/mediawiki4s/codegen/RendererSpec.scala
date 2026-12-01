@@ -56,9 +56,9 @@ class RendererSpec extends AnyFlatSpec with Matchers:
       "def title(value: String): SamplesParams",
       "def pageid(value: Long): SamplesParams",
       "def namespace(values: Int*): SamplesParams",
-      "def namespaceAll: SamplesParams",
+      "def namespaceAll(): SamplesParams",
       "def limit(n: Int): SamplesParams",
-      "def limitMax: SamplesParams",
+      "def limitMax(): SamplesParams",
       "def start(value: Instant): SamplesParams",
       "def user(values: String*): SamplesParams",
       "def param(wireName: String, value: ParamValue): SamplesParams",
@@ -315,7 +315,7 @@ class RendererSpec extends AnyFlatSpec with Matchers:
     edit should include("writeRights = true")
     val samples = flat(out("query+samples").source)
     samples should include(
-      "ParamMeta(\"contentformat-{slot}\", \"smcontentformat-{slot}\", \"enum\", templated = true)"
+      "ParamMeta(\"contentformat-{slot}\", \"smcontentformat-{slot}\", \"enum\", templated = true"
     )
     samples should include("ModuleGroup.List")
     samples should include("ParamMeta(\"oldkey\", \"smoldkey\", \"string\", deprecated = true)")
@@ -324,6 +324,33 @@ class RendererSpec extends AnyFlatSpec with Matchers:
     flat(render(module("query+samples").copy(group = Some("submodule"))).source) should include(
       "ModuleGroup.Other(\"submodule\")"
     )
+  }
+
+  it should "keep the values and the openness of an enumeration in meta, as named arguments" in {
+    val samples = flat(out("query+samples").source)
+    samples should include(
+      "ParamMeta(\"type\", \"smtype\", \"enum\", multi = true, values = Vector(\"file\", \"page\"))"
+    )
+    // internal values are left out, the others stay in the server's order
+    samples should include(
+      "ParamMeta(\"format\", \"smformat\", \"enum\", values = Vector(\"\", \"0.10\", \"none\", " +
+        "\"old\", \"text/x-wiki\", \"vector\"))"
+    )
+    samples should not include "\"secret\""
+    samples should include(
+      "ParamMeta(\"contentmodel\", \"smcontentmodel\", \"enum\", values = Vector(\"other\", " +
+        "\"wikitext\"), open = true)"
+    )
+    // an open enumeration with no value left names no values
+    samples should include(
+      "ParamMeta(\"tags\", \"smtags\", \"enum\", multi = true, open = true)"
+    )
+    samples should include(
+      "ParamMeta(\"contentformat-{slot}\", \"smcontentformat-{slot}\", \"enum\", templated = true, " +
+        "values = Vector(\"text/x-wiki\"), open = true)"
+    )
+    // a parameter that is not an enumeration has neither
+    samples should include("ParamMeta(\"title\", \"smtitle\", \"string\")")
   }
 
   it should "read limits from lowlimit, highlimit, max and highmax" in {
