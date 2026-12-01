@@ -874,7 +874,25 @@ the store; the same chart definition can also render to an image or HTML for a l
 verify before designing against them: the bulk-loading interface of DuckDB's JDBC driver, the
 DuckDB driver of the exploration tool, that a tool's database and the wiki replicas cannot be
 joined in one query, and the Chart extension's current formats, size limit, chart types and the
-permissions that data pages need. Nothing of this is scheduled.
+permissions that data pages need.
+
+A command-line front end comes before the interface: it is the cheapest front end over the same
+pieces and the runner for scheduled pipelines. Two layers: a raw tier generated from the module
+registry (one subcommand per module, flags, enumeration values and shell completion from the
+recorded parameters: the API sandbox in a terminal), and commands over a saved description (run
+an export into a store, run a report, publish a chart page). Output as JSON lines, a table, CSV
+or Parquet, with paging followed to the end or to a limit; credentials only from the environment;
+a write is a dry run unless confirmed; an option prints the equivalent code, which is the tool
+author's flavour without an interface. It runs on the JVM first. For a native binary, a GraalVM
+native image is the first target because it carries the whole tool, JDBC drivers included, from
+one code base (to verify: the native library that DuckDB's JDBC driver loads). Scala Native would
+serve the raw tier only: sttp has a curl backend and upickle is published for it, and `core`'s
+JVM-only surface is small (the default backend, Unicode normalisation, `java.util.concurrent`,
+logging) apart from `java.time`, which needs a time library there; but there is no JDBC, so the
+store would need a second implementation over C bindings, and the stream modules stay on the
+JVM. Keeping `core`'s platform seams the same as for the Scala.js cross-build below keeps that
+route open. The order is: the pipeline as a library module, the command line over it, then the
+interface. Nothing of this is scheduled.
 
 **Other languages.** Wide adoption outside Scala would come through wrappers, not through the core: the effect parameter of `Wiki[F]`, the typed field selections (named tuples) and Scala's `Option`, collections and default arguments cannot be used from other languages. In order of value:
 
