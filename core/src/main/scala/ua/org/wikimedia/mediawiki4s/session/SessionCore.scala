@@ -230,10 +230,11 @@ private[mediawiki4s] final class SessionCore[F[_]](
     * the fetch, a read, may still go out after a switch); and a fetch that another caller started
     * in an earlier generation and that ends after the clear caches (or, when shared, hands over)
     * that generation's token, which the wiki refuses with `badtoken`, a refusal that is repaired.
-    * Write safety rests on this check and on the token, not on the token fetch staying unsent: for
-    * a write, the token ties the request to its session after the last check. A read has no such
-    * tie: a read sent while the session switches account may be answered in the new account's
-    * session.
+    * Write safety rests on this check, on the token and on `assertuser`, not on the token fetch
+    * staying unsent: after the last check, the token ties a write to its session, and `assertuser`
+    * ties any request whose snapshot stored a user (a read, a write without a token) to that
+    * account. A request whose snapshot stored no user has no such tie: it may be answered in the
+    * session of an account that logged in before it was sent.
     *
     * A write (not a session action) whose snapshot holds no credentials fails with
     * [[NoLoginMessage]] before its token is resolved, unless `config.anonymousWrites` allows it.

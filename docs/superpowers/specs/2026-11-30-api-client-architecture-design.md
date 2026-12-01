@@ -350,8 +350,9 @@ Pipeline rules (layer 1), each implemented once:
 - Adds `format=json`, `formatversion=2`, `errorformat=plaintext`, and `maxlag` when configured.
   `maxlag` is not sent for `action=paraminfo`, `action=login`, `action=clientlogin`,
   `action=logout` or a query that consists only of `meta=` modules.
-- GET by default. POST when `post` or `write` is set, when files are present, or when the encoded
-  query exceeds 2,000 bytes; a POST that is not a write carries
+- GET by default. POST when `post` or `write` is set, when files are present, when a parameter can
+  hold a secret (its name contains `token` or `password`, or is `retype`; project 3), or when the
+  encoded query exceeds 2,000 bytes; a POST that is not a write carries
   `Promise-Non-Write-API-Action: true`, except `action=login`, `action=clientlogin` and
   `action=logout`, which MediaWiki treats as write-mode modules. A request with a token type is
   always a POST and `token` is its last parameter. Files make the body multipart.
