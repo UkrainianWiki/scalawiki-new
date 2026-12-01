@@ -25,6 +25,12 @@ enum ModuleGroup:
   *   prefix and name
   * @param typeName
   *   the paraminfo type name, or `enum`
+  * @param values
+  *   for an enumeration, its wire values in the server's order, without internal values; empty for
+  *   a parameter that is not an enumeration, and for an open enumeration with no value left
+  * @param open
+  *   an enumeration that accepts other values too (an extension's, a wiki's own): `values` are then
+  *   suggestions, not the whole list
   */
 final case class ParamMeta(
     name: String,
@@ -34,7 +40,9 @@ final case class ParamMeta(
     multi: Boolean = false,
     deprecated: Boolean = false,
     sensitive: Boolean = false,
-    templated: Boolean = false
+    templated: Boolean = false,
+    values: Vector[String] = Vector.empty,
+    open: Boolean = false
 )
 
 final case class ModuleMeta(

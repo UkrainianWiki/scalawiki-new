@@ -246,6 +246,33 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
     ) should have size 1
   }
 
+  it should "accept a templated parameter name and reject an empty variable" in {
+    val ms =
+      Seq("main", "query", "query+revisions").map(CoreSnapshot.info)
+    ParamInfoOracle.violations(
+      "query",
+      Vector("rvcontentformat-main" -> Single("text/x-wiki")),
+      ms
+    ) shouldBe empty
+    ParamInfoOracle.violations(
+      "query",
+      Vector("rvcontentformat-" -> Single("text/x-wiki")),
+      ms
+    ) should have size 1
+  }
+
+  it should "report a parameter the snapshot no longer has" in {
+    val revisions = CoreSnapshot.info("query+revisions")
+    val without = revisions.copy(parameters = revisions.parameters.filterNot(_.name == "slots"))
+    val found = ParamInfoOracle.violations(
+      "query",
+      generated.RevisionsParams().slots(generated.RevisionsParams.Slots.Main).toParams,
+      Seq(CoreSnapshot.info("main"), without)
+    )
+    found should have size 1
+    found.head should include("rvslots")
+  }
+
   it should "accept max for a limit-typed parameter" in {
     val ms = modules("main", "query", "revisions")
     ParamInfoOracle.violations("query", Vector("rvlimit" -> Single("max")), ms) shouldBe empty

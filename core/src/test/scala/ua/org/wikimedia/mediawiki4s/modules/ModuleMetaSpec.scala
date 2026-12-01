@@ -178,3 +178,14 @@ class ModuleMetaSpec extends AnyFlatSpec with Matchers:
     ParamsSupport.wire("a") shouldBe "a"
     ParamsSupport.wire(new WireValue { def wire = "b" }) shouldBe "b"
   }
+
+  "ParamMeta" should "keep the values of an enumeration, closed unless it says it is open" in {
+    title.values shouldBe empty
+    title.open shouldBe false
+    val closed = ParamMeta("type", "cmtype", "enum", values = Vector("file", "page"))
+    closed.values shouldBe Vector("file", "page")
+    closed.open shouldBe false
+    val suggestions = ParamMeta("tags", "tags", "enum", multi = true, open = true)
+    suggestions.values shouldBe empty
+    suggestions.open shouldBe true
+  }

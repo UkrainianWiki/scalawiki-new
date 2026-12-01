@@ -70,15 +70,19 @@ object Generator:
       .map { (m, r) =>
         val files =
           if m.hasUpload then s"() => (${r.example}).toFiles.map(_.name)" else "() => Vector.empty"
+        val request =
+          if m.group == ApiGroup.Action then s"() => Some((${r.example}).toRequest)"
+          else "() => None"
         s"    ParamsExample(\n      ${Naming.stringLiteral(m.path)},\n" +
-          s"      () => (${r.example}).toParams,\n      $files\n    )"
+          s"      () => (${r.example}).toParams,\n      $files,\n" +
+          s"      () => ${r.exampleEnums},\n      $request\n    )"
       }
       .mkString(",\n")
     Vector(
       header(config),
       "import ua.org.wikimedia.mediawiki4s.modules.ParamsExample",
       s"/** One example per module of the set ${ScalaText.comment(config.name)}, in path order: its " +
-        "class built with every setter\n  * called once.\n  */\n" +
+        "class built with every setter\n  * called once, the wire values of its enums and its request.\n  */\n" +
         s"$NoWarn\nobject ${config.registry}Examples:\n\n" +
         s"  val all: Vector[ParamsExample] = Vector(\n$entries\n  )"
     ).mkString("", "\n\n", "\n")

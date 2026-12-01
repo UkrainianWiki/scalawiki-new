@@ -23,7 +23,12 @@ object Main:
   /** Runs a command; a failure prints one line with its message to `err` and gives status 1, an
     * unknown command prints the usage and gives status 2.
     */
-  private[codegen] def execute(args: List[String], root: Path, err: PrintStream): Int =
+  private[codegen] def execute(
+      args: List[String],
+      root: Path,
+      err: PrintStream,
+      generator: Path => Vector[String] = generate
+  ): Int =
     def failing(body: => Unit): Int =
       try
         body
@@ -41,7 +46,7 @@ object Main:
       case List("snapshot", set)           => crawl(set, None)
       case List("snapshot", set, endpoint) => crawl(set, Some(endpoint))
       case List("generate")                =>
-        failing(generate(root).foreach(w => err.println(s"warning: ${oneLine(w)}")))
+        failing(generator(root).foreach(w => err.println(s"warning: ${oneLine(w)}")))
       case _ =>
         err.println(Usage)
         2

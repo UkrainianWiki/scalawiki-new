@@ -56,9 +56,9 @@ class RendererSpec extends AnyFlatSpec with Matchers:
       "def title(value: String): SamplesParams",
       "def pageid(value: Long): SamplesParams",
       "def namespace(values: Int*): SamplesParams",
-      "def namespaceAll: SamplesParams",
+      "def namespaceAll(): SamplesParams",
       "def limit(n: Int): SamplesParams",
-      "def limitMax: SamplesParams",
+      "def limitMax(): SamplesParams",
       "def start(value: Instant): SamplesParams",
       "def user(values: String*): SamplesParams",
       "def param(wireName: String, value: ParamValue): SamplesParams",
@@ -139,21 +139,92 @@ class RendererSpec extends AnyFlatSpec with Matchers:
     cases(section(source, "enum Show", "enum ")) shouldBe Vector("NotMinor", "Minor")
   }
 
-  it should "qualify outside names inside an enum" in {
-    val format = section(out("query+samples").source, "enum Format", "enum ")
-    "(?<!_root_\\.java\\.lang\\.)String".r.findFirstIn(format) shouldBe None
-    "(?<!_root_\\.scala\\.)Array\\(".r.findFirstIn(format) shouldBe None
-    val contentmodel = section(out("query+samples").source, "enum Contentmodel", "enum ")
-    "(?<!_root_\\.java\\.lang\\.)String".r.findFirstIn(contentmodel) shouldBe None
-    "(?<!_root_\\.scala\\.collection\\.immutable\\.)Vector".r.findFirstIn(contentmodel) shouldBe
-      None
+  /** The enum of one parameter `mode` (closed) or `tags` (open) of a module `query+x`. */
+  private def enumText(open: Boolean, values: String*): String =
+    val name = if open then "tags" else "mode"
+    val m = listModule("x", param(1, name, "enum", values.toVector))
+    section(render(m).source, if open then "enum Tags" else "enum Mode", "enum ")
+
+  private val Qualified = Map(
+    "String" -> "_root_.java.lang.",
+    "Array" -> "_root_.scala.",
+    "Vector" -> "_root_.scala.collection.immutable."
+  )
+
+  /** Whether the enum mentions `name` as an outside name (not its case line, not the list of cases
+    * in `known`), and whether every such mention is qualified.
+    */
+  private def mentions(enumText: String, name: String): (Boolean, Boolean) =
+    val lines = enumText.linesIterator.toVector
+    val caseList = lines.indices.filter(i => i > 0 && lines(i - 1).contains("val known")).toSet
+    val text = lines.indices
+      .filterNot(i => caseList(i) || lines(i).trim == s"case $name")
+      .map(lines)
+      .mkString("\n")
+    val all = s"\\b$name\\b".r.findAllMatchIn(text).size
+    val qualified = (Qualified(name) + name).r.findAllMatchIn(text).size
+    (all > 0, all == qualified)
+
+  it should "write outside names plainly in an enum unless one of its cases has the name" in {
+    val plain = enumText(open = false, "a", "b")
+    plain should include("def wire: String")
+    plain should include("Array(")
+    plain should not include "_root_"
+
+    val string = enumText(open = false, "string", "b")
+    cases(string) shouldBe Vector("String", "B")
+    mentions(string, "String") shouldBe (true, true)
+    mentions(string, "Array") shouldBe (true, false)
+    string should include("def wire: _root_.java.lang.String")
+    string should include("private val wires: Array[_root_.java.lang.String] =")
+
+    val array = enumText(open = false, "array", "b")
+    cases(array) shouldBe Vector("Array", "B")
+    mentions(array, "Array") shouldBe (true, true)
+    mentions(array, "String") shouldBe (true, false)
+    array should include("_root_.scala.Array[String] =")
+    array should include("_root_.scala.Array(\"array\", \"b\")")
+
+    val both = enumText(open = false, "string", "array")
+    mentions(both, "String") shouldBe (true, true)
+    mentions(both, "Array") shouldBe (true, true)
+  }
+
+  it should "qualify a name in an enum exactly when its text uses a name a case has" in {
+    val standard = Seq("none", "some", "option", "vector", "seq", "int", "boolean")
+    val closed = enumText(open = false, standard*)
+    cases(closed) shouldBe Vector("None", "Some", "Option", "Vector", "Seq", "Int", "Boolean")
+    closed should not include "_root_"
+
+    val opened = enumText(open = true, standard*)
+    "_root_\\.[\\w.]+".r.findAllIn(opened).toSet shouldBe
+      Set("_root_.scala.collection.immutable.Vector")
+    mentions(opened, "Vector") shouldBe (true, true)
+    mentions(opened, "String") shouldBe (true, false)
+    mentions(opened, "Array") shouldBe (true, false)
+
+    val other = enumText(open = true, "other", "string")
+    cases(other) shouldBe Vector("OtherValue", "String", "Other")
+    other should include("case Other(value: _root_.java.lang.String)")
+    mentions(other, "String") shouldBe (true, true)
+    mentions(other, "Vector") shouldBe (true, false)
+    mentions(other, "Array") shouldBe (true, false)
+
+    val source = out("query+samples").source
+    val format = section(source, "enum Format", "enum ")
+    cases(format) should contain allOf ("None", "Vector")
+    format should not include "_root_"
+    format should include("def wire: String = SamplesParams.Format.wires(ordinal)")
+    format should include("private val wires: Array[String] =")
+    section(source, "enum Contentmodel", "enum ") should not include "_root_"
+    section(source, "enum Contentmodel", "enum ") should include("val known: Vector[Contentmodel]")
   }
 
   it should "open an enum by the list, by submodule selection and when it has no values" in {
     val source = out("query+samples").source
     val contentmodel = section(source, "enum Contentmodel", "enum ")
     cases(contentmodel) shouldBe Vector("OtherValue", "Wikitext", "Other")
-    contentmodel should include("case Other(value: _root_.java.lang.String)")
+    contentmodel should include("case Other(value: String)")
     contentmodel should include("val known")
     contentmodel should include("def of")
     cases(section(source, "enum Tags", "enum ")) shouldBe Vector("Other")
@@ -173,7 +244,7 @@ class RendererSpec extends AnyFlatSpec with Matchers:
     val own = render(listModule("x", param(1, "prop", "enum", Vector("prop", "a"))))
     cases(section(own.source, "enum Prop", "enum ")) shouldBe Vector("Prop", "A")
     flat(own.source) should include(
-      "def wire: _root_.java.lang.String = XParams.Prop.wires(ordinal)"
+      "def wire: String = XParams.Prop.wires(ordinal)"
     )
     val opened = render(listModule("x", param(1, "tags", "enum", Vector("tags"))))
     flat(opened.source) should include("case XParams.Tags.Other(value) => value")
@@ -244,7 +315,7 @@ class RendererSpec extends AnyFlatSpec with Matchers:
     edit should include("writeRights = true")
     val samples = flat(out("query+samples").source)
     samples should include(
-      "ParamMeta(\"contentformat-{slot}\", \"smcontentformat-{slot}\", \"enum\", templated = true)"
+      "ParamMeta(\"contentformat-{slot}\", \"smcontentformat-{slot}\", \"enum\", templated = true"
     )
     samples should include("ModuleGroup.List")
     samples should include("ParamMeta(\"oldkey\", \"smoldkey\", \"string\", deprecated = true)")
@@ -253,6 +324,33 @@ class RendererSpec extends AnyFlatSpec with Matchers:
     flat(render(module("query+samples").copy(group = Some("submodule"))).source) should include(
       "ModuleGroup.Other(\"submodule\")"
     )
+  }
+
+  it should "keep the values and the openness of an enumeration in meta, as named arguments" in {
+    val samples = flat(out("query+samples").source)
+    samples should include(
+      "ParamMeta(\"type\", \"smtype\", \"enum\", multi = true, values = Vector(\"file\", \"page\"))"
+    )
+    // internal values are left out, the others stay in the server's order
+    samples should include(
+      "ParamMeta(\"format\", \"smformat\", \"enum\", values = Vector(\"\", \"0.10\", \"none\", " +
+        "\"old\", \"text/x-wiki\", \"vector\"))"
+    )
+    samples should not include "\"secret\""
+    samples should include(
+      "ParamMeta(\"contentmodel\", \"smcontentmodel\", \"enum\", values = Vector(\"other\", " +
+        "\"wikitext\"), open = true)"
+    )
+    // an open enumeration with no value left names no values
+    samples should include(
+      "ParamMeta(\"tags\", \"smtags\", \"enum\", multi = true, open = true)"
+    )
+    samples should include(
+      "ParamMeta(\"contentformat-{slot}\", \"smcontentformat-{slot}\", \"enum\", templated = true, " +
+        "values = Vector(\"text/x-wiki\"), open = true)"
+    )
+    // a parameter that is not an enumeration has neither
+    samples should include("ParamMeta(\"title\", \"smtitle\", \"string\")")
   }
 
   it should "read limits from lowlimit, highlimit, max and highmax" in {
@@ -321,7 +419,7 @@ class RendererSpec extends AnyFlatSpec with Matchers:
     cases(tags) shouldBe Vector("C", "Other")
     tags should include("// ")
     tags should (include("a-b") and include("a_b"))
-    flat(tags) should include("_root_.scala.Array(\"c\")")
+    flat(tags) should include("Array(\"c\")")
     opened.warnings should have size 1
     opened.warnings.head should (include("query+x") and include("a-b") and include("a_b"))
   }

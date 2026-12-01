@@ -71,6 +71,21 @@ class GeneratorSpec extends AnyFlatSpec with Matchers:
     ".toFiles".r.findAllMatchIn(examples).size shouldBe 1
   }
 
+  it should "give every example the wire values of its generated enums and its request" in {
+    val examples = flat(g.test("SampleRegistryExamples.scala"))
+    // a closed enum is read through `values`, an open one through `known`; templated names keep {var}
+    examples should include("\"smtype\" -> SamplesParams.Type.values.toVector.map(_.wire)")
+    examples should include("\"smcontentmodel\" -> SamplesParams.Contentmodel.known.map(_.wire)")
+    examples should include("\"smtags\" -> SamplesParams.Tags.known.map(_.wire)")
+    examples should include(
+      "\"smcontentformat-{slot}\" -> SamplesParams.ContentformatSlot.known.map(_.wire)"
+    )
+    // an action has a request, a module of another group none
+    examples should include("() => Some((SampleeditParams(")
+    "\\(\\) => None".r.findAllMatchIn(examples).size shouldBe 3
+    "\\(\\) => Some\\(".r.findAllMatchIn(examples).size shouldBe 2
+  }
+
   it should "give byte-identical output whatever the order of the input" in {
     Generator.generate(sample.copy(modules = sample.modules.reverse), names, open) shouldBe g
     Generator.generate(sample, names, open) shouldBe g

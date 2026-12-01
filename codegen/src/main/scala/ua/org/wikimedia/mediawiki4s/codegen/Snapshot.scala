@@ -187,10 +187,18 @@ object Snapshot:
     */
   private def readFile[A](directory: Path, file: String)(read: ujson.Value => A): A =
     val where = s"snapshots/${directory.getFileName}/$file"
-    try read(ujson.read(Files.readString(directory.resolve(file), StandardCharsets.UTF_8)))
+    val text =
+      try Files.readString(directory.resolve(file), StandardCharsets.UTF_8)
+      catch
+        case e: java.io.IOException =>
+          throw IllegalArgumentException(s"$where: cannot be read (${e.getClass.getSimpleName})")
+    val json =
+      try ujson.read(text)
+      catch
+        case scala.util.control.NonFatal(e) =>
+          throw IllegalArgumentException(s"$where: not valid JSON", e)
+    try read(json)
     catch
-      case e: java.io.IOException =>
-        throw IllegalArgumentException(s"$where: cannot be read (${e.getClass.getSimpleName})")
       case scala.util.control.NonFatal(e) =>
         throw IllegalArgumentException(s"$where: ${describe(e)}", e)
 
@@ -301,7 +309,15 @@ object Snapshot:
     val manifestFile = directory.resolve("manifest.json")
     val stored =
       if Files.exists(manifestFile) then
-        Some(ujson.read(Files.readString(manifestFile, StandardCharsets.UTF_8)))
+        Some(
+          try ujson.read(Files.readString(manifestFile, StandardCharsets.UTF_8))
+          catch
+            case scala.util.control.NonFatal(e) =>
+              throw IllegalArgumentException(
+                s"snapshots/${directory.getFileName}/manifest.json: not valid JSON",
+                e
+              )
+        )
       else None
     val unchanged = stored.exists { m =>
       m("mediawiki").str == mediawiki && m("droppedKeys").arr.map(_.str).toVector == dropped

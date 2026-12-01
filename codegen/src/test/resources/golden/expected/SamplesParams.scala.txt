@@ -36,7 +36,7 @@ final class SamplesParams private (private val underlying: Vector[(String, Param
     withParam("smnamespace", ParamValue.Multi(values.map(_.toString)))
 
   /** `smnamespace` = `*`: every value. */
-  def namespaceAll: SamplesParams = withParam("smnamespace", ParamValue.Single("*"))
+  def namespaceAll(): SamplesParams = withParam("smnamespace", ParamValue.Single("*"))
 
   /** `smtype`: enum, multi-value; at most 50 values (500 with `apihighlimits`); default
     * `page|file`.
@@ -49,7 +49,7 @@ final class SamplesParams private (private val underlying: Vector[(String, Param
   def limit(n: Int): SamplesParams = withParam("smlimit", ParamValue.Single(n.toString))
 
   /** `smlimit` = `max`: the highest limit the user may use. */
-  def limitMax: SamplesParams = withParam("smlimit", ParamValue.Single("max"))
+  def limitMax(): SamplesParams = withParam("smlimit", ParamValue.Single("max"))
 
   /** `smstart`: timestamp. */
   def start(value: Instant): SamplesParams =
@@ -135,19 +135,19 @@ object SamplesParams:
       ParamMeta("title", "smtitle", "string"),
       ParamMeta("pageid", "smpageid", "integer"),
       ParamMeta("namespace", "smnamespace", "namespace", multi = true),
-      ParamMeta("type", "smtype", "enum", multi = true),
+      ParamMeta("type", "smtype", "enum", multi = true, values = Vector("file", "page")),
       ParamMeta("limit", "smlimit", "limit"),
       ParamMeta("start", "smstart", "timestamp"),
       ParamMeta("export", "smexport", "boolean"),
-      ParamMeta("show", "smshow", "enum", multi = true),
-      ParamMeta("format", "smformat", "enum"),
-      ParamMeta("contentmodel", "smcontentmodel", "enum"),
-      ParamMeta("tags", "smtags", "enum", multi = true),
-      ParamMeta("offset-dir", "smoffset-dir", "enum"),
+      ParamMeta("show", "smshow", "enum", multi = true, values = Vector("!minor", "minor")),
+      ParamMeta("format", "smformat", "enum", values = Vector("", "0.10", "none", "old", "text/x-wiki", "vector")),
+      ParamMeta("contentmodel", "smcontentmodel", "enum", values = Vector("other", "wikitext"), open = true),
+      ParamMeta("tags", "smtags", "enum", multi = true, open = true),
+      ParamMeta("offset-dir", "smoffset-dir", "enum", values = Vector("fwd", "rev")),
       ParamMeta("wait", "smwait", "string"),
       ParamMeta("user", "smuser", "user", multi = true),
       ParamMeta("oldkey", "smoldkey", "string", deprecated = true),
-      ParamMeta("contentformat-{slot}", "smcontentformat-{slot}", "enum", templated = true)
+      ParamMeta("contentformat-{slot}", "smcontentformat-{slot}", "enum", templated = true, values = Vector("text/x-wiki"), open = true)
     )
   )
 
@@ -155,21 +155,21 @@ object SamplesParams:
   enum Type extends WireValue:
     case File
     case Page
-    def wire: _root_.java.lang.String = SamplesParams.Type.wires(ordinal)
+    def wire: String = SamplesParams.Type.wires(ordinal)
 
   object Type:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("file", "page")
+    private val wires: Array[String] =
+      Array("file", "page")
 
   /** Values of `smshow`. */
   enum Show extends WireValue:
     case NotMinor
     case Minor
-    def wire: _root_.java.lang.String = SamplesParams.Show.wires(ordinal)
+    def wire: String = SamplesParams.Show.wires(ordinal)
 
   object Show:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("!minor", "minor")
+    private val wires: Array[String] =
+      Array("!minor", "minor")
 
   /** Values of `smformat`. */
   enum Format extends WireValue:
@@ -180,63 +180,63 @@ object SamplesParams:
     case Old
     case TextXWiki
     case Vector
-    def wire: _root_.java.lang.String = SamplesParams.Format.wires(ordinal)
+    def wire: String = SamplesParams.Format.wires(ordinal)
 
   object Format:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("", "0.10", "none", "old", "text/x-wiki", "vector")
+    private val wires: Array[String] =
+      Array("", "0.10", "none", "old", "text/x-wiki", "vector")
 
   /** Values of `smcontentmodel`; any other value through `Other`. */
   enum Contentmodel extends WireValue:
     case OtherValue
     case Wikitext
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case SamplesParams.Contentmodel.Other(value) => value
       case _                                       => SamplesParams.Contentmodel.wires(ordinal)
 
   object Contentmodel:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("other", "wikitext")
-    val known: _root_.scala.collection.immutable.Vector[Contentmodel] =
-      _root_.scala.collection.immutable.Vector(OtherValue, Wikitext)
-    def of(value: _root_.java.lang.String): Contentmodel =
+    private val wires: Array[String] =
+      Array("other", "wikitext")
+    val known: Vector[Contentmodel] =
+      Vector(OtherValue, Wikitext)
+    def of(value: String): Contentmodel =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `smtags`; any other value through `Other`. */
   enum Tags extends WireValue:
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case SamplesParams.Tags.Other(value) => value
 
   object Tags:
-    val known: _root_.scala.collection.immutable.Vector[Tags] =
-      _root_.scala.collection.immutable.Vector()
-    def of(value: _root_.java.lang.String): Tags =
+    val known: Vector[Tags] =
+      Vector()
+    def of(value: String): Tags =
       known.find(_.wire == value).getOrElse(Other(value))
 
   /** Values of `smoffset-dir`. */
   enum OffsetDir extends WireValue:
     case Fwd
     case Rev
-    def wire: _root_.java.lang.String = SamplesParams.OffsetDir.wires(ordinal)
+    def wire: String = SamplesParams.OffsetDir.wires(ordinal)
 
   object OffsetDir:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("fwd", "rev")
+    private val wires: Array[String] =
+      Array("fwd", "rev")
 
   /** Values of `smcontentformat-{slot}`; any other value through `Other`. */
   enum ContentformatSlot extends WireValue:
     case TextXWiki
-    case Other(value: _root_.java.lang.String)
-    def wire: _root_.java.lang.String = this match
+    case Other(value: String)
+    def wire: String = this match
       case SamplesParams.ContentformatSlot.Other(value) => value
       case _                                            => SamplesParams.ContentformatSlot.wires(ordinal)
 
   object ContentformatSlot:
-    private val wires: _root_.scala.Array[_root_.java.lang.String] =
-      _root_.scala.Array("text/x-wiki")
-    val known: _root_.scala.collection.immutable.Vector[ContentformatSlot] =
-      _root_.scala.collection.immutable.Vector(TextXWiki)
-    def of(value: _root_.java.lang.String): ContentformatSlot =
+    private val wires: Array[String] =
+      Array("text/x-wiki")
+    val known: Vector[ContentformatSlot] =
+      Vector(TextXWiki)
+    def of(value: String): ContentformatSlot =
       known.find(_.wire == value).getOrElse(Other(value))
