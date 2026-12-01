@@ -46,9 +46,9 @@ class GeneratedNamesSpec extends AnyFlatSpec with Matchers:
   it should "send limits, the all specifier and a templated name" in {
     CategoryMembersParams()
       .limit(10)
-      .limitMax
+      .limitMax()
       .namespace(0, 14)
-      .namespaceAll
+      .namespaceAll()
       .toParams shouldBe Vector("cmlimit" -> Single("max"), "cmnamespace" -> Single("*"))
     RevisionsParams()
       .contentformatSlot("main", RevisionsParams.ContentformatSlot.TextXWiki)

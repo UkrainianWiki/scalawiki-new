@@ -22,6 +22,6 @@ final case class ParamsExample(
     path: String,
     params: () => Vector[(String, ParamValue)],
     files: () => Vector[String],
-    enums: () => Vector[(String, Vector[String])] = () => Vector.empty,
-    request: () => Option[ApiRequest] = () => None
+    enums: () => Vector[(String, Vector[String])],
+    request: () => Option[ApiRequest]
 )

@@ -79,6 +79,35 @@ class GeneratedParamsSpec extends AnyFlatSpec with Matchers:
     }
   }
 
+  it should "list a hundred modules or more" in {
+    generatedPaths.size should be > 100
+  }
+
+  it should "keep the type name, values and openness of every parameter" in {
+    generatedPaths.foreach { path =>
+      val m = ModuleRegistry.get(path).get
+      val i = CoreSnapshot.info(path)
+      all(i).foreach { p =>
+        val meta = m.parameters.find(_.wireName == i.prefix + p.name).get
+        withClue(s"$path ${meta.wireName}") {
+          meta.typeName shouldBe (p.`type` match
+            case ParameterType.OneOf(_) => "enum"
+            case ParameterType.Named(n) => n)
+          meta.values shouldBe options(p).toVector
+          p.`type` match
+            case ParameterType.OneOf(_) =>
+              // the generator's list of open families is not copied here: only what follows from
+              // the snapshot itself is asserted
+              if p.submodules.nonEmpty || options(p).isEmpty then meta.open shouldBe true
+            case _ => meta.open shouldBe false
+        }
+      }
+    }
+    val metas = ModuleRegistry.modules.flatMap(_.parameters).filter(_.typeName == "enum")
+    metas.exists(_.open) shouldBe true
+    metas.exists(!_.open) shouldBe true
+  }
+
   it should "derive write and token of an action's request from the snapshot, never for a session action" in {
     val actions = generatedPaths.filter(p => ModuleRegistry.get(p).get.group == ModuleGroup.Action)
     actions should not be empty
@@ -124,15 +153,13 @@ class GeneratedParamsSpec extends AnyFlatSpec with Matchers:
       .parameters
       .filter(_.sensitive)
       .map(p => "lg" + p.name) should contain("lgpassword")
-    // listed in the report of the task, as a record of what was covered
-    sensitive.distinct.sorted should not be empty
   }
 
   it should "make the request of an action module a POST, as must a module that must be posted" in {
     val examples = ModuleRegistryExamples.all.map(e => e.path -> e).toMap
     val actions = ModuleRegistry.modules.filter(_.group == ModuleGroup.Action)
     actions.foreach { m =>
-      val request = m.request(examples(m.path).params())
+      val request = examples(m.path).request().get
       if m.mustBePosted || m.parameters.exists(_.sensitive) then
         withClue(m.path)(request.post shouldBe true)
     }
@@ -166,6 +193,40 @@ class GeneratedParamsSpec extends AnyFlatSpec with Matchers:
         }
       }
     }
+  }
+
+  it should "report, per enumeration, exactly the values the metadata has" in {
+    ModuleRegistryExamples.all.foreach { example =>
+      val m = ModuleRegistry.get(example.path).get
+      withClue(example.path) {
+        example.enums() shouldBe m.parameters
+          .filter(_.typeName == "enum")
+          .map(p => p.wireName -> p.values)
+      }
+    }
+    ModuleRegistryExamples.all.flatMap(_.enums()).exists(_._2.nonEmpty) shouldBe true
+  }
+
+  it should "build the request of an action module, and none for another group" in {
+    ModuleRegistryExamples.all.foreach { example =>
+      val m = ModuleRegistry.get(example.path).get
+      withClue(example.path) {
+        if m.group == ModuleGroup.Action then
+          val sent = example.request().get
+          val expectedRequest = m.request(example.params())
+          (sent.action, sent.params, sent.post, sent.write, sent.token) shouldBe
+            (
+              expectedRequest.action,
+              expectedRequest.params,
+              expectedRequest.post,
+              expectedRequest.write,
+              expectedRequest.token
+            )
+          sent.files.map(_.name) shouldBe example.files()
+        else example.request() shouldBe None
+      }
+    }
+    ModuleRegistryExamples.all.count(_.request().isDefined) should be > 30
   }
 
   it should "pass the oracle against the snapshot" in {
