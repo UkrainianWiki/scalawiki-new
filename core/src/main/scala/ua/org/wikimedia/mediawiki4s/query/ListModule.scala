@@ -25,7 +25,11 @@ object ListModule:
       response.body.obj
         .get("query")
         .flatMap(_.obj.get(name))
-        .collect { case ujson.Arr(items) => items.iterator.map(item).toVector }
+        .map {
+          case ujson.Arr(items) => items.iterator.map(item).toVector
+          case ujson.Null       => Vector.empty
+          case _ => throw new IllegalArgumentException(s"query.$name is not an array")
+        }
         .getOrElse(Vector.empty)
 
   /** `params` is evaluated on every access. */
