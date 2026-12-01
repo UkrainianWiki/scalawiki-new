@@ -62,6 +62,52 @@ class ParamInfoSpec extends AnyFlatSpec with Matchers {
     prop.`type`.values should not contain ("\"ids\"")
   }
 
+  private def module(fixture: String): ModuleInfo =
+    read[ParamInfo](loadFixture(fixture)).modules.head
+
+  private def params(fixture: String): Map[String, ParameterInfo] =
+    module(fixture).parameters.map(p => p.name -> p).toMap
+
+  it should "read module-level keys" in {
+    val cm = module("categorymembers")
+    (cm.group, cm.generator, cm.readrights, cm.mustbeposted) shouldBe
+      (Some("list"), true, true, false)
+    (cm.source, cm.templatedparameters) shouldBe (Some("MediaWiki"), Nil)
+    module("main").group shouldBe None
+  }
+
+  it should "read limits, defaults, deprecation and the all specifier" in {
+    val ps = params("categorymembers")
+    (ps("limit").min, ps("limit").max, ps("limit").highmax, ps("limit").default) shouldBe
+      (Some(1L), Some(500L), Some(5000L), Some("10"))
+    ps("limit").`type` shouldBe ParameterType.Named("limit")
+    ps("namespace").allspecifier shouldBe Some("*")
+    ps("startsortkey").deprecated shouldBe true
+    ps("prop").`type` shouldBe
+      ParameterType.OneOf(List("ids", "sortkey", "sortkeyprefix", "timestamp", "title", "type"))
+  }
+
+  it should "read submodules, internal and deprecated values, and sensitivity" in {
+    val q = params("query")
+    q("prop").submodules("revisions") shouldBe "query+revisions"
+    q("generator").submoduleparamprefix shouldBe Some("g")
+    q("prop").internalvalues should not be empty
+    q("list").deprecatedvalues should not be empty
+    val m = params("main")
+    m("centralauthtoken").sensitive shouldBe true
+    m("assertuser").subtypes shouldBe List("name", "temp")
+  }
+
+  it should "read token type, mustbeposted and templated parameters" in {
+    val json =
+      """{"paraminfo":{"helpformat":"none","modules":[{"name":"edit","classname":"X","path":"edit","prefix":"","group":"action","writerights":true,"mustbeposted":true,"dynamicparameters":true,"helpurls":[],"parameters":[{"index":1,"name":"token","type":"string","required":true,"sensitive":true,"multi":false,"tokentype":"csrf"}],"templatedparameters":[{"index":2,"name":"contentformat-{slot}","templatevars":{"slot":"slots"},"type":["text/x-wiki"],"required":false,"multi":false}]}]}}"""
+    val edit = read[ParamInfo](json).modules.head
+    (edit.mustbeposted, edit.writerights, edit.dynamicparameters, edit.source) shouldBe
+      (true, true, true, None)
+    edit.parameters.head.tokentype shouldBe Some("csrf")
+    edit.templatedparameters.head.templatevars shouldBe Map("slot" -> "slots")
+  }
+
   "ParameterType" should "keep non-string array elements as rendered JSON" in {
     read[ParameterType](loadFixture("type_mixed")).values shouldBe List("first", "2", "null")
   }
