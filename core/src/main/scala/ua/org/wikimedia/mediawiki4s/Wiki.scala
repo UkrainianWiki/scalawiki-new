@@ -68,9 +68,10 @@ final class Wiki[F[_]] private (
 
   /** Sends `call.request`, read inside `F`, and decodes the response. */
   private def decoded[R](call: ApiCall[R], paced: Boolean): F[R] =
-    monad.flatMap(monad.suspend(core.execute(call.request, paced))) { response =>
-      guarded(call.decode(response))
+    val sent = monad.handleError(monad.suspend(core.execute(call.request, paced))) {
+      case e: WikiError => monad.error(call.mapError(e))
     }
+    monad.flatMap(sent) { response => guarded(call.decode(response)) }
 
   private def withContinuation(
       request: ApiRequest,

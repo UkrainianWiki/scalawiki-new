@@ -11,6 +11,11 @@ final case class ApiMessage(code: String, text: String, module: Option[String], 
 /** Everything the request pipeline can fail with. */
 sealed abstract class WikiError(message: String) extends RuntimeException(message)
 
+/** The one open case: an error that belongs to one binding's action and lives with the binding (for
+  * example `EditError`). Everything else the pipeline fails with is closed.
+  */
+abstract class ModuleError(message: String) extends WikiError(message)
+
 /** An error reported by the MediaWiki API in the response body. */
 final case class ApiError(
     code: String,
