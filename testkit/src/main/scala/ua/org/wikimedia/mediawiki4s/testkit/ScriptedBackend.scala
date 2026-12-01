@@ -21,7 +21,8 @@ final case class SentRequest(
     uri: String, // as sent, percent-encoded
     params: Map[String, String], // query string, form body or multipart text parts, decoded
     headers: Map[String, String], // names in lower case
-    files: Vector[SentFile]
+    files: Vector[SentFile],
+    followRedirects: Boolean = true // the request's own option; this backend follows nothing
 )
 
 object SentRequest:
@@ -43,7 +44,8 @@ object SentRequest:
       request.uri.toString,
       (request.uri.params.toSeq ++ bodyParams).toMap,
       request.headers.map(h => h.name.toLowerCase(Locale.ROOT) -> h.value).toMap,
-      files
+      files,
+      request.options.followRedirects
     )
 
   private def isForm(request: GenericRequest[?, ?]): Boolean =
@@ -86,6 +88,10 @@ object Reply:
 
   /** HTTP 200 with the fixture `{directory}/{name}.json`. */
   def fixture(directory: String, name: String): Reply = json(Fixtures.load(directory, name))
+
+  /** HTTP 200 with the given body and one `Set-Cookie` header per value. */
+  def jsonWithCookies(body: String, setCookie: String*): Reply =
+    status(200, body, setCookie.map("Set-Cookie" -> _))
 
   def status(code: Int, body: String = "", headers: Seq[(String, String)] = Nil): Reply =
     Respond(code, body, headers)

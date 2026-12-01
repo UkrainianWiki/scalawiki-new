@@ -61,7 +61,33 @@ class PipelineEncodingSpec extends AnyFlatSpec with Matchers:
     )
   }
 
-  "transport" should "choose GET, a form POST or multipart" in {
+  it should "place the token after every other parameter" in {
+    encode(
+      ApiRequest(
+        "edit",
+        Vector("token" -> Single("t+\\"), "title" -> Single("A")),
+        write = true,
+        token = Some("csrf")
+      ),
+      WikiConfig.forHost("example.org")
+    ).map(_._1) shouldBe Vector(
+      "action",
+      "title",
+      "format",
+      "formatversion",
+      "errorformat",
+      "maxlag",
+      "token"
+    )
+  }
+
+  "transport" should "POST a request that carries a token" in {
+    t(ApiRequest("logout", Vector("token" -> Single("t+\\")), token = Some("csrf"))) shouldBe
+      Transport.PostForm
+    t(ApiRequest("query", "token" -> Single("t"))) shouldBe Transport.PostForm
+  }
+
+  it should "choose GET, a form POST or multipart" in {
     t(ApiRequest("query")) shouldBe Transport.Get
     t(ApiRequest("parse", post = true)) shouldBe Transport.PostForm
     t(ApiRequest("purge", write = true)) shouldBe Transport.PostForm
@@ -77,4 +103,11 @@ class PipelineEncodingSpec extends AnyFlatSpec with Matchers:
         files = Vector(FilePart("file", "Example.png", "image/png", Array[Byte](1, 2)))
       )
     ) shouldBe Transport.PostMultipart
+  }
+
+  "dryRunResponse" should "carry the action only, as a complete answer without warnings" in {
+    val r = dryRunResponse(ApiRequest("edit", Vector("text" -> Single("x")), write = true))
+    r shouldBe ApiResponse(ujson.Obj(DryRunKey -> ujson.Obj("action" -> "edit")), Nil, None, true)
+    isDryRun(r) shouldBe true
+    isDryRun(ApiResponse(ujson.Obj("edit" -> ujson.Obj()), Nil, None, true)) shouldBe false
   }

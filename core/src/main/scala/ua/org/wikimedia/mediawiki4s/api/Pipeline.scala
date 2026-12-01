@@ -3,6 +3,7 @@ package ua.org.wikimedia.mediawiki4s.api
 import java.net.URLEncoder
 import java.time.Instant
 import java.nio.charset.StandardCharsets
+import java.util.Locale
 import scala.concurrent.duration.*
 import scala.util.Try
 import sttp.client4.{
@@ -14,6 +15,7 @@ import sttp.client4.{
   Response,
   SttpClientException
 }
+import sttp.model.{HeaderNames, Uri}
 import sttp.monad.MonadError
 import ua.org.wikimedia.mediawiki4s.{
   ApiError,
@@ -25,11 +27,32 @@ import ua.org.wikimedia.mediawiki4s.{
   WikiError
 }
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.*
+import ua.org.wikimedia.mediawiki4s.session.CookieJar
 
 private[mediawiki4s] object Pipeline:
 
   /** Actions that never carry `maxlag`. */
   val NoMaxLagActions: Set[String] = Set("paraminfo", "login", "clientlogin", "logout")
+
+  /** Actions MediaWiki runs as write-mode modules, so a POST of them never carries
+    * `Promise-Non-Write-API-Action`, which MediaWiki would refuse with `promised-nonwrite-api`.
+    */
+  val SessionActions: Set[String] = Set("login", "clientlogin", "logout")
+
+  /** The top-level key of the answer a dry run gives instead of sending a write; the server never
+    * sends it.
+    */
+  val DryRunKey: String = "mediawiki4s-dryrun"
+
+  /** The answer to a write a dry run did not send: `{"mediawiki4s-dryrun":{"action":…}}`, without
+    * warnings or continuation and complete. It names the action only, never a parameter value.
+    */
+  def dryRunResponse(request: ApiRequest): ApiResponse =
+    ApiResponse(ujson.Obj(DryRunKey -> ujson.Obj("action" -> request.action)), Nil, None, true)
+
+  /** Whether the response is the marker of `dryRunResponse` rather than an answer of the server. */
+  def isDryRun(response: ApiResponse): Boolean =
+    response.body.objOpt.exists(_.contains(DryRunKey))
 
   /** The longest URL-encoded form that is still sent as a GET. */
   val MaxGetBytes: Int = 2000
@@ -66,20 +89,30 @@ private[mediawiki4s] object Pipeline:
         base :+ ("maxlag" -> Single(n.toString))
       case _ => base
 
+  /** `action` first, then the caller's parameters, then the fixed ones, and a parameter named
+    * `token` last of all, so that a body cut short cannot carry a valid token.
+    */
   def encode(request: ApiRequest, config: WikiConfig): Vector[(String, String)] =
     request.token.foreach { t =>
-      if !request.params.exists(_._1 == "token") then
+      if !hasToken(request) then
         throw new IllegalArgumentException(s"token type '$t' is not resolved yet")
     }
-    val caller = request.params.filterNot((name, _) => FixedNames(name))
+    val (token, caller) =
+      request.params.filterNot((name, _) => FixedNames(name)).partition(_._1 == "token")
     ("action" -> request.action) +:
-      (caller ++ fixedParams(request, config)).map((name, value) => name -> encodeValue(value))
+      (caller ++ fixedParams(request, config) ++ token).map((name, value) =>
+        name -> encodeValue(value)
+      )
 
+  /** Multipart with files; a form POST for `post`, a write, a token or a long query; else GET. */
   def transport(request: ApiRequest, encoded: Vector[(String, String)]): Transport =
     if request.files.nonEmpty then Transport.PostMultipart
-    else if request.post || request.write || urlEncodedLength(encoded) > MaxGetBytes then
-      Transport.PostForm
+    else if request.post || request.write || request.token.isDefined || hasToken(request) ||
+      urlEncodedLength(encoded) > MaxGetBytes
+    then Transport.PostForm
     else Transport.Get
+
+  private def hasToken(request: ApiRequest): Boolean = request.params.exists(_._1 == "token")
 
   private def urlEncodedLength(encoded: Vector[(String, String)]): Int =
     def enc(s: String) = URLEncoder.encode(s, StandardCharsets.UTF_8)
@@ -224,8 +257,18 @@ private[mediawiki4s] object Pipeline:
   )
 
 /** Sends requests of one wiki: one attempt after another until a response, a final failure or
-  * `RetriesExhausted`, all inside a permit of the wiki's limiter; writes are also spaced by
-  * `writeInterval`. Construction only allocates.
+  * `RetriesExhausted`, all inside a permit of the wiki's limiter; paced writes are also spaced by
+  * `writeInterval`. Every attempt carries the wiki's cookies and, once set, its bearer token, and
+  * every answer's `Set-Cookie` headers are stored, whatever its status. A request with a body is
+  * never redirected: a 3xx answer to it fails with `HttpError`. On a `dryRun` configuration a write
+  * is not sent. Construction only allocates.
+  *
+  * Permits: a read takes a permit of the main limiter around its attempts and their retry waits. A
+  * paced write first takes the single write permit, waits out `writeInterval` holding only that
+  * permit, then takes a main permit around its attempts and their retry waits, and records the end
+  * of the write before it gives the write permit back. Reads never take the write permit, so the
+  * locks are always taken in one order, and a write waiting for its interval does not hold up
+  * reads.
   */
 private[mediawiki4s] final class Pipeline[F[_]](
     config: WikiConfig,
@@ -245,31 +288,32 @@ private[mediawiki4s] final class Pipeline[F[_]](
     config.endpoint.host.exists(WikiConfig.isWikimediaHost) && !config.userAgent.hasContact
   )
 
-  /** Sends the request. On a `dryRun` configuration a write fails with `IllegalStateException`
-    * before a permit is taken and nothing is sent, until Project 3 implements dry run.
+  /** The cookies of this wiki's endpoint, sent with every attempt. */
+  val cookies: Cell[F, CookieJar] = runtime.unsafeCell(CookieJar.forEndpoint(config.endpoint))
+
+  /** An OAuth 2 access token, sent as `Authorization: Bearer` with every attempt once set. */
+  val bearer: Cell[F, Option[String]] = runtime.unsafeCell(None)
+
+  /** Sends the request. A write with `paced = false` (the chunks of one upload) takes no write
+    * permit, does not wait for `writeInterval` and does not count as the last write; it still takes
+    * a main permit. For a read, `paced` changes nothing. On a `dryRun` configuration a write is
+    * passed to `config.onDryRun` and answered with `dryRunResponse`: nothing is encoded or sent, no
+    * permit is taken and no time passes.
     */
-  def run(request: ApiRequest): F[ApiResponse] =
+  def run(request: ApiRequest, paced: Boolean = true): F[ApiResponse] =
     monad.suspend {
       if request.write && config.dryRun then
-        monad.error(
-          new IllegalStateException(
-            s"dry run: the '${request.action}' write was NOT sent; writes are not sent before " +
-              "Project 3 implements the dry-run interpreter"
-          )
-        )
+        monad.map(monad.eval(config.onDryRun(request)))(_ => dryRunResponse(request))
       else
         val http = httpRequest(request, encode(request, config))
-        monad.flatMap(warnAboutContact) { _ =>
-          limiter.withPermit {
-            val response =
-              if request.write then
-                writeLimiter.withPermit(paced(attempts(http, request.action, write = true)))
-              else attempts(http, request.action, write = false)
-            monad.map(response) { r =>
-              r.warnings.foreach(config.onWarning)
-              r
-            }
+        def send: F[ApiResponse] = limiter.withPermit {
+          monad.map(attempts(http, request.action, request.write)) { r =>
+            r.warnings.foreach(config.onWarning)
+            r
           }
+        }
+        monad.flatMap(warnAboutContact) { _ =>
+          if request.write && paced then writeLimiter.withPermit(afterInterval(send)) else send
         }
     }
 
@@ -284,19 +328,29 @@ private[mediawiki4s] final class Pipeline[F[_]](
   ): Request[String] =
     val base = basicRequest.header("User-Agent", config.userAgent.value).response(asStringAlways)
     val post =
-      if request.write then base else base.header("Promise-Non-Write-API-Action", "true")
+      if request.write || SessionActions(request.action) then base
+      else base.header("Promise-Non-Write-API-Action", "true")
     transport(request, encoded) match
-      case Transport.Get           => base.get(config.endpoint.addParams(encoded*))
-      case Transport.PostForm      => post.body(encoded, "utf-8").post(config.endpoint)
+      case Transport.Get      => base.get(config.endpoint.addParams(encoded*))
+      case Transport.PostForm =>
+        post.body(encoded, "utf-8").post(config.endpoint).followRedirects(false)
       case Transport.PostMultipart =>
-        val text = encoded.map((name, value) => multipart(name, value))
+        val (token, others) = encoded.partition(_._1 == "token")
+        def text(pairs: Vector[(String, String)]) =
+          pairs.map((name, value) => multipart(name, value))
         val files = request.files.map { f =>
           multipart(f.name, f.bytes).fileName(f.fileName).contentType(f.contentType)
         }
-        post.multipartBody(text ++ files).post(config.endpoint)
+        post
+          .multipartBody(text(others) ++ files ++ text(token))
+          .post(config.endpoint)
+          .followRedirects(false)
 
-  /** Waits until `writeInterval` has passed since the previous write finished, then writes. */
-  private def paced(write: => F[ApiResponse]): F[ApiResponse] =
+  /** Waits until `writeInterval` has passed since the previous paced write finished, then writes,
+    * and records when this write finished, whether it succeeded or failed. A wait that fails ends
+    * here and records nothing.
+    */
+  private def afterInterval(write: => F[ApiResponse]): F[ApiResponse] =
     monad.flatMap(runtime.monotonic) { now =>
       monad.flatMap(lastWrite.get) { last =>
         val wait = last.fold(Duration.Zero)(_ + config.writeInterval - now)
@@ -332,17 +386,65 @@ private[mediawiki4s] final class Pipeline[F[_]](
       }
     }
 
-  /** One send. A failure of the transport or of the answer is returned for classification; an
+  /** One send with the session headers as they are now; the answer's cookies are stored before it
+    * is judged. A failure of the transport or of the answer is returned for classification; an
     * `Error` (such as a test's script mismatch) is not caught.
     */
   private def once(http: Request[String]): F[Either[Failure, ApiResponse]] =
-    monad.handleError(monad.map(backend.send(http))(outcome)) { case e: Exception =>
-      monad.unit(Left((e, None)))
+    monad.flatMap(withSession(http)) { request =>
+      val sent: F[Either[Failure, Response[String]]] =
+        monad.handleError(monad.map(backend.send(request))(Right(_))) { case e: Exception =>
+          monad.unit(Left((e, None)))
+        }
+      monad.flatMap(sent) {
+        case Left(failure)   => monad.unit(Left(failure))
+        case Right(response) =>
+          monad.map(storeCookies(response))(_ => outcome(response, http.options.followRedirects))
+      }
     }
 
-  private def outcome(response: Response[String]): Either[Failure, ApiResponse] =
+  private def withSession(http: Request[String]): F[Request[String]] =
+    monad.flatMap(cookies.get) { jar =>
+      monad.map(bearer.get) { token =>
+        val withCookies = http.header(HeaderNames.Cookie, jar.header(Instant.now()))
+        withCookies.header(HeaderNames.Authorization, token.map(t => s"Bearer $t"))
+      }
+    }
+
+  /** Stores the answer's `Set-Cookie` values, unless the HTTP client followed a redirect to another
+    * host. Without a redirect the answer is from the endpoint, whatever request metadata the
+    * backend attached to it.
+    */
+  private def storeCookies(response: Response[String]): F[Unit] =
+    val setCookie = response.headers(HeaderNames.SetCookie)
+    val elsewhere =
+      response.history.nonEmpty && lowerHost(response.request.uri) != lowerHost(config.endpoint)
+    if setCookie.isEmpty || elsewhere then monad.unit(())
+    else
+      val now = Instant.now()
+      cookies.modify(jar => (jar.updated(setCookie, now), ()))
+
+  private def lowerHost(uri: Uri): Option[String] = uri.host.map(_.toLowerCase(Locale.ROOT))
+
+  private def outcome(
+      response: Response[String],
+      followsRedirects: Boolean
+  ): Either[Failure, ApiResponse] =
     val now = Instant.now()
     val retryAfter = response.header("Retry-After")
-    decode(response.code.code, retryAfter, response.body, now).left.map { error =>
-      (error, retryAfter.flatMap(HttpError.parseRetryAfter(_, now)))
-    }
+    if response.isRedirect && !followsRedirects then
+      Left((HttpError(response.code.code, None, redirectNotFollowed(response)), None))
+    else
+      decode(response.code.code, retryAfter, response.body, now).left.map { error =>
+        (error, retryAfter.flatMap(HttpError.parseRetryAfter(_, now)))
+      }
+
+  /** Names only the host of `Location`: its path or query may carry a token. */
+  private def redirectNotFollowed(response: Response[String]): String =
+    val target = response.header(HeaderNames.Location) match
+      case None           => "no Location"
+      case Some(location) =>
+        Uri.parse(location.trim).toOption match
+          case None      => "an unreadable Location"
+          case Some(uri) => s"host ${uri.host.orElse(config.endpoint.host).getOrElse("")}"
+    s"redirect to $target not followed: a request with a body is never redirected"

@@ -1,0 +1,1 @@
+{"batchcomplete":true,"query":{"userinfo":{"id":1,"name":"ExampleAdmin","groups":["*","user","sysop"],"rights":["read","edit","upload","writeapi","apihighlimits"],"ratelimits":{"edit":{"user":{"hits":90,"seconds":60}}}}}}

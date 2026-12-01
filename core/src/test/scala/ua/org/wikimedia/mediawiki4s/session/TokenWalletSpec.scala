@@ -1,0 +1,195 @@
+package ua.org.wikimedia.mediawiki4s.session
+
+import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
+import java.util.concurrent.atomic.AtomicInteger
+import scala.concurrent.{Await, ExecutionContext, Future, Promise}
+import scala.concurrent.duration.*
+import scala.util.Failure
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
+import sttp.monad.{FutureMonad, IdentityMonad}
+import sttp.shared.Identity
+import ua.org.wikimedia.mediawiki4s.ApiError
+import ua.org.wikimedia.mediawiki4s.api.{ApiRuntime, Cell, Limiter}
+
+class TokenWalletSpec extends AnyFlatSpec with Matchers:
+
+  /** A wallet on `Identity` whose fetch records the types asked for and numbers the tokens. */
+  private final class Fixture(fail: Int => Option[Throwable] = _ => None):
+    var calls: Vector[String] = Vector.empty
+    val wallet: TokenWallet[Identity] = new TokenWallet[Identity](
+      tokenType => {
+        calls :+= tokenType
+        fail(calls.size).foreach(throw _)
+        s"$tokenType-${calls.size}+\\"
+      },
+      ApiRuntime.identityRuntime,
+      IdentityMonad
+    )
+
+  private def futureWallet(fetch: String => Future[String])(using
+      ExecutionContext
+  ): TokenWallet[Future] =
+    new TokenWallet[Future](fetch, ApiRuntime.futureRuntime, new FutureMonad())
+
+  /** Fails instead of hanging when the body deadlocks. */
+  private def within[A](body: => A): A =
+    Await.result(Future(body)(using ExecutionContext.global), 10.seconds)
+
+  "get" should "fetch lazily, once per type" in {
+    val fx = Fixture()
+    fx.calls shouldBe empty
+    fx.wallet.get("csrf") shouldBe "csrf-1+\\"
+    fx.wallet.get("csrf") shouldBe "csrf-1+\\"
+    fx.wallet.get("rollback") shouldBe "rollback-2+\\"
+    fx.calls shouldBe Vector("csrf", "rollback")
+  }
+
+  "invalidate" should "forget a token only while it is the stale one" in {
+    val fx = Fixture()
+    fx.wallet.get("csrf") shouldBe "csrf-1+\\"
+    fx.wallet.invalidate("csrf", "other+\\")
+    fx.wallet.get("csrf") shouldBe "csrf-1+\\"
+    fx.calls shouldBe Vector("csrf")
+    fx.wallet.invalidate("csrf", "csrf-1+\\")
+    fx.wallet.get("csrf") shouldBe "csrf-2+\\"
+    fx.wallet.invalidate("csrf", "csrf-1+\\")
+    fx.wallet.get("csrf") shouldBe "csrf-2+\\"
+    fx.calls shouldBe Vector("csrf", "csrf")
+  }
+
+  it should "leave other token types alone" in {
+    val fx = Fixture()
+    fx.wallet.get("csrf")
+    fx.wallet.get("rollback")
+    fx.wallet.invalidate("csrf", "csrf-1+\\")
+    fx.wallet.get("rollback") shouldBe "rollback-2+\\"
+    fx.calls shouldBe Vector("csrf", "rollback")
+  }
+
+  "clear" should "forget every token" in {
+    val fx = Fixture()
+    fx.wallet.get("csrf")
+    fx.wallet.get("rollback")
+    fx.wallet.clear
+    fx.wallet.get("csrf") shouldBe "csrf-3+\\"
+    fx.wallet.get("rollback") shouldBe "rollback-4+\\"
+    fx.calls shouldBe Vector("csrf", "rollback", "csrf", "rollback")
+  }
+
+  "get" should "not cache a failed fetch" in {
+    val boom = ApiError("readapidenied", "x")
+    val fx = Fixture(call => Option.when(call == 1)(boom))
+    the[ApiError] thrownBy fx.wallet.get("csrf") shouldBe boom
+    fx.wallet.get("csrf") shouldBe "csrf-2+\\"
+    fx.calls shouldBe Vector("csrf", "csrf")
+  }
+
+  it should "serve concurrent callers with one fetch" in {
+    // `parasitic` runs every step on the calling thread, so all eight callers are queued on the
+    // permit while the first one's fetch is pending, whatever the scheduling.
+    given ExecutionContext = ExecutionContext.parasitic
+    var fetchCount = 0
+    val token = Promise[String]()
+    val wallet = futureWallet { _ =>
+      fetchCount += 1
+      token.future
+    }
+    val results = Vector.fill(8)(wallet.get("csrf"))
+    fetchCount shouldBe 1
+    results.exists(_.isCompleted) shouldBe false
+    token.success("csrf-1+\\")
+    Await.result(Future.sequence(results), 10.seconds) shouldBe Vector.fill(8)("csrf-1+\\")
+    fetchCount shouldBe 1
+    Await.result(wallet.get("csrf"), 10.seconds) shouldBe "csrf-1+\\"
+    fetchCount shouldBe 1
+  }
+
+  it should "give a failed fetch to every caller waiting for it, and fetch again afterwards" in {
+    // `parasitic` runs every step on the calling thread, so all three callers are waiting for the
+    // one fetch before it fails, whatever the scheduling.
+    given ExecutionContext = ExecutionContext.parasitic
+    val boom = ApiError("readapidenied", "x")
+    var fetchCount = 0
+    val first = Promise[String]()
+    val wallet = futureWallet { _ =>
+      fetchCount += 1
+      if fetchCount == 1 then first.future else Future.successful(s"csrf-$fetchCount+\\")
+    }
+    val results = Vector.fill(3)(wallet.get("csrf"))
+    fetchCount shouldBe 1
+    results.exists(_.isCompleted) shouldBe false
+    first.failure(boom)
+    results.foreach { result =>
+      the[ApiError] thrownBy Await.result(result, 10.seconds) shouldBe boom
+    }
+    fetchCount shouldBe 1
+    Await.result(wallet.get("csrf"), 10.seconds) shouldBe "csrf-2+\\"
+    fetchCount shouldBe 2
+  }
+
+  it should "give a failed fetch to every waiting caller on Identity too" in {
+    // Each caller reads the cell before it asks for the permit; the fetch fails only once all of
+    // them have asked, so every caller saw the token absent before the failure was recorded.
+    val callers = 3
+    val asked = new CountDownLatch(callers)
+    val runtime = new ApiRuntime[Identity]:
+      private val underlying = ApiRuntime.identityRuntime
+      def sleep(duration: FiniteDuration): Identity[Unit] = underlying.sleep(duration)
+      def monotonic: Identity[FiniteDuration] = underlying.monotonic
+      def unsafeCell[A](initial: A): Cell[Identity, A] = underlying.unsafeCell(initial)
+      def loop[S, B](initial: S)(step: S => Identity[Either[S, B]]): Identity[B] =
+        underlying.loop(initial)(step)
+      def unsafeLimiter(permits: Int): Limiter[Identity] =
+        val limiter = underlying.unsafeLimiter(permits)
+        new Limiter[Identity]:
+          def withPermit[A](fa: => Identity[A]): Identity[A] =
+            asked.countDown()
+            limiter.withPermit(fa)
+    val boom = ApiError("readapidenied", "x")
+    val fetchCount = new AtomicInteger(0)
+    val wallet = new TokenWallet[Identity](
+      _ => {
+        fetchCount.incrementAndGet()
+        if !asked.await(10, TimeUnit.SECONDS) then fail("the callers never asked for the permit")
+        throw boom
+      },
+      runtime,
+      IdentityMonad
+    )
+    val pool = Executors.newFixedThreadPool(callers)
+    try
+      given ExecutionContext = ExecutionContext.fromExecutor(pool)
+      val results = Vector.fill(callers)(Future(wallet.get("csrf")))
+      results.foreach { result =>
+        Await.ready(result, 10.seconds).value shouldBe Some(Failure(boom))
+      }
+      fetchCount.get shouldBe 1
+    finally pool.shutdownNow()
+  }
+
+  "clear and invalidate" should "return at once when called from inside a fetch" in {
+    // The fetch runs inside the wallet's permit, as a re-login during a token fetch does.
+    var calls = 0
+    lazy val wallet: TokenWallet[Identity] = new TokenWallet[Identity](
+      tokenType => {
+        calls += 1
+        wallet.invalidate(tokenType, "csrf-0+\\")
+        wallet.clear
+        s"$tokenType-$calls+\\"
+      },
+      ApiRuntime.identityRuntime,
+      IdentityMonad
+    )
+    within(wallet.get("csrf")) shouldBe "csrf-1+\\"
+    within(wallet.get("csrf")) shouldBe "csrf-1+\\"
+    calls shouldBe 1
+  }
+
+  it should "return at once from inside a fetch on Future too" in {
+    given ExecutionContext = ExecutionContext.global
+    lazy val wallet: TokenWallet[Future] = futureWallet { tokenType =>
+      wallet.clear.flatMap(_ => wallet.invalidate(tokenType, "csrf-0+\\")).map(_ => "csrf-1+\\")
+    }
+    Await.result(wallet.get("csrf"), 10.seconds) shouldBe "csrf-1+\\"
+  }

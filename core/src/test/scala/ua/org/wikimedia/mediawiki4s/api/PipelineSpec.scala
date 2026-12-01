@@ -14,21 +14,13 @@ import ua.org.wikimedia.mediawiki4s.api.ParamValue.*
 import ua.org.wikimedia.mediawiki4s.testkit.*
 
 class PipelineSpec extends AnyFlatSpec with Matchers:
+  import PipelineTesting.*
 
-  private def fixture(steps: Step*)(
-      config: WikiConfig = TestWiki.config
-  ): (Pipeline[Identity], ScriptedBackend[Identity], VirtualTime[Identity]) =
-    val backend = ScriptedBackend.sync(steps*)
-    val time = VirtualTime[Identity]
-    (new Pipeline(config, backend, time), backend, time)
-
-  private val q = ApiRequest("query", "list" -> Single("allpages"))
-  private val ok = Reply.json("""{"batchcomplete":true}""")
-  private def qStep(reply: Reply): Step = Step.api("action" -> "query", "list" -> "allpages")(reply)
   private def fx(directory: String, name: String) = TestFixtures.loadFixture(directory, name)
 
   /** Records the permits of each limiter built and every permit taken; `events` records each
-    * permit's enter and exit and each sleep, in order.
+    * permit's enter and exit, labelled with its limiter's number of permits, and each sleep, in
+    * order.
     */
   private final class CountingRuntime(underlying: ApiRuntime[Identity])
       extends ApiRuntime[Identity]:
@@ -47,13 +39,25 @@ class PipelineSpec extends AnyFlatSpec with Matchers:
         def withPermit[A](fa: => Identity[A]): Identity[A] =
           permitsTaken += 1
           limiter.withPermit {
-            events += "enter"
+            events += s"enter/$permits"
             val result = fa
-            events += "exit"
+            events += s"exit/$permits"
             result
           }
     def loop[S, B](initial: S)(step: S => Identity[Either[S, B]]): Identity[B] =
       underlying.loop(initial)(step)
+
+  /** Passes requests to `scripted` and records each send in the runtime's events. */
+  private def sending(scripted: ScriptedBackend[Identity], runtime: CountingRuntime) =
+    new Backend[Identity]:
+      val monad: MonadError[Identity] = scripted.monad
+      def send[T](request: GenericRequest[T, Any & Effect[Identity]]): Response[T] =
+        runtime.events += "send"
+        scripted.send(request)
+      def close(): Unit = ()
+
+  private val w = ApiRequest("purge", Vector("titles" -> Multi(Seq("A"))), write = true)
+  private val wStep = Step.api("action" -> "purge", "titles" -> "A")(ok)
 
   "run" should "send a read as GET with the User-Agent and the fixed parameters" in {
     val (pipeline, backend, _) =
@@ -235,38 +239,238 @@ class PipelineSpec extends AnyFlatSpec with Matchers:
     backend.assertExhausted()
   }
 
-  it should "refuse a write on a dry-run configuration before a permit, sending nothing" in {
-    val backend = ScriptedBackend.sync(qStep(ok))
-    val time = VirtualTime[Identity]
-    val runtime = new CountingRuntime(time)
-    val pipeline = new Pipeline(TestWiki.config.copy(dryRun = true), backend, runtime)
-    val e = intercept[IllegalStateException](pipeline.run(ApiRequest("purge", write = true)))
-    e.getMessage should include("not sent")
-    (backend.sent, time.slept, runtime.permitsTaken) shouldBe (Vector.empty, Vector.empty, 0)
-    pipeline.run(q).batchComplete shouldBe true
+  it should "not send a write in a dry run, report it and let reads through" in {
+    val seen = ListBuffer.empty[ApiRequest]
+    val (pipeline, backend, time) =
+      fixture(qStep(ok))(TestWiki.config.copy(dryRun = true, onDryRun = seen += _))
+    val r = pipeline.run(
+      ApiRequest("edit", Vector("title" -> Single("A")), write = true, token = Some("csrf"))
+    )
+    Pipeline.isDryRun(r) shouldBe true
+    r.body(Pipeline.DryRunKey)("action").str shouldBe "edit"
+    seen.map(_.action) shouldBe List("edit")
+    backend.sent shouldBe empty
+    time.slept shouldBe empty
+    Pipeline.isDryRun(pipeline.run(q)) shouldBe false
+    backend.sent should have size 1
     backend.assertExhausted()
   }
 
-  it should "fail a dry-run write inside Future, not when called" in {
+  it should "take no permit for a dry-run write, paced or not" in {
+    val backend = ScriptedBackend.sync()
+    val runtime = new CountingRuntime(VirtualTime[Identity])
+    val config = TestWiki.config.copy(dryRun = true, onDryRun = _ => ())
+    val pipeline = new Pipeline(config, backend, runtime)
+    Pipeline.isDryRun(pipeline.run(w)) shouldBe true
+    Pipeline.isDryRun(pipeline.run(w, paced = false)) shouldBe true
+    (runtime.permitsTaken, runtime.events.toList) shouldBe (0, Nil)
+    backend.assertExhausted()
+  }
+
+  it should "answer a dry-run write inside Future, not when called, sending nothing" in {
     given ExecutionContext = ExecutionContext.global
+    val seen = new java.util.concurrent.ConcurrentLinkedQueue[ApiRequest]()
     val backend = ScriptedBackend.future()
-    val pipeline = new Pipeline(TestWiki.config.copy(dryRun = true), backend, VirtualTime[Future])
-    val result = pipeline.run(ApiRequest("purge", write = true))
-    intercept[IllegalStateException](Await.result(result, 5.seconds))
-    backend.sent shouldBe empty
+    val time = new GatedTime
+    val config = TestWiki.config.copy(dryRun = true, onDryRun = seen.add(_))
+    val r = Await.result(new Pipeline(config, backend, time).run(w), 5.seconds)
+    Pipeline.isDryRun(r) shouldBe true
+    seen.toArray.toList shouldBe List(w)
+    (backend.sent, time.sleeping) shouldBe (Vector.empty, Vector.empty)
+
+    val refusing = config.copy(onDryRun = _ => throw new IllegalStateException("refused"))
+    val failed = new Pipeline(refusing, backend, time).run(w)
+    intercept[IllegalStateException](Await.result(failed, 5.seconds)).getMessage shouldBe "refused"
+    backend.assertExhausted()
   }
 
   it should "send and wait for a retry inside the permit" in {
     val scripted = ScriptedBackend.sync(qStep(Reply.status(429)), qStep(ok))
     val runtime = new CountingRuntime(VirtualTime[Identity])
-    val backend = new Backend[Identity]:
-      val monad: MonadError[Identity] = scripted.monad
-      def send[T](request: GenericRequest[T, Any & Effect[Identity]]): Response[T] =
-        runtime.events += "send"
-        scripted.send(request)
-      def close(): Unit = ()
-    new Pipeline(TestWiki.config, backend, runtime).run(q).batchComplete shouldBe true
-    runtime.events.toList shouldBe List("enter", "send", "sleep", "send", "exit")
+    new Pipeline(TestWiki.config, sending(scripted, runtime), runtime)
+      .run(q)
+      .batchComplete shouldBe true
+    runtime.events.toList shouldBe List("enter/1", "send", "sleep", "send", "exit/1")
+  }
+
+  it should "hold the main permit around a write's sends and retry waits, not its pacing wait" in {
+    val scripted = ScriptedBackend.sync(
+      wStep,
+      Step.api("action" -> "purge", "titles" -> "A")(Reply.status(429)),
+      wStep,
+      wStep
+    )
+    val runtime = new CountingRuntime(VirtualTime[Identity])
+    val config = TestWiki.config.copy(maxConcurrent = 2)
+    val pipeline = new Pipeline(config, sending(scripted, runtime), runtime)
+    pipeline.run(w)
+    runtime.events.clear()
+    pipeline.run(w).batchComplete shouldBe true
+    runtime.events.toList shouldBe
+      List("enter/1", "sleep", "enter/2", "send", "sleep", "send", "exit/2", "exit/1")
+    runtime.events.clear()
+    pipeline.run(w, paced = false).batchComplete shouldBe true
+    runtime.events.toList shouldBe List("enter/2", "send", "exit/2")
+    scripted.assertExhausted()
+  }
+
+  it should "send a read while a paced write waits for its interval, with one main permit" in {
+    given ExecutionContext = ExecutionContext.global
+    val backend = ScriptedBackend.future(wStep, qStep(ok), wStep)
+    val time = new GatedTime
+    val pipeline = new Pipeline(TestWiki.config, backend, time)
+    Await.result(pipeline.run(w), 5.seconds).batchComplete shouldBe true
+    val write = pipeline.run(w)
+    time.nextSleep() shouldBe 10.seconds
+    Await.result(pipeline.run(q), 5.seconds).batchComplete shouldBe true
+    backend.sent.map(_.params("action")) shouldBe Vector("purge", "query")
+    write.isCompleted shouldBe false
+    time.wake()
+    Await.result(write, 5.seconds).batchComplete shouldBe true
+    backend.sent.map(_.params("action")) shouldBe Vector("purge", "query", "purge")
+    backend.assertExhausted()
+  }
+
+  it should "space two paced writes by writeInterval and never send them at once" in {
+    given ExecutionContext = ExecutionContext.global
+    val scripted = ScriptedBackend.future(wStep, wStep)
+    val backend = new Held(scripted)
+    val firstAnswer = backend.hold(1)
+    val time = new GatedTime
+    val pipeline = new Pipeline(TestWiki.config, backend, time)
+    val first = pipeline.run(w)
+    backend.nextSend() shouldBe 1
+    val second = pipeline.run(w)
+    firstAnswer.success(())
+    Await.result(first, 5.seconds).batchComplete shouldBe true
+    time.nextSleep() shouldBe 10.seconds
+    (scripted.sent.size, second.isCompleted) shouldBe (1, false)
+    time.wake()
+    Await.result(second, 5.seconds).batchComplete shouldBe true
+    backend.nextSend() shouldBe 2
+    scripted.assertExhausted()
+  }
+
+  it should "release the write permit when the pacing wait fails, leaving the last write as is" in {
+    given ExecutionContext = ExecutionContext.global
+    val backend = ScriptedBackend.future(wStep, wStep)
+    val time = new GatedTime
+    val pipeline = new Pipeline(TestWiki.config, backend, time)
+    Await.result(pipeline.run(w), 5.seconds).batchComplete shouldBe true
+    val cancelled = pipeline.run(w)
+    time.nextSleep() shouldBe 10.seconds
+    time.failSleep(new IllegalStateException("cancelled"))
+    intercept[IllegalStateException](Await.result(cancelled, 5.seconds))
+    val next = pipeline.run(w)
+    time.nextSleep() shouldBe 10.seconds
+    time.wake()
+    Await.result(next, 5.seconds).batchComplete shouldBe true
+    backend.sent should have size 2
+    backend.assertExhausted()
+  }
+
+  it should "count a failed paced write as the last write" in {
+    val (pipeline, backend, time) =
+      fixture(Step.api("action" -> "purge", "titles" -> "A")(Reply.status(503)), wStep)()
+    intercept[HttpError](pipeline.run(w)).status shouldBe 503
+    pipeline.run(w).batchComplete shouldBe true
+    time.slept shouldBe Vector(10.seconds)
+    backend.assertExhausted()
+  }
+
+  it should "not space unpaced writes, and space the next paced one from the last paced one" in {
+    val (pipeline, backend, time) = fixture(wStep, wStep, wStep, wStep)()
+    pipeline.run(w)
+    pipeline.run(w, paced = false)
+    pipeline.run(w, paced = false)
+    pipeline.run(w)
+    time.slept shouldBe Vector(10.seconds)
+    backend.assertExhausted()
+  }
+
+  it should "not promise a non-write for login, clientlogin and logout" in {
+    Pipeline.SessionActions.foreach { a =>
+      val (pipeline, backend, _) = fixture(Step.api("action" -> a)(ok))()
+      pipeline.run(ApiRequest(a, post = true))
+      val sent = backend.sent.head
+      sent.method shouldBe "POST"
+      sent.headers.get("promise-non-write-api-action") shouldBe None
+      backend.assertExhausted()
+    }
+  }
+
+  it should "send the token last: after the fixed parameters in a form, after the file part" in {
+    val token = "t+\\"
+    val file = FilePart("file", "Example.png", "image/png", Array[Byte](1, 2))
+    val edit = ApiRequest(
+      "edit",
+      Vector("token" -> Single(token), "title" -> Single("A")),
+      write = true,
+      token = Some("csrf")
+    )
+    val upload = ApiRequest(
+      "upload",
+      Vector("token" -> Single(token), "filename" -> Single("Example.png")),
+      files = Vector(file),
+      write = true,
+      token = Some("csrf")
+    )
+    val scripted = ScriptedBackend.sync(
+      Step.api("action" -> "edit", "title" -> "A", "token" -> token, "maxlag" -> "5")(ok),
+      Step
+        .api("action" -> "upload", "filename" -> "Example.png", "token" -> token, "maxlag" -> "5")(
+          ok
+        )
+    )
+    val backend = new Capturing(scripted)
+    val pipeline =
+      new Pipeline(TestWiki.config.copy(maxLag = Some(5)), backend, VirtualTime[Identity])
+    pipeline.run(edit)
+    pipeline.run(upload)
+    val fixed = Vector("format", "formatversion", "errorformat", "maxlag")
+    backend.requests(0).body match
+      case sttp.client4.StringBody(body, _, _) =>
+        body
+          .split('&')
+          .toVector
+          .map(p =>
+            java.net.URLDecoder.decode(p.takeWhile(_ != '='), "UTF-8")
+          ) shouldBe ("action" +: "title" +: fixed :+ "token")
+      case other => fail(s"not a form body: $other")
+    backend.requests(1).body match
+      case sttp.client4.BasicMultipartBody(parts) =>
+        parts.map(_.name).toVector shouldBe ("action" +: "filename" +: fixed) ++ Vector(
+          "file",
+          "token"
+        )
+      case other => fail(s"not a multipart body: $other")
+    scripted.assertExhausted()
+  }
+
+  "logDryRun" should "be the default and not throw" in {
+    val config = WikiConfig.forHost("example.org")
+    config.onDryRun shouldBe theSameInstanceAs(WikiConfig.logDryRun)
+    config.onDryRun(w)
+  }
+
+  "dryRunNotice" should "name the action and the parameter names, never a value" in {
+    val request = ApiRequest(
+      "edit",
+      Vector(
+        "title" -> Single("Secret_Title_42"),
+        "text" -> Single("not-a-real-password"),
+        "token" -> Single("csrf-1+\\")
+      ),
+      files = Vector(FilePart("file", "Secret_File.png", "image/png", Array[Byte](1))),
+      write = true,
+      token = Some("csrf")
+    )
+    val notice = WikiConfig.dryRunNotice(request)
+    notice should (include("edit") and include("title") and include("text") and include("token"))
+    notice should include("file")
+    Seq("Secret_Title_42", "not-a-real-password", "csrf-1", "Secret_File").foreach(
+      notice should not include _
+    )
   }
 
   it should "wait only for the remainder of writeInterval since the previous write" in {
