@@ -30,8 +30,9 @@ final case class UploadOptions(
 /** Response tier: fixed (`model.UploadResult`). Every request is a write with a csrf token: a whole
   * file ([[file]]), one chunk of a file going to the stash ([[chunk]]), or the publication of a
   * stashed file ([[publish]]). Warnings are values, never failures. Inside `F`, before anything is
-  * sent, each refuses params that carry a file part of their own (`UploadParams.file`, `chunk`) or
-  * set `async` or `checkstatus`, and [[file]] and [[chunk]] refuse params without a `filename`.
+  * sent, each refuses params without a `filename`, params that carry a file part of their own
+  * (`UploadParams.file`, `chunk`) and params that set `async` or `checkstatus`; [[file]] and
+  * [[publish]] also refuse `stash`, which [[chunk]] needs.
   */
 object Upload:
 
@@ -91,7 +92,11 @@ object Upload:
     * params' `filename`.
     */
   def file(params: UploadParams, bytes: Array[Byte], contentType: String): ApiCall[UploadResult] =
-    published(params, () => Vector(FilePart("file", filename(params), contentType, bytes)))
+    published(
+      params,
+      PartNamed,
+      () => Vector(FilePart("file", partName(params), contentType, bytes))
+    )
 
   /** Sends one chunk, the file part `chunk`; `params` carry `stash`, `filesize`, `offset` and,
     * after the first chunk, the `filekey` of the previous answer.
@@ -101,7 +106,7 @@ object Upload:
       def request: ApiRequest =
         write(
           params,
-          () => Vector(FilePart("chunk", filename(params), "application/octet-stream", bytes))
+          () => Vector(FilePart("chunk", partName(params), "application/octet-stream", bytes))
         )
 
       def decode(response: ApiResponse): ChunkResult =
@@ -116,14 +121,27 @@ object Upload:
             case other     => unexpected(other)
 
   /** Publishes the stashed file that `params`' `filekey` names; no file part. */
-  def publish(params: UploadParams): ApiCall[UploadResult] = published(params, () => Vector.empty)
+  def publish(params: UploadParams): ApiCall[UploadResult] =
+    published(params, "the wiki refuses an upload without one", () => Vector.empty)
 
+  /** The requests of [[file]] and [[publish]]; params without a `filename` fail with `unnamed` as
+    * the reason.
+    */
   private def published(
       params: UploadParams,
+      unnamed: String,
       files: () => Vector[FilePart]
   ): ApiCall[UploadResult] =
     new ApiCall[UploadResult]:
-      def request: ApiRequest = write(params, files)
+      def request: ApiRequest =
+        filename(params, unnamed)
+        if params.contains(Stash) then
+          throw IllegalArgumentException(
+            s"$Stash is set: the wiki would only stash the file and answer without its name, so " +
+              s"the outcome could not be read; upload without $Stash, or in chunks with " +
+              "wiki.pages.upload"
+          )
+        write(params, files)
 
       def decode(response: ApiResponse): UploadResult =
         if response.isDryRun then UploadResult.DryRun(request)
@@ -150,6 +168,11 @@ object Upload:
   /** Parameters the binding refuses: it cannot read the queued answer they ask for. */
   private val Queued: Seq[String] = Seq("async", "checkstatus")
 
+  /** Stashes the file only: the params of [[chunk]] carry it; [[file]] and [[publish]] refuse it,
+    * because the answer would name no file.
+    */
+  private val Stash = "stash"
+
   /** The request of `params` with exactly `files` as its file parts; read inside `F`, where it
     * fails with `IllegalArgumentException`, sending nothing, for params that carry a file part of
     * their own (`UploadParams.file`, `chunk`: the binding sends its own) or set `async` or
@@ -171,13 +194,16 @@ object Upload:
     }
     params.toRequest.copy(files = files())
 
-  /** The target file name, which also names the file part; `IllegalArgumentException` when the
-    * params set none.
-    */
-  private def filename(params: UploadParams): String =
+  private val PartNamed = "the file part is named after it"
+
+  /** The target file name, which also names the file part. */
+  private def partName(params: UploadParams): String = filename(params, PartNamed)
+
+  /** The target file name; `IllegalArgumentException` giving `reason` when the params set none. */
+  private def filename(params: UploadParams, reason: String): String =
     params.get("filename").collect { case Single(name) => name }.getOrElse {
       throw IllegalArgumentException(
-        "filename is not set: the file part is named after it; set UploadParams().filename(...)"
+        s"filename is not set: $reason; set UploadParams().filename(...)"
       )
     }
 

@@ -1,14 +1,17 @@
 package ua.org.wikimedia.mediawiki4s.modules
 
 import ua.org.wikimedia.mediawiki4s.query.{Fields, Gate, PropModule, RowOf}
-import ua.org.wikimedia.mediawiki4s.query.Fields.{optional, required}
+import ua.org.wikimedia.mediawiki4s.query.Fields.{computed, optional, required}
 
 import BindingSupport.{SelectedRows, propParameter, sized}
 
 /** The parameters of `prop=langlinks`, generated from the snapshot.
   * https://www.mediawiki.org/wiki/API:Langlinks
   *
-  * `llprop` comes from the selected fields: a `prop` set here is replaced by them.
+  * `llprop` comes from the selected fields; a `prop` set here is not sent and does not change what
+  * the selection asks for. It does one thing: a value it names that the stock metadata lacks (an
+  * extension's) is accepted in the selection, which otherwise refuses a value the metadata does not
+  * list (`BindingSupport.propParameter`).
   */
 export generated.LangLinksParams
 
@@ -28,13 +31,17 @@ object LangLinks:
   val url: Fields["url" *: EmptyTuple, Option[String] *: EmptyTuple] =
     optional[String]("url", Gate.anyOf("url"))
 
-  /** `llprop=langname`: the language's name in `inlanguagecode`. */
-  val langname: Fields["langname" *: EmptyTuple, String *: EmptyTuple] =
-    required[String]("langname", Gate.anyOf("langname"))
+  /** `llprop=langname`: the language's name in `inlanguagecode`; `None` for a language code the
+    * wiki has no name for, for which MediaWiki sends the empty string.
+    */
+  val langname: Fields["langname" *: EmptyTuple, Option[String] *: EmptyTuple] =
+    computed("langname", Gate.anyOf("langname"))(nonEmptyText("langname"))
 
-  /** `llprop=autonym`: the language's name in itself. */
-  val autonym: Fields["autonym" *: EmptyTuple, String *: EmptyTuple] =
-    required[String]("autonym", Gate.anyOf("autonym"))
+  /** `llprop=autonym`: the language's name in itself; `None` for a language code the wiki has no
+    * name for, for which MediaWiki sends the empty string.
+    */
+  val autonym: Fields["autonym" *: EmptyTuple, Option[String] *: EmptyTuple] =
+    computed("autonym", Gate.anyOf("autonym"))(nonEmptyText("autonym"))
 
   val default: link.type = link
 
@@ -62,3 +69,10 @@ object LangLinks:
       () =>
         propParameter(LangLinksParams.meta, fields, sized(LangLinksParams.meta, params.toParams))
     )
+
+  /** The text under `key`: `None` for an absent or `null` key and for the empty string. */
+  private def nonEmptyText(key: String)(row: ujson.Obj): Option[String] =
+    row.value.get(key) match
+      case None | Some(ujson.Null) => None
+      case Some(ujson.Str(text))   => Option.when(text.nonEmpty)(text)
+      case Some(other) => throw IllegalArgumentException(s"$key is not a string: $other")

@@ -8,7 +8,10 @@ import java.time.Instant
 /** The parameters of `list=usercontribs`, generated from the snapshot.
   * https://www.mediawiki.org/wiki/API:Usercontribs
   *
-  * `ucprop` comes from the selected fields: a `prop` set here is replaced by them.
+  * `ucprop` comes from the selected fields; a `prop` set here is not sent and does not change what
+  * the selection asks for. It does one thing: a value it names that the stock metadata lacks (an
+  * extension's) is accepted in the selection, which otherwise refuses a value the metadata does not
+  * list (`BindingSupport.propParameter`).
   */
 export generated.UserContribsParams
 
@@ -23,9 +26,11 @@ export generated.UserContribsParams
   */
 object UserContribs:
 
-  /** Always sent: the user's id and name. */
-  val user: Fields["userid" *: "user" *: EmptyTuple, Long *: String *: EmptyTuple] =
-    required[Long]("userid", Gate.Always) ++ required[String]("user", Gate.Always)
+  /** Always sent: the user's id and name; `userid` is `None` for an unregistered (IP) contributor,
+    * for whom MediaWiki sends 0.
+    */
+  val user: Fields["userid" *: "user" *: EmptyTuple, Option[Long] *: String *: EmptyTuple] =
+    optionalId("userid", Gate.Always) ++ required[String]("user", Gate.Always)
 
   /** `ucprop=ids`: the page and revision ids; `parentid` is `None` for a page creation (0). */
   val ids: Fields[

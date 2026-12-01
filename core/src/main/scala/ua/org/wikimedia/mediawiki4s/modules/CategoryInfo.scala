@@ -10,7 +10,8 @@ import ua.org.wikimedia.mediawiki4s.query.PropModule
 export generated.CategoryInfoParams
 
 /** Response tier: fixed ([[model.CategoryInfo]]). `None` for a page that is not a category with
-  * members. https://www.mediawiki.org/wiki/API:Categoryinfo
+  * members; a malformed `categoryinfo` fails naming the key.
+  * https://www.mediawiki.org/wiki/API:Categoryinfo
   */
 object CategoryInfo:
 
@@ -29,7 +30,8 @@ object CategoryInfo:
     def decode(page: ujson.Obj): Option[model.CategoryInfo] =
       page.value.get("categoryinfo") match
         case None | Some(ujson.Null) => None
-        case Some(value)             => Some(upickle.default.read[model.CategoryInfo](value))
+        case Some(value)             =>
+          Some(BindingSupport.readObject[model.CategoryInfo]("categoryinfo", value))
 
     def merge(
         earlier: Option[model.CategoryInfo],

@@ -15,7 +15,10 @@ import BindingSupport.{SelectedRows, propParameter, sized}
 /** The parameters of `prop=imageinfo`, generated from the snapshot.
   * https://www.mediawiki.org/wiki/API:Imageinfo
   *
-  * `iiprop` comes from the selected fields: a `prop` set here is replaced by them.
+  * `iiprop` comes from the selected fields; a `prop` set here is not sent and does not change what
+  * the selection asks for. It does one thing: a value it names that the stock metadata lacks (an
+  * extension's) is accepted in the selection, which otherwise refuses a value the metadata does not
+  * list (`BindingSupport.propParameter`).
   */
 export generated.ImageInfoParams
 
@@ -222,15 +225,21 @@ object ImageInfo:
     }
 
   /** `iiprop` from the fields; the other parameters are the params' own. A thumbnail width or
-    * height below 1 (`ImageInfoParams.urlwidth`, `urlheight`) fails with `IllegalArgumentException`
+    * height (`ImageInfoParams.urlwidth`, `urlheight`, or either set through `param` in any value
+    * form) that is not one whole number, or is below 1, fails with `IllegalArgumentException`
     * inside `F`, before anything is sent.
     */
   private def wire(
       fields: Fields[?, ?],
       params: Vector[(String, ParamValue)]
   ): Vector[(String, ParamValue)] =
-    for
-      case (name @ ("iiurlwidth" | "iiurlheight"), Single(value)) <- params
-      pixels <- value.toLongOption
-    do require(pixels >= 1, s"$name must be at least 1: $pixels")
+    for case (name @ ("iiurlwidth" | "iiurlheight"), value) <- params do
+      val pixels = value match
+        case Single(text)               => text.toLongOption
+        case Multi(Seq(text))           => text.toLongOption
+        case Multi(_) | ParamValue.Flag => None
+      pixels match
+        case Some(n) => require(n >= 1, s"$name must be at least 1: $n")
+        case None    =>
+          throw IllegalArgumentException(s"$name must be one whole number of pixels, not $value")
     propParameter(ImageInfoParams.meta, fields, params)

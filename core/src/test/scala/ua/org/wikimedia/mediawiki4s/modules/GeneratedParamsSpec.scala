@@ -9,6 +9,8 @@ import ua.org.wikimedia.mediawiki4s.modules.CoreSnapshot.generatedPaths
 import ua.org.wikimedia.mediawiki4s.modules.generated.{ModuleRegistry, ModuleRegistryExamples}
 import ua.org.wikimedia.mediawiki4s.testkit.ParamInfoOracle
 
+import scala.jdk.CollectionConverters.*
+
 /** Every generated class, checked against the snapshot it was generated from. */
 class GeneratedParamsSpec extends AnyFlatSpec with Matchers:
 
@@ -131,6 +133,118 @@ class GeneratedParamsSpec extends AnyFlatSpec with Matchers:
     val logout = generated.LogoutParams.meta.request(Vector("token" -> Single("x")))
     logout.write shouldBe false
     logout.token shouldBe None
+  }
+
+  /** Every action whose request is a write, with the token type its `toRequest` carries. Kept by
+    * hand on purpose: a write is paced, skipped under dry run and needs a login, and the session
+    * fills the token, so a snapshot refresh that flips `writerights` or drops a token type changes
+    * what the library does without changing a line of hand-written code. Such a refresh must edit
+    * this list in a reviewed commit. The session actions (`login`, `clientlogin`, `logout`), which
+    * paraminfo also marks as needing write rights, are not writes to the pipeline.
+    */
+  private val WriteActions: Map[String, Option[String]] = Map(
+    "acquiretempusername" -> None,
+    "block" -> Some("csrf"),
+    "changeauthenticationdata" -> None,
+    "changecontentmodel" -> Some("csrf"),
+    "clearhasmsg" -> None,
+    "createaccount" -> None,
+    "delete" -> Some("csrf"),
+    "edit" -> Some("csrf"),
+    "emailuser" -> Some("csrf"),
+    "filerevert" -> Some("csrf"),
+    "imagerotate" -> Some("csrf"),
+    "import" -> Some("csrf"),
+    "linkaccount" -> None,
+    "managetags" -> Some("csrf"),
+    "mergehistory" -> Some("csrf"),
+    "move" -> Some("csrf"),
+    "options" -> Some("csrf"),
+    "patrol" -> Some("patrol"),
+    "protect" -> Some("csrf"),
+    "purge" -> None,
+    "removeauthenticationdata" -> Some("csrf"),
+    "resetpassword" -> Some("csrf"),
+    "revisiondelete" -> Some("csrf"),
+    "rollback" -> Some("rollback"),
+    "setnotificationtimestamp" -> Some("csrf"),
+    "setpagelanguage" -> Some("csrf"),
+    "tag" -> Some("csrf"),
+    "unblock" -> Some("csrf"),
+    "undelete" -> Some("csrf"),
+    "unlinkaccount" -> Some("csrf"),
+    "upload" -> Some("csrf"),
+    "userrights" -> Some("userrights"),
+    "watch" -> Some("watch")
+  )
+
+  it should "make exactly the hand-kept actions writes, each with its token type" in {
+    val writes = ModuleRegistryExamples.all.flatMap { example =>
+      example.request().filter(_.write).map(r => example.path -> r.token)
+    }
+    writes.toMap shouldBe WriteActions
+    writes.size shouldBe WriteActions.size
+  }
+
+  /** The generated companions of the core set, read from the class files of the generated package,
+    * with their metadata and the number of arguments their widest `apply` takes.
+    */
+  private lazy val companions: Vector[(ModuleMeta, Int)] =
+    val pkg = "ua.org.wikimedia.mediawiki4s.modules.generated"
+    val dir = java.nio.file.Path
+      .of(classOf[generated.LogoutParams].getResource("LogoutParams.class").toURI)
+      .getParent
+    val stream = java.nio.file.Files.list(dir)
+    val names =
+      try stream.iterator().asScala.map(_.getFileName.toString).toVector
+      finally stream.close()
+    names.filter(_.matches("[A-Za-z0-9]+Params\\$\\.class")).sorted.map { file =>
+      val cls = Class.forName(s"$pkg.${file.stripSuffix(".class")}")
+      val companion = cls.getField("MODULE$").get(null)
+      val meta = cls.getMethod("meta").invoke(companion).asInstanceOf[ModuleMeta]
+      meta -> cls.getMethods.filter(_.getName == "apply").map(_.getParameterCount).max
+    }
+
+  /** A required parameter that is an argument of `apply` unless the session fills it. */
+  private def argumentKind(p: ParamMeta): Boolean =
+    p.required && !p.templated && !Set("boolean", "limit", "upload")(p.typeName)
+
+  "a session action" should "take its token as the caller gives it, never from the session" in {
+    val logout = generated.LogoutParams("x")
+    logout.toParams shouldBe Vector("token" -> Single("x"))
+    logout.toRequest.token shouldBe None
+    logout.toRequest.write shouldBe false
+    CoreSnapshot.info("logout").parameters.find(_.name == "token").map(_.required) shouldBe
+      Some(true)
+    generated.LogoutParams.meta.parameters.map(p => (p.wireName, p.required)) shouldBe
+      Vector("token" -> true)
+  }
+
+  /** The generator keeps its own copy of `Pipeline.SessionActions` (`ApiModel.SessionActions` in
+    * `codegen`, which does not depend on `core`): it gives the token of a session action no
+    * session-filled role, so a required one is an argument of `apply`, while the required token of
+    * any other action is left out of `apply` for the session to fill. A name the two sets do not
+    * share shows here as an `apply` of the wrong width.
+    */
+  it should "be exactly the actions whose required token parameter apply takes" in {
+    companions.size shouldBe ModuleRegistry.modules.size
+    val tokened = companions.filter { (m, _) =>
+      m.group == ModuleGroup.Action &&
+      CoreSnapshot
+        .info(m.path)
+        .parameters
+        .exists(p => m.prefix + p.name == "token" && p.tokentype.isDefined)
+    }
+    tokened.map(_._1.name) should contain allOf ("logout", "edit", "upload")
+    tokened.foreach { (m, width) =>
+      val token = m.parameters.find(_.wireName == "token").get
+      withClue(m.path) {
+        // an optional token is a setter either way: only a required one shows the role
+        token.required shouldBe true
+        val arguments = m.parameters.count(argumentKind)
+        width shouldBe (if sessionActions(m.name) then arguments else arguments - 1)
+      }
+    }
   }
 
   /** Redaction and the forced POST of the pipeline go by parameter name (`ApiRequest.isSecret`),

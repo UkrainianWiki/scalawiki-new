@@ -125,6 +125,33 @@ class UploadSpec extends AnyFlatSpec with Matchers:
     refusal(Upload.chunk(unnamed.stash(), bytes)) should startWith("filename is not set: ")
   }
 
+  it should "refuse a publication without a filename, which the wiki refuses too" in {
+    refusal(Upload.publish(UploadParams().filekey("k"))) shouldBe
+      "filename is not set: the wiki refuses an upload without one; set " +
+      "UploadParams().filename(...)"
+  }
+
+  /** What a stash-only upload (`stash`) answers: the file key, no file name. */
+  private val stashOnly =
+    response("""{"upload":{"result":"Success","filekey":"abc123.png","sessionkey":"abc123.png"}}""")
+
+  it should "not read a stash-only answer as an uploaded file" in {
+    val thrown = the[DecodeError] thrownBy
+      Upload.file(p.stash(), bytes, "image/png").decode(stashOnly)
+    thrown.getMessage should include("filename")
+    the[DecodeError] thrownBy Upload.publish(p.filekey("k").stash()).decode(stashOnly)
+  }
+
+  it should "refuse stash in a whole file and a publication, whose stash-only answer it cannot read" in {
+    refusal(Upload.file(p.stash(), bytes, "image/png")) shouldBe
+      "stash is set: the wiki would only stash the file and answer without its name, so the " +
+      "outcome could not be read; upload without stash, or in chunks with wiki.pages.upload"
+    refusal(Upload.publish(p.filekey("k").stash())) should startWith("stash is set: ")
+    Upload.chunk(p.stash(), bytes).request.params should contain("stash" -> Flag)
+    Upload.file(p.stash().stash(false), bytes, "image/png").request.params.map(_._1) should
+      not contain "stash"
+  }
+
   it should "show a file part's name and size, never its bytes" in {
     val secret = "not-a-real-secret".getBytes("UTF-8")
     val shown = Upload.file(p, secret, "text/plain").request.toString

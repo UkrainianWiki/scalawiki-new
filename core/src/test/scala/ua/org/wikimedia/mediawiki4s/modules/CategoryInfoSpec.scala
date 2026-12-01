@@ -54,6 +54,18 @@ class CategoryInfoSpec extends AnyFlatSpec with Matchers:
       Some(model.CategoryInfo(2, 1, 0, 1, true))
   }
 
+  it should "fail naming the key and the reader's reason for a malformed categoryinfo" in {
+    val module = CategoryInfo()
+    val mistyped = the[IllegalArgumentException] thrownBy module.decode(
+      ujson.Obj("categoryinfo" -> ujson.Obj("size" -> "two", "pages" -> 1, "files" -> 0))
+    )
+    mistyped.getMessage should (startWith("categoryinfo: ") and include("size"))
+    mistyped.getMessage should include("\"two\"")
+    val notAnObject =
+      the[IllegalArgumentException] thrownBy module.decode(ujson.Obj("categoryinfo" -> 5))
+    notAnObject.getMessage shouldBe "categoryinfo: not an object: 5"
+  }
+
   it should "give one Missing per title over the missing generator pages" in {
     val generated = Seq("generator" -> "links", "gpllimit" -> "max")
     val base = Seq("action" -> "query", "prop" -> "categoryinfo")
