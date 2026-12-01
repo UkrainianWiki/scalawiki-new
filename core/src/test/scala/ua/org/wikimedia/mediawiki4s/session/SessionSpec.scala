@@ -92,6 +92,30 @@ class SessionSpec extends AnyFlatSpec with Matchers:
     w.backend.assertExhausted()
   }
 
+  it should "say an anonymous user, never the address the wiki reports for it" in {
+    val steps = TestSession.login()
+    val w = wiki(steps(0), steps(1), userInfoStep(Reply.fixture("/session", "userinfo_anon")))
+    val e = intercept[LoginFailed](w.wiki.session.login(TestSession.credentials))
+    e.reason shouldBe Some("the wiki reports an anonymous user")
+    for text <- Seq(e.getMessage, e.toString) do text should not include "192.0.2.1"
+    w.backend.assertExhausted()
+  }
+
+  it should "forget the cookies, the bearer and the tokens again when the identity check fails after a successful login" in {
+    val steps = TestSession.login()
+    val w = wiki(
+      steps(0),
+      steps(1),
+      userInfoStep(Reply.status(403, "forbidden")),
+      qUser.withoutUser
+    )
+    intercept[HttpError](w.wiki.session.login(TestSession.credentials)).status shouldBe 403
+    w.wiki.request(q).batchComplete shouldBe true
+    w.backend.sent(1).headers.get("cookie") shouldBe Some(TestSession.SessionCookie)
+    w.backend.sent.last.headers.get("cookie") shouldBe None
+    w.backend.assertExhausted()
+  }
+
   it should "fail when the wiki reports another user than the one logged in" in {
     val steps = TestSession.login()
     val other = TestSession.userInfoJson(TestSession.user.copy(id = 2, name = "ExampleUser"))
@@ -522,6 +546,15 @@ class SessionSpec extends AnyFlatSpec with Matchers:
     fresh.wiki.session.logout
     fresh.backend.sent shouldBe empty
     fresh.backend.assertExhausted()
+  }
+
+  it should "send nothing after a failed login, which stored no user, and still forget the session" in {
+    val w = wiki((loginAnswering(badPassword).take(2) :+ qAnon)*)
+    intercept[LoginFailed](w.wiki.session.login(TestSession.credentials))
+    w.wiki.session.logout
+    w.wiki.request(q).batchComplete shouldBe true
+    w.backend.sent should have size 3
+    w.backend.assertExhausted()
   }
 
   it should "forget the session even when the logout request fails" in {

@@ -527,6 +527,64 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     boundToIdentity(lost, otherLogin)(_.session.login(other)).code shouldBe "assertuserfailed"
   }
 
+  /** The messages the library's logger receives while `body` runs, and its result. */
+  private def logging[A](body: => A): (A, Vector[String]) =
+    val logger = java.util.logging.Logger.getLogger(WikiConfig.LoggerName)
+    val records = new java.util.concurrent.ConcurrentLinkedQueue[String]()
+    val handler = new java.util.logging.Handler:
+      def publish(record: java.util.logging.LogRecord): Unit = records.add(record.getMessage)
+      def flush(): Unit = ()
+      def close(): Unit = ()
+    logger.addHandler(handler)
+    try
+      val result = body
+      (result, records.toArray(Array.empty[String]).toVector)
+    finally logger.removeHandler(handler)
+
+  /** A write with an action of its own, so that no other suite's log line can be taken for it. */
+  private val noticed = e.copy(action = "example-notice")
+  private def noticedStep(reply: Reply, token: String = TestSession.CsrfToken): Step =
+    Step.write("action" -> "example-notice", "title" -> "A", "appendtext" -> "x", "token" -> token)(
+      reply
+    )
+  private val tokenNotice =
+    SessionCore.repairNotice("example-notice", "badtoken", "sending it again with a new csrf token")
+
+  "the badtoken notice" should "be logged when the request is sent again" in {
+    val fx = TestSession.loggedIn(
+      TestSession.csrf("stale+\\"),
+      noticedStep(badtoken, "stale+\\"),
+      TestSession.csrf("csrf-2+\\"),
+      noticedStep(ok, "csrf-2+\\")
+    )
+    val (_, lines) = logging(fx.wiki.request(noticed).batchComplete shouldBe true)
+    lines.count(_ == tokenNotice) shouldBe 1
+    fx.backend.assertExhausted()
+  }
+
+  it should "not be logged when the session changed account meanwhile and nothing is sent again" in {
+    given ExecutionContext = ExecutionContext.global
+    val scripted = ScriptedBackend.future(
+      (TestSession.login() ++ Seq(TestSession.csrf(), noticedStep(badtoken), logoutStep))*
+    )
+    val held = PipelineTesting.Held(scripted)
+    val writeSent = TestSession.login().size + 2
+    val answer = held.hold(writeSent)
+    val wiki = Wiki(TestWiki.config.copy(maxConcurrent = 2), held)(using VirtualTime[Future])
+    await(wiki.session.login(TestSession.credentials))
+    await(wiki.session.token("csrf")) shouldBe TestSession.CsrfToken
+    val (code, lines) = logging {
+      val write = wiki.request(noticed)
+      while held.nextSend() != writeSent do ()
+      await(wiki.session.logout)
+      answer.success(())
+      intercept[ApiError](await(write)).code
+    }
+    code shouldBe "badtoken"
+    lines should not contain tokenNotice
+    scripted.assertExhausted()
+  }
+
   "an anonymous request refused with badtoken after a concurrent login" should "surface it, sending nothing more" in {
     given ExecutionContext = ExecutionContext.global
     val anonymousToken =

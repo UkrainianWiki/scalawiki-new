@@ -98,17 +98,19 @@ private[mediawiki4s] final class SessionCore[F[_]](
   def token(tokenType: String): F[String] =
     repaired("query", None, sessionAssert = true)(s => caught(walletToken(tokenType, s), None))
 
-  /** Decides from a snapshot of the state, fetching the csrf token outside the login limiter (the
-    * fetch carries `assert`; a failed assertion is not repaired, since logging in only to log out
-    * would send the password for nothing). Inside the limiter it looks again: when the generation
-    * moved meanwhile (a login or logout ran), the token may belong to the earlier session, so it is
-    * invalidated and the decision is made again from the fresh state, outside the limiter.
+  /** Decides from a snapshot of the state: a bot-password session with a stored user is logged out
+    * on the wiki; with OAuth 2, or after a failed login (no user is stored), nothing is sent. It
+    * fetches the csrf token outside the login limiter (the fetch carries `assert`; a failed
+    * assertion is not repaired, since logging in only to log out would send the password for
+    * nothing). Inside the limiter it looks again: when the generation moved meanwhile (a login or
+    * logout ran), the token may belong to the earlier session, so it is invalidated and the
+    * decision is made again from the fresh state, outside the limiter.
     */
   def logout: F[Unit] =
     runtime.loop(()) { _ =>
       monad.flatMap(state.get) { snapshot =>
         def csrf: F[Option[String]] = snapshot.credentials match
-          case Some(Credentials.BotPassword(_, _)) =>
+          case Some(Credentials.BotPassword(_, _)) if snapshot.user.isDefined =>
             monad.map(walletToken("csrf", snapshot))(Some(_))
           case _ => monad.unit(None)
         val fetched: F[Either[Throwable, Option[String]]] =
@@ -170,9 +172,16 @@ private[mediawiki4s] final class SessionCore[F[_]](
           else
             val done = retry.fold(Repairs(token = false, login = false))(_.repairs)
             val relogged = retry.flatMap(_.relogged)
-            def again(repairs: Repairs, failure: Throwable, relogged: Option[Long]) =
-              Left((Some(Retry(repairs, failure, relogged)), restarts))
-            monad.flatMap(step(snapshot)) {
+            def again(
+                repairs: Repairs,
+                failure: Throwable,
+                relogged: Option[Long],
+                notice: Option[String] = None
+            ) = Left((Some(Retry(repairs, failure, relogged, notice)), restarts))
+            // The notice of a token repair is logged once the attempt it announces may run.
+            val announced =
+              retry.flatMap(_.notice).fold(monad.unit(()))(n => monad.eval(logRepair(n)))
+            monad.flatMap(monad.flatMap(announced)(_ => step(snapshot))) {
               case Right(result) => monad.unit(Right(result))
               case Left(Moved)   =>
                 retry match
@@ -185,10 +194,8 @@ private[mediawiki4s] final class SessionCore[F[_]](
                       if e.code == BadToken && !done.token =>
                     val notice =
                       repairNotice(action, e.code, s"sending it again with a new $tokenType token")
-                    monad.flatMap(monad.eval(logRepair(notice))) { _ =>
-                      monad.map(wallet.invalidate(tokenType, stale)) { _ =>
-                        again(done.copy(token = true), failure, relogged)
-                      }
+                    monad.map(wallet.invalidate(tokenType, stale)) { _ =>
+                      again(done.copy(token = true), failure, relogged, Some(notice))
                     }
                   case (e: ApiError, _, _)
                       if AssertFailures(e.code) && sessionAssert && first.isDefined =>
@@ -366,7 +373,9 @@ private[mediawiki4s] final class SessionCore[F[_]](
     * installs the credentials with no user and a new generation, then the bearer token of OAuth 2;
     * logs in and stores the user. A request sent meanwhile fails closed: `assert` without the
     * earlier account's cookies. A failure keeps the credentials, so `assert` is still sent, and
-    * removes the bearer token.
+    * forgets the session again (bearer token, cookies, tokens): a login whose `action=login`
+    * succeeded but whose identity check failed must not leave the account's cookies in use while
+    * the state says nobody is logged in.
     */
   private def loginBody(credentials: Credentials): F[UserInfo] =
     val bearerToken = credentials match
@@ -388,7 +397,7 @@ private[mediawiki4s] final class SessionCore[F[_]](
         }
       }
     monad.handleError(monad.suspend(attempt)) { case NonFatal(failure) =>
-      monad.flatMap(pipeline.bearer.modify(_ => (None, ())))(_ => monad.error(failure))
+      monad.flatMap(forgetSession)(_ => monad.error(failure))
     }
 
   /** The login requests of the credentials and the identity check after them. */
@@ -495,13 +504,14 @@ private[mediawiki4s] object SessionCore:
   private[session] final case class Repairs(token: Boolean, login: Boolean)
 
   /** The state of a repaired request between attempts: the repairs used, the failure that surfaces
-    * when the next attempt may not run, and the generation of the login its repair performed, if it
-    * did.
+    * when the next attempt may not run, the generation of the login its repair performed, if it
+    * did, and the notice to log once the next attempt may run.
     */
   private[session] final case class Retry(
       repairs: Repairs,
       failure: Throwable,
-      relogged: Option[Long]
+      relogged: Option[Long],
+      notice: Option[String] = None
   )
 
   /** What an assertion repair did before the request is sent again. */
@@ -574,9 +584,13 @@ private[mediawiki4s] object SessionCore:
       throw LoginFailed(result, reason)
     login.get("lgusername").flatMap(_.strOpt).getOrElse(missing("login.lgusername"))
 
-  /** The user, unless the wiki reports an anonymous one or another name than `expected`. */
+  /** The user, unless the wiki reports an anonymous one (whose name is the client's address, which
+    * the failure does not repeat) or another name than `expected`.
+    */
   private def verified(info: UserInfo, expected: Option[String]): UserInfo =
-    if info.anonymous || expected.exists(_ != info.name) then
+    if info.anonymous then
+      throw LoginFailed("NoSession", Some("the wiki reports an anonymous user"))
+    if expected.exists(_ != info.name) then
       throw LoginFailed("NoSession", Some(s"the wiki reports ${info.name}"))
     info
 

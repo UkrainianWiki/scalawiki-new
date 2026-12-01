@@ -23,11 +23,12 @@ object Credentials:
   private[mediawiki4s] val OAuth2TokenVariable = "MEDIAWIKI4S_OAUTH2_TOKEN"
 
   /** `MEDIAWIKI4S_BOT_USER` with `MEDIAWIKI4S_BOT_PASSWORD`, else `MEDIAWIKI4S_OAUTH2_TOKEN`, else
-    * `None`. A variable that is absent or blank is unset, so a bot user without a password falls
-    * through to the token.
+    * `None`. Each value is trimmed (a trailing newline would otherwise cost a failed login against
+    * the wiki's throttle); a variable that is absent or blank is unset, so a bot user without a
+    * password falls through to the token.
     */
   def from(env: Map[String, String]): Option[Credentials] =
-    def set(name: String): Option[String] = env.get(name).filterNot(_.isBlank)
+    def set(name: String): Option[String] = env.get(name).map(_.trim).filterNot(_.isEmpty)
     val botPassword =
       for
         user <- set(BotUserVariable)
