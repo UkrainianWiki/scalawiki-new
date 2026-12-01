@@ -886,7 +886,15 @@ a write is a dry run unless confirmed; an option prints the equivalent code, whi
 author's flavour without an interface. A survey of the libraries it could be built with is in
 [docs/research/2026-12-01-cli-libraries-survey.md](../../research/2026-12-01-cli-libraries-survey.md): no library gives commands
 built from data, Scala Native and shell completion together; decline with a completion generator
-of our own over the registry, or picocli if Scala Native is given up, are the candidates. It runs on the JVM first. For a native binary, a GraalVM
+of our own over the registry, or picocli if Scala Native is given up, are the candidates. The three
+were then built against the real registry and measured
+([prototypes](../../research/2026-12-01-cli-prototypes-report.md), [corrections to the survey](../../research/2026-12-01-cli-survey-corrections.md)):
+each builds as a GraalVM native image of about 22 MiB without a configuration file and starts in
+4 to 12 ms, `core` included; decline is the recommendation (the shortest data-built tier, an
+environment fallback built in, compiles for Scala Native unchanged; it needs our own completion
+scripts and root help, about 150 lines), case-app if completion should call back into the program,
+picocli if Scala Native is dropped. A Scala Native binary was not linked (no toolchain on the
+machine). It runs on the JVM first. For a native binary, a GraalVM
 native image is the first target because it carries the whole tool, JDBC drivers included, from
 one code base (to verify: the native library that DuckDB's JDBC driver loads). Scala Native would
 serve the raw tier only: sttp has a curl backend and upickle is published for it, and `core`'s

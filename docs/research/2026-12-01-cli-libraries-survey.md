@@ -1,5 +1,7 @@
 # CLI libraries for Scala 3: survey (1 December 2026)
 
+**Superseded in part.** A later reading of the sources settled every `?` cell and the 25 unverified claims — see [2026-12-01-cli-survey-corrections.md](2026-12-01-cli-survey-corrections.md), which corrects several cells below (Scallop has no Scala Native artifact for Scala 3; case-app's Scala 3 core has no shapeless; decline and picocli have no grouped subcommands) — and the three shortlisted libraries were built and measured, including GraalVM native images: [2026-12-01-cli-prototypes-report.md](2026-12-01-cli-prototypes-report.md).
+
 **Status:** background for the command-line front end described in the architecture design
 ("Later modules", "Explorer, snippets and reports"). Nothing here is decided or scheduled. The
 tool it is judged against: about 110 subcommands, one per API module, whose options, types and
