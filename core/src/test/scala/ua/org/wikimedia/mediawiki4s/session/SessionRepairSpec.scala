@@ -304,6 +304,50 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     fx.backend.assertExhausted()
   }
 
+  it should "expire after UncuredFor: no login within it, exactly one login for a request after it" in {
+    val fx = TestSession.loggedIn(botConfig)(
+      (qBot(err("assertbotfailed")) +: TestSession.login()) ++
+        Seq.fill(2)(qBot(err("assertbotfailed"))) ++
+        (qBot(err("assertbotfailed")) +: TestSession.login()) ++
+        Seq.fill(2)(qBot(err("assertbotfailed")))*
+    )
+    def refused() = intercept[ApiError](fx.wiki.request(q)).code shouldBe "assertbotfailed"
+    SessionCore.UncuredFor shouldBe 10.minutes
+    refused() // a login that does not cure it: remembered
+    fx.time.sleep(SessionCore.UncuredFor - 1.second)
+    refused() // within the 10 minutes: no login
+    logins(fx.sent) shouldBe 1
+    fx.time.sleep(1.second)
+    refused() // after them: one login, which does not cure it either, so it is remembered again
+    logins(fx.sent) shouldBe 2
+    refused()
+    logins(fx.sent) shouldBe 2
+    fx.backend.assertExhausted()
+  }
+
+  "a re-login of the repair that fails in transport" should "keep the session established, so that the next request repairs again and succeeds" in {
+    val config = TestWiki.config.copy(retry = api.RetryPolicy(maxAttempts = 1))
+    val fx = TestSession.loggedIn(config)(
+      (Seq(qStep(lost), TestSession.login().head.copy(reply = Reply.status(503, "unavailable"))) ++
+        (qStep(lost) +: TestSession.login()) :+ qStep(ok))*
+    )
+    intercept[RetriesExhausted](fx.wiki.request(q)).last shouldBe a[HttpError]
+    fx.wiki.request(q).batchComplete shouldBe true
+    logins(fx.sent) shouldBe 1
+    fx.backend.assertExhausted()
+  }
+
+  "a re-login of the repair refused with LoginFailed" should "end the repairs: later requests surface their failure without a login" in {
+    val fx = TestSession.loggedIn(
+      (Seq(qStep(lost), TestSession.login().head, failedLogin) ++
+        Seq.fill(2)(qStep(lost).withoutUser))*
+    )
+    intercept[LoginFailed](fx.wiki.request(q))
+    for _ <- 1 to 2 do intercept[ApiError](fx.wiki.request(q)).code shouldBe "assertuserfailed"
+    logins(fx.sent) shouldBe 1
+    fx.backend.assertExhausted()
+  }
+
   "a request with an assert of its own" should "not be repaired by a login, nor be remembered" in {
     val own = q.param("assert", Single("user"))
     // The request with its own assert carries no assertuser either.

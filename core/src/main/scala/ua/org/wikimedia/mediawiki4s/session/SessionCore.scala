@@ -1,5 +1,6 @@
 package ua.org.wikimedia.mediawiki4s.session
 
+import scala.concurrent.duration.*
 import scala.util.control.NonFatal
 import sttp.monad.MonadError
 import ua.org.wikimedia.mediawiki4s.{
@@ -257,46 +258,69 @@ private[mediawiki4s] final class SessionCore[F[_]](
 
   /** The answer to a failed assertion of the session's own `assert`, decided inside the login
     * limiter, so that no login or logout runs meanwhile:
-    *   - when a login in the current generation did not cure an assertion (`State.uncured`), or no
-    *     user is logged in now (logged out, or the last login failed), the failure surfaces;
+    *   - when a login in the current generation did not cure an assertion less than [[UncuredFor]]
+    *     ago (`State.uncured`), or no user is logged in now (logged out, or the last login was
+    *     refused), the failure surfaces;
     *   - else, when the session was renewed since the request read `snapshot` (the generation
     *     moved, or a login that was running then has stored its user), the request is sent again
     *     without a login, if [[repaired]] then finds the same account;
-    *   - else, with a bot password, it logs in again with it; a failed login surfaces its failure
-    *     and leaves the credentials set and no user, so later requests fail their assertion without
-    *     another login;
+    *   - else, with a bot password, it logs in again with it. A login the wiki refuses
+    *     (`LoginFailed`) surfaces and leaves the credentials set and no user, so later requests
+    *     fail their assertion without another login. A login that fails otherwise (in transport,
+    *     with an HTTP or API error) surfaces too, but keeps the earlier user, so the session stays
+    *     established and a later request is repaired again: an outage at the moment of a session
+    *     loss does not end the repairs for the life of the process;
     *   - else (OAuth 2, which has no password to log in with) the failure surfaces.
     */
   private def repairSession(action: String, snapshot: State, failure: ApiError): F[Cure] =
     loginLimiter.withPermit {
-      monad.flatMap(state.get) { current =>
-        def logged(repair: String)(next: => F[Cure]): F[Cure] =
-          monad.flatMap(monad.eval(logRepair(repairNotice(action, failure.code, repair))))(_ =>
-            next
-          )
-        val renewed = current.generation != snapshot.generation || snapshot.user.isEmpty
-        if current.uncured.contains(current.generation) || current.user.isEmpty then
-          monad.error(failure)
-        else if renewed then
-          logged("sending it again in the session renewed meanwhile")(monad.unit(Cure.Resent))
-        else
-          current.credentials match
-            case Some(credentials @ Credentials.BotPassword(_, _)) =>
-              logged("logging in again and sending it again") {
-                monad.flatMap(loginBody(credentials)) { _ =>
-                  monad.map(state.get)(s => Cure.Relogged(s.generation))
+      monad.flatMap(runtime.monotonic) { now =>
+        monad.flatMap(state.get) { current =>
+          def logged(repair: String)(next: => F[Cure]): F[Cure] =
+            monad.flatMap(monad.eval(logRepair(repairNotice(action, failure.code, repair))))(_ =>
+              next
+            )
+          val renewed = current.generation != snapshot.generation || snapshot.user.isEmpty
+          val uncured = current.uncured.exists { u =>
+            u.generation == current.generation && now - u.at < UncuredFor
+          }
+          if uncured || current.user.isEmpty then monad.error(failure)
+          else if renewed then
+            logged("sending it again in the session renewed meanwhile")(monad.unit(Cure.Resent))
+          else
+            current.credentials match
+              case Some(credentials @ Credentials.BotPassword(_, _)) =>
+                logged("logging in again and sending it again") {
+                  // A def, so that a login failing at once (as on `Identity`) is handled too.
+                  def relogged = monad.flatMap(loginBody(credentials)) { _ =>
+                    monad.map(state.get)(s => Cure.Relogged(s.generation))
+                  }
+                  monad.handleError(relogged) {
+                    case refused: LoginFailed => monad.error(refused)
+                    case NonFatal(other)      =>
+                      val kept = state.modify { s =>
+                        (if s.user.isEmpty then s.copy(user = current.user) else s, ())
+                      }
+                      monad.flatMap(kept)(_ => monad.error(other))
+                  }
                 }
-              }
-            case _ => monad.error(failure)
+              case _ => monad.error(failure)
+        }
       }
     }
 
-  /** Records that a login in `generation` did not cure an assertion, unless the session has moved
-    * on since.
+  /** Records that a login in `generation` did not cure an assertion, and when, unless the session
+    * has moved on since.
     */
   private def markUncured(generation: Long): F[Unit] =
-    state.modify { s =>
-      (if s.generation == generation then s.copy(uncured = Some(generation)) else s, ())
+    monad.flatMap(runtime.monotonic) { now =>
+      state.modify { s =>
+        (
+          if s.generation == generation then s.copy(uncured = Some(Uncured(generation, now)))
+          else s,
+          ()
+        )
+      }
     }
 
   /** The result of `fa`, or as a value its failure with `token`, or [[Moved]] for a token fetch
@@ -406,18 +430,22 @@ private[mediawiki4s] object SessionCore:
 
   /** `generation` changes whenever the session's identity may have changed: when a login starts
     * (after the earlier session is forgotten) and on logout. A request that read it before it was
-    * sent can tell whether a login or logout happened since. `uncured` is the generation in which a
-    * login repaired an assertion failure and the request sent again failed its assertion anyway;
-    * while it is the current generation, assertion failures surface without a login. A login and a
-    * logout build a fresh state, which forgets it. The `toString` of the credentials hides the
-    * secret, so this one does too.
+    * sent can tell whether a login or logout happened since. `uncured` records the generation in
+    * which a login repaired an assertion failure and the request sent again failed its assertion
+    * anyway, and when (`ApiRuntime.monotonic`); while it is the current generation and less than
+    * [[UncuredFor]] has passed, assertion failures surface without a login. A login and a logout
+    * build a fresh state, which forgets it. The `toString` of the credentials hides the secret, so
+    * this one does too.
     */
   final case class State(
       credentials: Option[Credentials] = None,
       user: Option[UserInfo] = None,
       generation: Long = 0,
-      uncured: Option[Long] = None
+      uncured: Option[Uncured] = None
   )
+
+  /** A login in `generation` that did not cure an assertion, at `at` on the runtime's clock. */
+  final case class Uncured(generation: Long, at: FiniteDuration)
 
   /** Whether the session adds its own assertion to the request: not to a session action, nor to a
     * request that carries an `assert` or an `assertuser` of its own.
@@ -453,6 +481,12 @@ private[mediawiki4s] object SessionCore:
   private[session] case object Moved extends Miss:
     def cause: Throwable =
       IllegalStateException("the session changed while the request was being prepared")
+
+  /** How long a re-login that did not cure an assertion is remembered (see [[State]]); after it, an
+    * assertion failure may be repaired by one login again, so a session store that was not yet
+    * consistent does not disable the repair for good.
+    */
+  val UncuredFor: FiniteDuration = 10.minutes
 
   /** How often a first attempt starts again when the session moves under it. */
   val MaxRestarts: Int = 3
