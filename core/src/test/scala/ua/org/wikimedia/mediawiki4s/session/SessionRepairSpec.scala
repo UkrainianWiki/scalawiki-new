@@ -151,7 +151,7 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
       eStep(lost),
       TestSession.login().head,
       failedLogin,
-      qStep(lost)
+      qStep(lost).withoutUser
     )
     intercept[LoginFailed](fx.wiki.request(e))
     // The last login failed: no user is stored, so no further login is tried (R19), and the
@@ -220,8 +220,8 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     val backend = ScriptedBackend.sync(
       TestSession.login().head,
       failedLogin,
-      csrfLost,
-      qStep(lost)
+      csrfLost.withoutUser,
+      qStep(lost).withoutUser
     )
     val wiki = Wiki(TestWiki.config, backend)(using VirtualTime[Identity])
     intercept[LoginFailed](wiki.session.login(TestSession.credentials))
@@ -279,7 +279,7 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
 
   private val botConfig = TestWiki.config.copy(assertAs = AssertAs.Bot)
   private def qBot(reply: Reply): Step =
-    Step.api("action" -> "query", "list" -> "allpages", "assert" -> "bot")(reply)
+    Step.user("action" -> "query", "list" -> "allpages", "assert" -> "bot")(reply)
 
   "a re-login that does not cure the assertion" should "be remembered, so that later failures surface without a login" in {
     val fx = TestSession.loggedIn(botConfig)(
@@ -306,7 +306,10 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
 
   "a request with an assert of its own" should "not be repaired by a login, nor be remembered" in {
     val own = q.param("assert", Single("user"))
-    val fx = TestSession.loggedIn((qStep(lost) +: qStep(lost) +: TestSession.login()) :+ qStep(ok)*)
+    // The request with its own assert carries no assertuser either.
+    val fx = TestSession.loggedIn(
+      (qStep(lost).withoutUser +: qStep(lost) +: TestSession.login()) :+ qStep(ok)*
+    )
     intercept[ApiError](fx.wiki.request(own)).code shouldBe "assertuserfailed"
     logins(fx.sent) shouldBe 0
     fx.wiki.request(q).batchComplete shouldBe true
@@ -526,6 +529,41 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     scripted.assertExhausted()
   }
 
+  "a write without a token whose session switches account while it waits out the write interval" should "go out with assertuser and surface assertnameduserfailed, with no login and no re-send" in {
+    given ExecutionContext = ExecutionContext.global
+    val purge = ApiRequest("purge", Vector("titles" -> Single("A")), write = true)
+    def purgeStep(reply: Reply): Step =
+      Step.api(
+        "action" -> "purge",
+        "titles" -> "A",
+        "assert" -> "user",
+        "assertuser" -> "ExampleAdmin"
+      )(reply)
+    val scripted = ScriptedBackend.future(
+      (TestSession.login() ++ Seq(purgeStep(ok)) ++ otherLogin ++
+        Seq(purgeStep(err("assertnameduserfailed"))))*
+    )
+    val time = PipelineTesting.GatedTime()
+    val wiki = Wiki(TestWiki.config, scripted)(using time)
+    await(wiki.session.login(TestSession.credentials))
+    await(wiki.request(purge)).batchComplete shouldBe true
+    val second = wiki.request(purge)
+    // It passed the session's checks and waits for the interval holding only the write permit.
+    time.nextSleep() shouldBe 10.seconds
+    await(wiki.session.login(other)).name shouldBe "ExampleUser"
+    time.wake()
+    intercept[ApiError](await(second)).code shouldBe "assertnameduserfailed"
+    logins(scripted.sent) shouldBe 2
+    scripted.sent.last.params.get("assertuser") shouldBe Some("ExampleAdmin")
+    scripted.assertExhausted()
+  }
+
+  "assertnameduserfailed after a concurrent login as another account" should "surface, sending nothing more" in {
+    given ExecutionContext = ExecutionContext.global
+    boundToIdentity(err("assertnameduserfailed"), otherLogin)(_.session.login(other)).code shouldBe
+      "assertnameduserfailed"
+  }
+
   "a request that fails its assertion after another caller logged in" should "be sent again without a login" in {
     given ExecutionContext = ExecutionContext.global
     val scripted = ScriptedBackend.future(
@@ -549,7 +587,8 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     given ExecutionContext = ExecutionContext.global
     val again = TestSession.login()
     val scripted = ScriptedBackend.future(
-      (TestSession.login() ++ Seq(again(0), qStep(lost), again(1), again(2), qStep(ok)))*
+      (TestSession.login() ++
+        Seq(again(0), qStep(lost).withoutUser, again(1), again(2), qStep(ok)))*
     )
     val held = PipelineTesting.Held(scripted)
     val tokenSent = TestSession.login().size + 1

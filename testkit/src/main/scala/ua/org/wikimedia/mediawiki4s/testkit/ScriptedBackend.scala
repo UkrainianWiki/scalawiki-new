@@ -100,11 +100,23 @@ object Reply:
   def fail(error: Throwable): Reply = Fail(error)
 
 /** One expected request, by its complete decoded parameter map, and the reply to it. */
-final case class Step(expected: Map[String, String], reply: Reply)
+final case class Step(expected: Map[String, String], reply: Reply):
+
+  /** This step as a wiki sends it while credentials are set but no user is stored (after a failed
+    * login, or while a login runs): without `assertuser`, so with `assert` alone.
+    */
+  def withoutUser: Step = copy(expected = expected - "assertuser")
+
+  /** This step as a wiki that never logged in sends it: without `assert` and `assertuser`. */
+  def anonymous: Step = copy(expected = expected - "assert" - "assertuser")
 
 object Step:
   private val Fixed =
     Map("format" -> "json", "formatversion" -> "2", "errorformat" -> "plaintext")
+
+  /** The assertions of a wiki logged in as [[TestSession.user]]. */
+  private val Asserted =
+    Map("assert" -> "user", "assertuser" -> TestSession.user.name)
 
   /** The parameters plus `format=json`, `formatversion=2` and `errorformat=plaintext`. */
   def api(params: (String, String)*)(reply: Reply): Step = Step(params.toMap ++ Fixed, reply)
@@ -112,17 +124,18 @@ object Step:
   /** Exactly the parameters given. */
   def exact(params: (String, String)*)(reply: Reply): Step = Step(params.toMap, reply)
 
-  /** A request of a logged-in wiki: [[api]] plus `assert=user`. A pair given here replaces a
-    * default of the same name.
+  /** A request of a wiki logged in as [[TestSession.user]]: [[api]] plus `assert=user` and
+    * `assertuser` = the user's name (`ExampleAdmin`). A pair given here replaces a default of the
+    * same name; [[Step.withoutUser]] drops `assertuser`.
     */
   def user(params: (String, String)*)(reply: Reply): Step =
-    Step(Fixed + ("assert" -> "user") ++ params, reply)
+    Step(Fixed ++ Asserted ++ params, reply)
 
   /** A write of a logged-in wiki: [[user]] plus `token` = [[TestSession.CsrfToken]]. A pair given
     * here replaces a default of the same name.
     */
   def write(params: (String, String)*)(reply: Reply): Step =
-    Step(Fixed + ("assert" -> "user") + ("token" -> TestSession.CsrfToken) ++ params, reply)
+    Step(Fixed ++ Asserted + ("token" -> TestSession.CsrfToken) ++ params, reply)
 
 final class ScriptMismatch(message: String) extends AssertionError(message)
 

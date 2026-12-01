@@ -103,7 +103,7 @@ class SessionSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "keep asserting after a failed login" in {
-    val w = wiki((loginAnswering(badPassword).take(2) :+ qUser)*)
+    val w = wiki((loginAnswering(badPassword).take(2) :+ qUser.withoutUser)*)
     intercept[LoginFailed](w.wiki.session.login(TestSession.credentials))
     w.wiki.request(q).batchComplete shouldBe true
     w.backend.assertExhausted()
@@ -112,11 +112,13 @@ class SessionSpec extends AnyFlatSpec with Matchers:
   it should "keep asserting and forget the stored user when a second login fails" in {
     val fx = TestSession.loggedIn(
       (loginAnswering(badPassword).take(2) :+
-        Step.user(
-          "action" -> "query",
-          "meta" -> "userinfo",
-          "uiprop" -> "groups|rights|ratelimits"
-        )(Reply.json(TestSession.userInfoJson())))*
+        Step
+          .user(
+            "action" -> "query",
+            "meta" -> "userinfo",
+            "uiprop" -> "groups|rights|ratelimits"
+          )(Reply.json(TestSession.userInfoJson()))
+          .withoutUser)*
     )
     intercept[LoginFailed](fx.wiki.session.login(TestSession.credentials))
     fx.wiki.multiValueLimit shouldBe 50
@@ -152,7 +154,8 @@ class SessionSpec extends AnyFlatSpec with Matchers:
     )(reply)
 
   it should "send none of the earlier account's cookies once a switch to another account fails" in {
-    val fx = TestSession.loggedIn(otherToken, otherLogin(Reply.json(badPassword)), qUser)
+    val fx =
+      TestSession.loggedIn(otherToken, otherLogin(Reply.json(badPassword)), qUser.withoutUser)
     intercept[LoginFailed](fx.wiki.session.login(other))
     fx.wiki.request(q).batchComplete shouldBe true
     fx.sent.map(_.headers.get("cookie")) shouldBe Vector(None, None, None)
@@ -257,7 +260,7 @@ class SessionSpec extends AnyFlatSpec with Matchers:
     val w = wiki(
       userInfoStep(Reply.json(TestSession.userInfoJson())),
       TestSession.login().head.copy(reply = err("readonly-like")),
-      qUser
+      qUser.withoutUser
     )
     w.wiki.session.login(oauth)
     intercept[ApiError](w.wiki.session.login(TestSession.credentials)).code shouldBe "readonly-like"
@@ -272,7 +275,7 @@ class SessionSpec extends AnyFlatSpec with Matchers:
       userInfoStep(Reply.json(TestSession.userInfoJson())),
       steps(0),
       steps(1).copy(reply = Reply.status(403, "forbidden")),
-      qUser
+      qUser.withoutUser
     )
     w.wiki.session.login(oauth)
     intercept[HttpError](w.wiki.session.login(TestSession.credentials)).status shouldBe 403
@@ -284,7 +287,7 @@ class SessionSpec extends AnyFlatSpec with Matchers:
   it should "forget the cached tokens when a login fails" in {
     val fx = TestSession.loggedIn(
       (TestSession.csrf() +: loginAnswering(badPassword).take(2) :+
-        TestSession.csrf("csrf-2+\\"))*
+        TestSession.csrf("csrf-2+\\").withoutUser)*
     )
     fx.wiki.session.token("csrf") shouldBe TestSession.CsrfToken
     intercept[LoginFailed](fx.wiki.session.login(TestSession.credentials))
@@ -338,9 +341,41 @@ class SessionSpec extends AnyFlatSpec with Matchers:
     fx.backend.assertExhausted()
   }
 
+  it should "add assertuser with the stored user's name next to assert" in {
+    val fx = TestSession.loggedIn(
+      Step.api(
+        "action" -> "query",
+        "list" -> "allpages",
+        "assert" -> "user",
+        "assertuser" -> "ExampleAdmin"
+      )(ok)
+    )
+    fx.wiki.request(q).batchComplete shouldBe true
+    fx.backend.assertExhausted()
+  }
+
+  it should "leave a caller's own assertuser alone, adding no assert" in {
+    val fx = TestSession.loggedIn(
+      Step.api("action" -> "query", "list" -> "allpages", "assertuser" -> "ExampleUser")(ok)
+    )
+    fx.wiki.request(q.param("assertuser", Single("ExampleUser"))).batchComplete shouldBe true
+    fx.backend.assertExhausted()
+  }
+
+  it should "send only assert after a failed login, which stores no user" in {
+    val w = wiki(
+      (loginAnswering(badPassword).take(2) :+
+        Step.api("action" -> "query", "list" -> "allpages", "assert" -> "user")(ok))*
+    )
+    intercept[LoginFailed](w.wiki.session.login(TestSession.credentials))
+    w.wiki.request(q).batchComplete shouldBe true
+    w.backend.sent.last.params.get("assertuser") shouldBe None
+    w.backend.assertExhausted()
+  }
+
   it should "send assert=bot when configured" in {
     val fx = TestSession.loggedIn(TestWiki.config.copy(assertAs = AssertAs.Bot))(
-      Step.api("action" -> "query", "list" -> "allpages", "assert" -> "bot")(ok)
+      Step.user("action" -> "query", "list" -> "allpages", "assert" -> "bot")(ok)
     )
     fx.wiki.request(q).batchComplete shouldBe true
     fx.backend.assertExhausted()
@@ -387,7 +422,7 @@ class SessionSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "fail with LoginFailed when the token gives an anonymous user, and drop the bearer" in {
-    val w = wiki(userInfoStep(Reply.fixture("/session", "userinfo_anon")), qUser)
+    val w = wiki(userInfoStep(Reply.fixture("/session", "userinfo_anon")), qUser.withoutUser)
     intercept[LoginFailed](w.wiki.session.login(oauth)).result shouldBe "NoSession"
     w.wiki.request(q).batchComplete shouldBe true
     w.backend.sent(1).headers.get("authorization") shouldBe None
@@ -502,7 +537,7 @@ class SessionSpec extends AnyFlatSpec with Matchers:
         ),
         otherToken,
         otherLogin(Reply.json(badPassword)),
-        qUser
+        qUser.withoutUser
       ))*
     )
     val held = PipelineTesting.Held(scripted)

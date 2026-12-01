@@ -318,7 +318,7 @@ final case class WikiConfig(
     dryRun: Boolean = false,                      // project 3: writes are logged, not sent
     onWarning: ApiMessage => Unit = WikiConfig.logWarning,
     onDryRun: ApiRequest => Unit = WikiConfig.logDryRun,    // project 3
-    assertAs: AssertAs = AssertAs.User                      // project 3; sent only when logged in
+    assertAs: AssertAs = AssertAs.User                      // project 3; sent while credentials are set, also after a failed login
 )
 enum AssertAs(val value: String):
   case User extends AssertAs("user")
@@ -363,6 +363,11 @@ Pipeline rules (layer 1), each implemented once:
 - A write (`write = true`) is retried only on HTTP 429, on `maxlag`, `readonly` and `ratelimited`,
   and on a failure to connect, because any other failure may have reached the wiki. `Retry-After`
   is honoured up to `maxDelay`. The permit is held across the waits.
+- Asserted (project 3): while credentials are set every request carries `assert={assertAs}`,
+  and while a user is stored also `assertuser={user name}`, so a request that reaches the wiki in
+  another account's session is refused with `assertnameduserfailed`, a write without a token too.
+  Neither is added to `action=login`, `action=clientlogin`, `action=logout` or a request that
+  carries an `assert` or `assertuser` of its own.
 - Repaired once (project 3): `badtoken` by refreshing the token; `assertuserfailed`,
   `assertbotfailed` and `assertnameduserfailed` by logging in again.
 - All requests of one `Wiki` pass through one `Limiter` with `maxConcurrent` permits; writes

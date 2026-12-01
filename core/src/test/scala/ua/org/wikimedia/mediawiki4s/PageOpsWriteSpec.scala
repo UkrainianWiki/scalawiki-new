@@ -159,7 +159,6 @@ class PageOpsWriteSpec extends AnyFlatSpec with Matchers:
 
   it should "read again and save after a conflict on Future too" in {
     given ExecutionContext = ExecutionContext.global
-    def anonymous(step: Step) = step.copy(expected = step.expected - "assert")
     val backend = ScriptedBackend.future(
       Seq(
         read(10, "old"),
@@ -167,7 +166,7 @@ class PageOpsWriteSpec extends AnyFlatSpec with Matchers:
         write(10, "old!")(conflict),
         read(11, "other"),
         write(11, "other!")(saved)
-      ).map(anonymous)*
+      ).map(_.anonymous)*
     )
     val time = VirtualTime[Future]
     val wiki = Wiki(TestWiki.config, backend)(using time)
@@ -202,7 +201,7 @@ class PageOpsWriteSpec extends AnyFlatSpec with Matchers:
   it should "fail the Future, not the call, when the transform throws" in {
     given ExecutionContext = ExecutionContext.global
     val step = read(10, "old")
-    val backend = ScriptedBackend.future(step.copy(expected = step.expected - "assert"))
+    val backend = ScriptedBackend.future(step.anonymous)
     val wiki = Wiki(TestWiki.config, backend)
     val result = wiki.pages.edit("Sandbox", "s")(_ => throw new IllegalStateException("x"))
     Await.ready(result, 10.seconds).value should matchPattern {

@@ -4,7 +4,9 @@ package ua.org.wikimedia.mediawiki4s.session
   *
   * From the first `login` until `logout`, every request of the wiki carries `assert=user` (or
   * `bot`, by `WikiConfig.assertAs`), also after a login that failed, so a lost or refused session
-  * makes requests fail instead of going out anonymously.
+  * makes requests fail instead of going out anonymously; while a user is logged in it also carries
+  * `assertuser` with that user's name, so a request that reaches the wiki in another account's
+  * session fails too.
   */
 trait Session[F[_]]:
 

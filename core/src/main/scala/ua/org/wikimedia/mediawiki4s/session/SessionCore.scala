@@ -15,10 +15,12 @@ import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Multi, Single}
 /** The session of one wiki and the only caller of `Pipeline.run`.
   *
   * Every request of the wiki goes through [[execute]], which adds `assert` while credentials are
-  * set: from the first `login` until `logout`, also after a login that failed. The requests the
-  * session makes for itself (the login token, `action=login`, the identity check, `action=logout`)
-  * go straight to the pipeline, so they carry no `assert` and cannot recurse. `execute` also
-  * resolves a request's token and repairs `badtoken` and a failed assertion, each once.
+  * set: from the first `login` until `logout`, also after a login that failed; and `assertuser`
+  * with the user's name while a user is stored, so that a request reaching the wiki in another
+  * account's session is refused (`assertnameduserfailed`). The requests the session makes for
+  * itself (the login token, `action=login`, the identity check, `action=logout`) go straight to the
+  * pipeline, so they carry no `assert` and cannot recurse. `execute` also resolves a request's
+  * token and repairs `badtoken` and a failed assertion, each once.
   *
   * The state is one cell. A one-permit limiter serialises logins, the reset of `logout` and the
   * decision of an assertion repair; it is not re-entrant. Locks are taken in one order: the
@@ -42,11 +44,12 @@ private[mediawiki4s] final class SessionCore[F[_]](
   private val loginLimiter: Limiter[F] = runtime.unsafeLimiter(1)
   private val wallet: TokenWallet[F] = new TokenWallet(runtime, monad)
 
-  /** Sends the request, with `assert={config.assertAs}` added while credentials are set (unless its
-    * action is a session action or it carries an `assert` of its own) and, for a request whose
-    * `token` names a type and that carries no `token` parameter, the token of that type from the
-    * wallet, fetched outside any pipeline permit. `assert`, the token fetch and the send of one
-    * attempt all derive from one snapshot of the state.
+  /** Sends the request, with `assert={config.assertAs}` added while credentials are set, and
+    * `assertuser={user name}` while a user is stored too (neither for a session action or a request
+    * that carries an `assert` or `assertuser` of its own), and, for a request whose `token` names a
+    * type and that carries no `token` parameter, the token of that type from the wallet, fetched
+    * outside any pipeline permit. `assert`, the token fetch and the send of one attempt all derive
+    * from one snapshot of the state.
     *
     * At most two refusals are repaired, each at most once per request, because the wiki wrote
     * nothing: `badtoken` of a token from the wallet, and a failed assertion of the session's own
@@ -55,11 +58,11 @@ private[mediawiki4s] final class SessionCore[F[_]](
     * a repaired one or a first attempt started again, goes out only while the session still has
     * that account (or is still anonymous, for a request started anonymously); otherwise nothing
     * more is sent, and a repaired request surfaces its failure, a restarted one `RetriesExhausted`
-    * (the session changed while it was being prepared). A request with its own `assert` is not
-    * repaired by a login, and also loses the login repair when its token fetch fails the session's
-    * own `assert`. When the generation moves between an attempt's snapshot and its send, nothing is
-    * sent (see [[attempt]]). Every other failure is passed through unchanged, so a write whose
-    * answer was lost is never sent again here.
+    * (the session changed while it was being prepared). A request with its own `assert` or
+    * `assertuser` is not repaired by a login, and also loses the login repair when its token fetch
+    * fails the session's own `assert`. When the generation moves between an attempt's snapshot and
+    * its send, nothing is sent (see [[attempt]]). Every other failure is passed through unchanged,
+    * so a write whose answer was lost is never sent again here.
     *
     * A write on a `dryRun` configuration goes straight to the pipeline's interpreter: no token is
     * fetched, no `assert` is added and nothing is sent.
@@ -67,9 +70,9 @@ private[mediawiki4s] final class SessionCore[F[_]](
   def execute(request: ApiRequest, paced: Boolean = true): F[ApiResponse] =
     if config.dryRun && request.write then pipeline.run(request, paced)
     else
-      val sessionAssert = !Pipeline.SessionActions(request.action) &&
-        !request.params.exists(_._1 == "assert")
-      repaired(request.action, request.token, sessionAssert)(attempt(request, paced, _))
+      repaired(request.action, request.token, assertsForSession(request))(
+        attempt(request, paced, _)
+      )
 
   /** The session's generation (see [[SessionCore.State]]). */
   def generation: F[Long] = monad.map(state.get)(_.generation)
@@ -317,11 +320,16 @@ private[mediawiki4s] final class SessionCore[F[_]](
       }
     }
 
+  /** `request` with `assert={config.assertAs}` while `s` has credentials and, while it also stores
+    * a user, `assertuser={user name}`: the wiki then refuses a request that reaches it in another
+    * account's session (`assertnameduserfailed`), also a write that carries no token. Neither is
+    * added to a session action or to a request that carries an `assert` or `assertuser` of its own.
+    */
   private def asserted(request: ApiRequest, s: State): ApiRequest =
-    if s.credentials.isEmpty || Pipeline.SessionActions(request.action) ||
-      request.params.exists(_._1 == "assert")
-    then request
-    else request.param("assert", Single(config.assertAs.value))
+    if s.credentials.isEmpty || !assertsForSession(request) then request
+    else
+      val withAssert = request.param("assert", Single(config.assertAs.value))
+      s.user.fold(withAssert)(user => withAssert.param("assertuser", Single(user.name)))
 
   /** Starts from a clean session: forgets the session (bearer token, cookies, tokens) first, then
     * installs the credentials with no user and a new generation, then the bearer token of OAuth 2;
@@ -403,6 +411,13 @@ private[mediawiki4s] object SessionCore:
       generation: Long = 0,
       uncured: Option[Long] = None
   )
+
+  /** Whether the session adds its own assertion to the request: not to a session action, nor to a
+    * request that carries an `assert` or an `assertuser` of its own.
+    */
+  def assertsForSession(request: ApiRequest): Boolean =
+    !Pipeline.SessionActions(request.action) &&
+      !request.params.exists((name, _) => name == "assert" || name == "assertuser")
 
   /** The codes of a failed `assert`: the session is gone or is not the one asserted. */
   val AssertFailures: Set[String] =

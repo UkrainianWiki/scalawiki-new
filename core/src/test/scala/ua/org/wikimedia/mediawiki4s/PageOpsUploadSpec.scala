@@ -173,9 +173,8 @@ class PageOpsUploadSpec extends AnyFlatSpec with Matchers:
 
   it should "upload in chunks on Future too, and fail the Future, not the call, on a bad offset" in {
     given ExecutionContext = ExecutionContext.global
-    def anonymous(step: Step) = step.copy(expected = step.expected - "assert")
     val backend =
-      ScriptedBackend.future(((csrf +: chunked()) :+ chunkStep(0)(cont(0))).map(anonymous)*)
+      ScriptedBackend.future(((csrf +: chunked()) :+ chunkStep(0)(cont(0))).map(_.anonymous)*)
     val wiki = Wiki(TestWiki.config, backend)(using VirtualTime[Future])
     Await.result(
       wiki.pages.upload("Example.png", bytes(2500), "t", "c", small),
