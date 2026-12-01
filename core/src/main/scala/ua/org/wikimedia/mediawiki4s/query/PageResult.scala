@@ -46,24 +46,26 @@ object PageResult:
   private def str(page: ujson.Obj, key: String): Option[String] =
     page.value.get(key).collect { case ujson.Str(s) => s }
 
-  /** `props` is evaluated only for `Found` and `Known`. */
+  /** `props` is evaluated only for `Found` and `Known`. A malformed page fails with its JSON in the
+    * message, cut to 200 characters.
+    */
   private[mediawiki4s] def fromPage[R](page: ujson.Obj)(props: => R): PageResult[R] =
+    def fail(what: String) =
+      throw new NoSuchElementException(s"page without $what: ${ujson.write(page).take(200)}")
     def title = str(page, "title")
-    def required(key: String) =
-      title.getOrElse(throw new NoSuchElementException(s"page without $key"))
-    def ns = page.value.get("ns").collect { case ujson.Num(n) => n.toInt }.getOrElse(0)
-    if flag(page, "invalid") then
-      Invalid(required("title"), str(page, "invalidreason").getOrElse(""))
-    else if flag(page, "special") then Special(required("title"))
+    def required = title.getOrElse(fail("title"))
+    def ns = page.value.get("ns").collect { case ujson.Num(n) => n.toInt }.getOrElse(fail("ns"))
+    if flag(page, "invalid") then Invalid(required, str(page, "invalidreason").getOrElse(""))
+    else if flag(page, "special") then Special(required)
     else if flag(page, "missing") && !flag(page, "known") then
       Missing(title, page.value.get("pageid").collect { case ujson.Num(n) => n.toLong })
-    else if flag(page, "missing") then Known(ns, required("title"), props, page)
+    else if flag(page, "missing") then Known(ns, required, props, page)
     else
       val id = page.value
         .get("pageid")
         .collect { case ujson.Num(n) => n.toLong }
-        .getOrElse(throw new NoSuchElementException(s"page without pageid: ${title.getOrElse("")}"))
-      Found(id, ns, required("title"), props, page)
+        .getOrElse(fail("pageid"))
+      Found(id, ns, required, props, page)
 
 /** One complete batch of a query: its pages and the title mapping of the same responses. */
 final case class QueryBatch[+R](pages: Vector[PageResult[R]], titles: TitleMap)

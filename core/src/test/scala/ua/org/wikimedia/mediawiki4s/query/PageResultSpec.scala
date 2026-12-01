@@ -46,3 +46,34 @@ class PageResultSpec extends AnyFlatSpec with Matchers:
     Missing(None, Some(9L)).title shouldBe None
     Interwiki("fr:A", "fr").title shouldBe Some("fr:A")
   }
+
+  it should "treat a flag that is false as not set" in {
+    page("""{"pageid":1,"ns":0,"title":"A","missing":false}""") should matchPattern {
+      case Found(1L, 0, "A", 7, _) =>
+    }
+  }
+
+  it should "name the page in the failure for a malformed page" in {
+    intercept[NoSuchElementException](page("""{"pageid":41,"ns":0}""")).getMessage should include(
+      "41"
+    )
+    intercept[NoSuchElementException](
+      page("""{"ns":0,"title":"NoId"}""")
+    ).getMessage should include(
+      "NoId"
+    )
+    intercept[NoSuchElementException](
+      page("""{"pageid":1,"title":"NoNs"}""")
+    ).getMessage should include("NoNs")
+    intercept[NoSuchElementException](
+      page("""{"title":"NoNs","missing":true,"known":true}""")
+    ).getMessage should include("NoNs")
+  }
+
+  it should "truncate the page in the failure message to 200 characters" in {
+    val long = "x" * 500
+    val message =
+      intercept[NoSuchElementException](page(s"""{"pageid":1,"title":"$long"}""")).getMessage
+    message should include("xxx")
+    message.length should be < 400
+  }

@@ -27,7 +27,7 @@ class TitleMapSpec extends AnyFlatSpec with Matchers:
         )
         .obj
     )
-    c.resolve("a") shouldBe "c"
+    c.resolve("a") shouldBe "b"
     c.redirects("b") shouldBe TitleMap.Redirect("c", None, Some("fr"))
   }
 
@@ -47,4 +47,33 @@ class TitleMapSpec extends AnyFlatSpec with Matchers:
   "++" should "join the sections" in {
     (TitleMap.empty ++ m) shouldBe m
     (m ++ TitleMap.empty) shouldBe m
+  }
+
+  private def redirects(entries: (String, TitleMap.Redirect)*) =
+    TitleMap(Map.empty, Map.empty, entries.toMap)
+
+  "resolve" should "not follow a redirect to another wiki" in {
+    val t = redirects(
+      "X" -> TitleMap.Redirect("Foo", None, Some("fr")),
+      "Foo" -> TitleMap.Redirect("Bar", None, None)
+    )
+    t.resolve("X") shouldBe "X"
+  }
+
+  it should "stop before an interwiki hop of a local chain" in {
+    val t = redirects(
+      "a" -> TitleMap.Redirect("b", None, None),
+      "b" -> TitleMap.Redirect("c", None, Some("fr"))
+    )
+    t.resolve("a") shouldBe "b"
+  }
+
+  it should "resolve a title that maps to itself to itself" in {
+    redirects("a" -> TitleMap.Redirect("a", None, None)).resolve("a") shouldBe "a"
+  }
+
+  "++" should "let the later batch win when both name a key" in {
+    val earlier = TitleMap(Map("a" -> "A1"), Map.empty, Map.empty)
+    val later = TitleMap(Map("a" -> "A2"), Map.empty, Map.empty)
+    (earlier ++ later).normalized shouldBe Map("a" -> "A2")
   }

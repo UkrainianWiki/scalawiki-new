@@ -7,17 +7,20 @@ final case class TitleMap(
     redirects: Map[String, TitleMap.Redirect]
 ):
 
-  /** Applies `normalized`, then `converted`, then `redirects` until a title repeats. */
+  /** Applies `normalized`, then `converted`, then `redirects` until a title repeats. Local titles
+    * only: a redirect to another wiki is not followed, see `redirects(title).interwiki`.
+    */
   def resolve(title: String): String =
     val start =
       converted.getOrElse(normalized.getOrElse(title, title), normalized.getOrElse(title, title))
     @scala.annotation.tailrec
     def follow(current: String, seen: Set[String]): String =
       redirects.get(current) match
-        case Some(r) if !seen.contains(r.to) => follow(r.to, seen + r.to)
-        case _                               => current
+        case Some(r) if r.interwiki.isEmpty && !seen.contains(r.to) => follow(r.to, seen + r.to)
+        case _                                                      => current
     follow(start, Set(start))
 
+  /** Where both name the same key, `that` (the later batch) wins. */
   def ++(that: TitleMap): TitleMap =
     TitleMap(
       normalized ++ that.normalized,
