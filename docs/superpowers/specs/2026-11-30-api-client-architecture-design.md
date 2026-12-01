@@ -822,6 +822,15 @@ from the layers below already exists or is cheap to keep:
   OAuth 2 authorisation-code flow, which decision 8 leaves out.
 - A server-side front end needs none of that and can use the JVM artifacts as they are.
 
+**Other languages.** Wide adoption outside Scala would come through wrappers, not through the core: the effect parameter of `Wiki[F]`, the typed field selections (named tuples) and Scala's `Option`, collections and default arguments cannot be used from other languages. In order of value:
+
+1. A Java facade (`mediawiki4s-java`), written in Scala after Project 5: a blocking client and one returning `CompletableFuture`, `java.util` collections and `Optional`, pagers as `Iterator` or `Stream`, the `record` package in place of typed selections, raw JSON as the escape hatch. A thin Kotlin layer (`suspend` functions and `Flow`) sits on top.
+2. Clients for other languages generated from the same `paraminfo` snapshots, which are language-neutral, in particular TypeScript, where compiled Scala would be a poor fit.
+3. A native command-line tool or sidecar built with GraalVM native-image, driven by any language over standard input and output or local HTTP with JSON. It is also useful to bot operators on its own.
+4. An in-process shared library, only for CPU-bound work such as dump parsing, after a spike.
+
+A Scala.js cross-build of `core` is feasible and would serve a Scala.js front end of our own: the synchronous runtime, the default HTTP backend, logging and a few JDK calls would move to JVM-only sources, and in a browser a session is limited to anonymous reads and OAuth 2. Scala Native is not planned as the route to other languages: an API client is bound by the network, not the CPU, the typed layer cannot cross a C interface, and binding generators comparable to those of Rust do not exist for it. None of this has been built or measured.
+
 ## Testing
 
 - **Behaviour:** sttp backend stubs through the `testkit` scripted backend, which fails when a

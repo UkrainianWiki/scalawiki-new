@@ -27,6 +27,8 @@
 - Privacy rules of `CLAUDE.md`: snapshots, fixtures, workflow files and commit messages carry no names of people, account names, addresses or local paths; fixtures use `ExampleUser`, `ExampleBot`, `example.org` with synthetic ids and dates. Hooks are enabled (`git config core.hooksPath .githooks`); `--no-verify` is never used. A private-strings hit is fixed, never quoted.
 - Stage by path, never the whole tree. Generated output and recorded snapshots are committed in their own commits, separate from generator and hand-written changes.
 - Third-party actions are pinned by full commit SHA with the tag in a trailing comment. The workflows of this plan use no secret; the refresh workflow uses only the default token.
+- Generated public methods are usable from Java, for the facade planned in the design's "Later modules": a variadic method carries `@varargs`.
+- For the same reason a generated public method has no default arguments: an optional argument is an overload.
 
 ## Review Focus
 
