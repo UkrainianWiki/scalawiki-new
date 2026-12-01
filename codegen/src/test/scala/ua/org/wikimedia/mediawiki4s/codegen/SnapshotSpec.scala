@@ -247,6 +247,63 @@ class SnapshotSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll:
     set.manifest.modules shouldBe Vector("query+samples")
   }
 
+  /** The set directory of one module file, as a crawl leaves it, with `edit` applied to it. */
+  private def setWith(templated: ujson.Value => Unit): Path =
+    val dir = tempDir()
+    val module = ujson.read(raw)
+    templated(module)
+    Files.createDirectories(dir.resolve("modules"))
+    Files.writeString(dir.resolve("set.json"), setJson)
+    Files.writeString(dir.resolve("modules").resolve("query+samples.json"), Snapshot.render(module))
+    Files.writeString(
+      dir.resolve("manifest.json"),
+      """{"date":"2026-11-30","droppedKeys":[],"mediawiki":"1.43.5","modules":["query+samples"],"set":"x","source":"s"}"""
+    )
+    dir
+
+  private def variablesOf(name: String, vars: String*): Vector[String] =
+    val dir = setWith { m =>
+      m("templatedparameters")(0)("name") = name
+      m("templatedparameters")(0)("templatevars") =
+        ujson.Obj.from(vars.map(_ -> (ujson.Str("slots"): ujson.Value)))
+    }
+    Snapshot.read(dir).modules.head.templated.head.templateVars
+
+  "read" should "take the template variables from templatevars, in the order of their tokens" in {
+    variablesOf("a-{y}-{x}", "x", "y") shouldBe Vector("y", "x")
+    variablesOf("b{-{slot}", "slot") shouldBe Vector("slot")
+    variablesOf("ba${x}b-{slot}", "slot") shouldBe Vector("slot")
+  }
+
+  it should "refuse a variable whose token is not in the name, or is there twice" in {
+    val absent = intercept[IllegalArgumentException](variablesOf("body-{slot}", "other"))
+    absent.getMessage should (include("query+samples") and include("body-{slot}") and
+      include("other"))
+    val twice = intercept[IllegalArgumentException](variablesOf("a-{x}-{x}", "x"))
+    twice.getMessage should (include("query+samples") and include("a-{x}-{x}"))
+  }
+
+  it should "refuse a templated parameter without templatevars" in {
+    val dir = setWith(m => m("templatedparameters")(0).obj.remove("templatevars"))
+    val e = intercept[IllegalArgumentException](Snapshot.read(dir))
+    e.getMessage should (include("query+samples") and include("contentformat-{slot}"))
+  }
+
+  it should "name the file that cannot be read" in {
+    def broken(file: String, text: String): String =
+      val dir = setWith(_ => ())
+      Files.writeString(dir.resolve(file), text)
+      intercept[IllegalArgumentException](Snapshot.read(dir)).getMessage
+    for text <- Seq("", "{", "[]", "{}", """{"source":1}""") do
+      val message = broken("set.json", text)
+      message should include("set.json")
+      message.linesIterator.size shouldBe 1
+    broken("manifest.json", "{") should include("manifest.json")
+    broken("manifest.json", "{}") should include("manifest.json")
+    broken("modules/query+samples.json", "[") should include("modules/query+samples.json")
+    broken("modules/query+samples.json", "{}") should include("modules/query+samples.json")
+  }
+
   "readConfig" should "read set.json, taking the set's name from the directory" in {
     val dir = tempDir().resolve("demo")
     Files.createDirectories(dir)

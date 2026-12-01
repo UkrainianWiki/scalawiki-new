@@ -149,9 +149,8 @@ object Naming:
   /** Rules 1 to 3 of "Parameter to method": template variables, camel case, the digit prefix. A
     * name that is not templated has no variables: its braces are separators like any other.
     */
-  private def baseMethod(apiName: String, templated: Boolean): Method =
-    val t =
-      if templated then Words.template(apiName) else Words.Template(Words.split(apiName), Vector())
+  private def baseMethod(apiName: String, declared: Vector[String]): Method =
+    val t = Words.template(apiName, declared)
     val words = t.words ++ t.variables.flatten
     if words.isEmpty then
       throw IllegalArgumentException(s"parameter name without a word: ${stringLiteral(apiName)}")
@@ -170,7 +169,13 @@ object Naming:
 
   /** `method` for a parameter the API marks as templated or not. */
   def method(apiName: String, templated: Boolean): Method =
-    val base = baseMethod(apiName, templated)
+    method(apiName, if templated then Words.tokensIn(apiName) else Vector.empty)
+
+  /** `method` for a parameter whose template variables are the given ones (none when it is not
+    * templated).
+    */
+  def method(apiName: String, declared: Vector[String]): Method =
+    val base = baseMethod(apiName, declared)
     val name = if ReservedMembers(base.name) then base.name + "Param" else base.name
     Method(
       checked("method", apiName, name),
@@ -200,7 +205,11 @@ object Naming:
 
   /** `enumType` for a parameter the API marks as templated or not. */
   def enumType(apiName: String, templated: Boolean): String =
-    val name = capitalise(baseMethod(apiName, templated).name)
+    enumType(apiName, if templated then Words.tokensIn(apiName) else Vector.empty)
+
+  /** `enumType` for a parameter whose template variables are the given ones. */
+  def enumType(apiName: String, declared: Vector[String]): String =
+    val name = capitalise(baseMethod(apiName, declared).name)
     checked("enumType", apiName, if ReservedTypes(name) then name + "Value" else name)
 
   /** The case name of an enumeration value, rules 1 to 5 of "Enum value to case". */

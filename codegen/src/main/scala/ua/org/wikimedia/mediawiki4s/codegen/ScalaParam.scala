@@ -10,33 +10,32 @@ private[codegen] final class ScalaParam(module: ApiModule, cls: String, val api:
   private def guarded[A](body: => A): A =
     Renderer.guarded(module.path, s"parameter ${Naming.stringLiteral(api.name)}")(body)
 
-  private val method = guarded(Naming.method(api.name, api.templated))
+  private val method = guarded(Naming.method(api.name, api.templateVars))
 
   /** The method name before backticks, which collisions are judged by. */
   val name: String = method.name
   private val ident = guarded(Naming.identifier(name))
 
-  /** The model's variables, named by `Naming`; they must be the ones the method name was made of.
-    */
-  private val variableNames = guarded(api.templateVars.map(Naming.variable))
-  if variableNames != method.variables then
+  if api.templated && api.templateVars.isEmpty then
     throw GenerationError(
-      s"${module.path}: parameter ${Naming.stringLiteral(api.name)}: its template variables " +
-        s"${api.templateVars.map(Naming.stringLiteral).mkString("(", ", ", ")")} are not the ones " +
-        "its name has"
+      s"${module.path}: parameter ${Naming.stringLiteral(api.name)} is templated but has no " +
+        "template variables"
     )
+
+  /** The names of the variables the snapshot declares (`templatevars`), as `Naming` makes them. */
+  private val variableNames = method.variables
   private val variables = guarded(variableNames.map(Naming.identifier))
 
   val enumeration: Option[ScalaEnum] = api.kind match
     case ParamKind.Enumeration(values, openness) =>
-      val typeName = guarded(Naming.identifier(Naming.enumType(api.name, api.templated)))
+      val typeName = guarded(Naming.identifier(Naming.enumType(api.name, api.templateVars)))
       Some(ScalaEnum(module, cls, api, typeName, values, openness.isOpen))
     case _ => None
 
   /** The wire name: one literal, or for a templated parameter literals joined to its variables. */
   private val wire =
     if !api.templated then Naming.stringLiteral(api.wireName)
-    else guarded(ScalaText.templatedWire(module.prefix, api.name, variables))
+    else guarded(ScalaText.templatedWire(module.prefix, api.name, api.templateVars, variables))
 
   private val isArgument = api.role == ParamRole.RequiredArgument
 

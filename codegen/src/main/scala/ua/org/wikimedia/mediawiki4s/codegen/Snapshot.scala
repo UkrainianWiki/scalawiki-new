@@ -181,8 +181,29 @@ object Snapshot:
   def render(value: ujson.Value): String =
     ujson.write(sorted(value), indent = 2, escapeUnicode = false) + "\n"
 
-  def readConfig(directory: Path): SetConfig =
-    val json = ujson.read(Files.readString(directory.resolve("set.json"), StandardCharsets.UTF_8))
+  /** Reads and parses one file of a set. A failure of any kind (not readable, not JSON, wrong
+    * shape, a missing key, a number out of range) becomes an `IllegalArgumentException` of one
+    * line: `snapshots/{set}/{file}: {what}`.
+    */
+  private def readFile[A](directory: Path, file: String)(read: ujson.Value => A): A =
+    val where = s"snapshots/${directory.getFileName}/$file"
+    try read(ujson.read(Files.readString(directory.resolve(file), StandardCharsets.UTF_8)))
+    catch
+      case e: java.io.IOException =>
+        throw IllegalArgumentException(s"$where: cannot be read (${e.getClass.getSimpleName})")
+      case scala.util.control.NonFatal(e) =>
+        throw IllegalArgumentException(s"$where: ${describe(e)}", e)
+
+  /** The first line of a failure's message, cut short: a reader's message may quote the input. */
+  private def describe(e: Throwable): String =
+    val text = Option(e.getMessage).getOrElse(e.getClass.getSimpleName).linesIterator.nextOption()
+    val line = text.getOrElse("").trim
+    val short = if line.length > 120 then line.take(120) + "..." else line
+    if e.isInstanceOf[NoSuchElementException] then s"missing or wrong key ($short)"
+    else if short.isEmpty then s"not valid (${e.getClass.getSimpleName})"
+    else short
+
+  def readConfig(directory: Path): SetConfig = readFile(directory, "set.json") { json =>
     SetConfig(
       name = directory.getFileName.toString,
       source = json("source").str,
@@ -193,6 +214,7 @@ object Snapshot:
       testOutput = json("testOutput").str,
       registry = json("registry").str
     )
+  }
 
   private def bytes(text: String): Array[Byte] = text.getBytes(StandardCharsets.UTF_8)
 
@@ -314,9 +336,37 @@ object Snapshot:
       case other          => text(other)
     }
 
-  private val TemplateVariable = "\\{([^}]+)\\}".r
+  /** The variables of a templated parameter: the keys of `templatevars`, in the order their `{key}`
+    * tokens first appear in the name. A key whose token is missing or repeated, or no
+    * `templatevars` at all, is an error.
+    */
+  private def templateVariables(
+      module: String,
+      name: String,
+      p: ujson.Obj,
+      templated: Boolean
+  ): Vector[String] =
+    if !templated then Vector.empty
+    else
+      def stop(why: String) =
+        throw IllegalArgumentException(s"$module: parameter ${quote(name)}: $why")
+      val keys = p.value.get("templatevars") match
+        case Some(o: ujson.Obj) if o.value.nonEmpty => o.value.keys.toVector
+        case _ => stop("a templated parameter needs `templatevars` with at least one variable")
+      keys.foreach { key =>
+        val count = ("(?=" + java.util.regex.Pattern.quote("{" + key + "}") + ")").r
+          .findAllMatchIn(name)
+          .size
+        if count != 1 then
+          stop(s"the variable ${quote(key)} has $count tokens {$key} in the name, not one")
+      }
+      keys.sortBy(k => name.indexOf("{" + k + "}"))
 
-  private def readParameter(module: String)(value: ujson.Value): SnapshotParam =
+  private def quote(text: String): String = Naming.stringLiteral(text)
+
+  private def readParameter(module: String, templated: Boolean)(
+      value: ujson.Value
+  ): SnapshotParam =
     val p = value.obj
     val pname = p.value.get("name").collect { case ujson.Str(n) => n }.getOrElse("?")
     def int(key: String): Option[Int] = p.value.get(key).map(intField(module, pname, key, _))
@@ -348,13 +398,17 @@ object Snapshot:
       subtypes = opt("subtypes").map(names).getOrElse(Vector.empty),
       tokenType = opt("tokentype").map(_.str),
       selectsSubmodules = p.value.contains("submodules"),
-      templateVars = TemplateVariable.findAllMatchIn(p("name").str).map(_.group(1)).toVector
+      templateVars = templateVariables(module, p("name").str, p, templated)
     )
 
   private def readParameters(module: ujson.Obj, key: String): Vector[SnapshotParam] =
     module.value
       .get(key)
-      .map(_.arr.toVector.map(readParameter(module("path").str)).sortBy(_.index))
+      .map(
+        _.arr.toVector
+          .map(readParameter(module("path").str, key == "templatedparameters"))
+          .sortBy(_.index)
+      )
       .getOrElse(Vector.empty)
 
   private def readModule(value: ujson.Value): SnapshotModule =
@@ -380,22 +434,27 @@ object Snapshot:
   /** The set stored in a directory: modules sorted by path, their parameters by index. */
   def read(directory: Path): SnapshotSet =
     val config = readConfig(directory)
-    val m = ujson.read(Files.readString(directory.resolve("manifest.json"), StandardCharsets.UTF_8))
-    val manifest = Manifest(
-      set = m("set").str,
-      mediawiki = m("mediawiki").str,
-      source = m("source").str,
-      date = LocalDate.parse(m("date").str),
-      modules = m("modules").arr.map(_.str).toVector,
-      droppedKeys = m("droppedKeys").arr.map(_.str).toVector
-    )
-    val files = Files
-      .list(directory.resolve("modules"))
-      .iterator()
-      .asScala
-      .toVector
-      .filter(_.getFileName.toString.endsWith(".json"))
+    val manifest = readFile(directory, "manifest.json") { m =>
+      Manifest(
+        set = m("set").str,
+        mediawiki = m("mediawiki").str,
+        source = m("source").str,
+        date = LocalDate.parse(m("date").str),
+        modules = m("modules").arr.map(_.str).toVector,
+        droppedKeys = m("droppedKeys").arr.map(_.str).toVector
+      )
+    }
+    val files =
+      try
+        val stream = Files.list(directory.resolve("modules"))
+        try stream.iterator().asScala.toVector.filter(_.getFileName.toString.endsWith(".json"))
+        finally stream.close()
+      catch
+        case _: java.io.IOException | _: java.io.UncheckedIOException =>
+          throw IllegalArgumentException(
+            s"snapshots/${directory.getFileName}/modules: cannot be read"
+          )
     val modules = files
-      .map(file => readModule(ujson.read(Files.readString(file, StandardCharsets.UTF_8))))
+      .map(file => readFile(directory, s"modules/${file.getFileName}")(readModule))
       .sortBy(_.path)
     SnapshotSet(config, manifest, modules)

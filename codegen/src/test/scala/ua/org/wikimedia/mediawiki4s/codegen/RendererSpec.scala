@@ -338,6 +338,14 @@ class RendererSpec extends AnyFlatSpec with Matchers:
     pkg.getMessage should include("example.class")
   }
 
+  it should "turn any naming exception of the module into a GenerationError that names it" in {
+    // the whole-module guard `render` wraps around everything that is not guarded more closely
+    val e = the[GenerationError] thrownBy
+      Renderer.guarded("query+x", "the module")(throw IllegalArgumentException("boom"))
+    e.getMessage shouldBe "query+x: the module: boom"
+    e.getCause shouldBe a[IllegalArgumentException]
+  }
+
   it should "report an unknown type and render it as a string" in {
     val odd = render(listModule("odd", param(1, "shape", "polygon")))
     flat(odd.source) should include("def shape(value: String): OddParams")
@@ -398,18 +406,28 @@ class RendererSpec extends AnyFlatSpec with Matchers:
     plain should not include "x: String"
   }
 
-  it should "stop when the model's variables and the name's differ" in {
+  it should "stop when the model's variables are not tokens of the name" in {
     val model = ApiModel.module(listModule("x", param(1, "body-{slot}")), open)
-    val odd = model.copy(templated = model.templated.map(_.copy(templateVars = Vector("a", "b"))))
-    val e = the[GenerationError] thrownBy Renderer.render("sample", "example.generated", odd, names)
-    e.getMessage should (include("query+x") and include("\"body-{slot}\""))
-    val none = model.copy(templated = model.templated.map(_.copy(templateVars = Vector.empty)))
-    (the[GenerationError] thrownBy Renderer.render(
-      "sample",
-      "example.generated",
-      none,
-      names
-    )).getMessage should include("\"body-{slot}\"")
+    def with_(vars: Vector[String]) =
+      model.copy(templated = model.templated.map(_.copy(templateVars = vars)))
+    def failureOf(vars: Vector[String]) =
+      (the[GenerationError] thrownBy Renderer
+        .render("sample", "example.generated", with_(vars), names)).getMessage
+    // the wrong count, the right count with another name, and none at all
+    failureOf(Vector("a", "b")) should (include("query+x") and include("\"body-{slot}\""))
+    failureOf(Vector("other")) should (include("query+x") and include("\"body-{slot}\""))
+    failureOf(Vector.empty) should include("\"body-{slot}\"")
+  }
+
+  it should "treat a brace that is not a declared variable as text" in {
+    def wire(name: String, vars: String*) =
+      val m = listModule("x", param(1, name)).copy(prefix = "xx")
+      val model = ApiModel.module(m, open)
+      val set = model.copy(templated = model.templated.map(_.copy(templateVars = vars.toVector)))
+      flat(Renderer.render("sample", "example.generated", set, names).source)
+    wire("b{-{slot}", "slot") should include("\"xxb{-\" + slot")
+    wire("ba${x}b-{slot}", "slot") should (include("\"xxba${x}b-\" + slot") and
+      not include "def baXB(x:")
   }
 
   it should "write a templated wire name as literals and variables, whatever the text holds" in {

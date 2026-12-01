@@ -39,21 +39,20 @@ private[codegen] object ScalaText:
   /** Snapshot text as a code span in a comment. */
   def code(text: String): String = "`" + comment(text) + "`"
 
-  private val Variable = "\\{[^}]+\\}".r
-
   /** The expression of the wire name of a templated parameter: the prefix and the literal parts of
-    * the name as string literals, joined with `+` to the variables (identifiers, one per `{var}` of
-    * the name, in order). Nothing from the snapshot is ever inside an interpolated string, so no
-    * text of it can reach a name in scope. Throws `IllegalArgumentException` when the name has not
-    * as many `{var}` as there are variables.
+    * the name as string literals, joined with `+` to the variables (identifiers, one per declared
+    * variable `{v}` of the name, in order). Nothing from the snapshot is ever inside an
+    * interpolated string, so no text of it can reach a name in scope. Only the declared tokens are
+    * variables; any other brace is text. Throws `IllegalArgumentException` when the name's tokens
+    * are not the declared variables.
     */
-  def templatedWire(prefix: String, name: String, variables: Vector[String]): String =
-    val literals = Variable.pattern.split(name, -1).toVector
-    if literals.size != variables.size + 1 then
-      throw IllegalArgumentException(
-        s"${Naming.stringLiteral(name)} has ${literals.size - 1} variables, the model " +
-          s"${variables.size}"
-      )
+  def templatedWire(
+      prefix: String,
+      name: String,
+      declared: Vector[String],
+      variables: Vector[String]
+  ): String =
+    val literals = Words.literals(name, declared)
     val pieces = (prefix + literals.head) +:
       variables.zip(literals.tail).flatMap((v, l) => Vector(v, l))
     pieces.zipWithIndex

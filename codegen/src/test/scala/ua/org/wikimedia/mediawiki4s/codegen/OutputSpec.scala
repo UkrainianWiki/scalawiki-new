@@ -175,6 +175,26 @@ class OutputSpec extends AnyFlatSpec with Matchers:
     text(file) shouldBe "x"
   }
 
+  private def linkTo(link: Path, target: Path): Unit =
+    try Files.createSymbolicLink(link, target)
+    catch
+      case _: java.io.IOException | _: UnsupportedOperationException => cancel("no symbolic links")
+
+  it should "refuse a directory that is a symbolic link, writing nothing into its target" in {
+    val parent = temp().getParent
+    val target = Files.createDirectory(parent.resolve("target"))
+    linkTo(parent.resolve("link"), target)
+    refused(parent.resolve("link"), files, "link")
+    listing(target) shouldBe empty
+  }
+
+  it should "refuse a stale file whose name differs from a requested one only in case" in {
+    val dir = temp()
+    Files.writeString(dir.resolve("aparams.scala"), Output.Header + "class Old\n")
+    refused(dir, files, "aparams.scala", "AParams.scala")
+    listing(dir) shouldBe Set("aparams.scala")
+  }
+
   "Main.generate" should "write each set to its output and its test output" in {
     val root = sampleRoot()
     val warnings = Main.generate(root)
@@ -266,6 +286,67 @@ class OutputSpec extends AnyFlatSpec with Matchers:
     the[GenerationError] thrownBy Main.generate(root)
     Files.exists(root.resolve("out-main")) shouldBe false
     Files.exists(root.resolve("out-test")) shouldBe false
+  }
+
+  it should "refuse an output below a symbolic link, writing nothing" in {
+    val root = sampleRoot(output = "link/out")
+    val outside = Files.createDirectory(root.getParent.resolve("outside"))
+    linkTo(root.resolve("link"), outside)
+    val e = the[GenerationError] thrownBy Main.generate(root)
+    e.getMessage should (include("output") and include("link"))
+    listing(outside) shouldBe empty
+    Files.exists(root.resolve("out-test")) shouldBe false
+  }
+
+  it should "refuse an output that is itself a symbolic link" in {
+    val root = sampleRoot(output = "out-main")
+    val outside = Files.createDirectory(root.getParent.resolve("outside"))
+    linkTo(root.resolve("out-main"), outside)
+    the[GenerationError] thrownBy Main.generate(root)
+    listing(outside) shouldBe empty
+  }
+
+  it should "work when the root itself is reached through a symbolic link" in {
+    val root = sampleRoot()
+    val alias = root.getParent.resolve("alias")
+    linkTo(alias, root)
+    Main.generate(alias)
+    Files.isRegularFile(root.resolve("out-main/SamplesParams.scala")) shouldBe true
+  }
+
+  private def breakFile(file: String, text: String): (Path, (Int, String)) =
+    val root = sampleRoot()
+    Files.writeString(root.resolve("snapshots/sample").resolve(file), text)
+    (root, execute(root, "generate"))
+
+  it should "name the unreadable set file, in one line, and write nothing" in {
+    val inputs = for
+      (file, texts) <- Seq(
+        "set.json" -> Seq("", "{", "[]", "{}", """{"name":1}"""),
+        "manifest.json" -> Seq("", "{", "[]", "{}"),
+        "modules/main.json" -> Seq("", "{", "[]", "{}")
+      )
+      text <- texts
+    yield (file, text)
+    for (file, text) <- inputs do
+      val (root, (status, err)) = breakFile(file, text)
+      withClue(s"$file <- '$text': ") {
+        status shouldBe 1
+        err.linesIterator.size shouldBe 1
+        err should include(file)
+        err should not include "\tat "
+        Files.exists(root.resolve("out-main")) shouldBe false
+        Files.exists(root.resolve("out-test")) shouldBe false
+      }
+  }
+
+  it should "name a broken set.json for the snapshot command too" in {
+    val root = sampleRoot()
+    Files.writeString(root.resolve("snapshots/sample/set.json"), "{")
+    val (status, err) = execute(root, "snapshot", "sample")
+    status shouldBe 1
+    err.linesIterator.size shouldBe 1
+    err should include("set.json")
   }
 
   "Main.execute" should "print one line and give status 1 for a failure" in {

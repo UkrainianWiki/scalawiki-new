@@ -50,6 +50,8 @@ object Output:
           s"$directory: file names that differ only in case: ${same.sorted.mkString(", ")}"
         )
     }
+    if Files.isSymbolicLink(directory) then
+      throw GenerationError(s"$directory is a symbolic link; the generator will not follow it")
     if Files.exists(directory, LinkOption.NOFOLLOW_LINKS) then
       if !Files.isDirectory(directory) then throw GenerationError(s"$directory is not a directory")
     else
@@ -79,6 +81,11 @@ object Output:
             s"$path was not written by the generator: it does not start " +
               "with the generated-file header; move or delete it"
           )
+        files.keys.find(r => r != name && r.equalsIgnoreCase(name)).foreach { requested =>
+          throw GenerationError(
+            s"$path differs from the requested $requested only in case: delete it, then generate again"
+          )
+        }
         if !files.contains(name) then deletes += path
     val writes = files.toVector.sortBy(_._1).flatMap { (name, content) =>
       val path = directory.resolve(name)

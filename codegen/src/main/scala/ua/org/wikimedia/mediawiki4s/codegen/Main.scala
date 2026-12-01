@@ -1,11 +1,12 @@
 package ua.org.wikimedia.mediawiki4s.codegen
 
-import java.io.{IOException, PrintStream, UncheckedIOException}
+import java.io.PrintStream
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
 import java.time.LocalDate
 
 import scala.jdk.CollectionConverters.*
+import scala.util.control.NonFatal
 
 import sttp.client4.{DefaultSyncBackend, SyncBackend}
 import sttp.model.Uri
@@ -28,8 +29,7 @@ object Main:
         body
         0
       catch
-        case e @ (_: CrawlError | _: GenerationError | _: IllegalArgumentException |
-            _: IOException | _: UncheckedIOException) =>
+        case NonFatal(e) =>
           err.println(oneLine(e))
           1
     def crawl(set: String, endpoint: Option[String]) = failing {
@@ -175,6 +175,12 @@ object Main:
     val resolved = base.resolve(path).normalize
     if resolved == base || !resolved.startsWith(base) then
       throw bad("is not a path inside the repository")
+    // each component below the root, as it is named: a root reached through a link is fine
+    val parts = base.relativize(resolved)
+    (1 to parts.getNameCount).map(n => base.resolve(parts.subpath(0, n))).foreach { prefix =>
+      if Files.isSymbolicLink(prefix) then
+        throw bad(s"goes through the symbolic link ${base.relativize(prefix)}")
+    }
     resolved
 
   private def parse(endpoint: String): Uri =
