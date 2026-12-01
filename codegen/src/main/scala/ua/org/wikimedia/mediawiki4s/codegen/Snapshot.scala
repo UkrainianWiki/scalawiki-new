@@ -453,7 +453,9 @@ object Snapshot:
     val manifest = readFile(directory, "manifest.json") { m =>
       Manifest(
         set = m("set").str,
-        mediawiki = m("mediawiki").str,
+        mediawiki = m("mediawiki").str match
+          case v if Crawler.isVersion(v) => v
+          case _ => throw IllegalArgumentException("mediawiki is not a version"),
         source = m("source").str,
         date = LocalDate.parse(m("date").str),
         modules = m("modules").arr.map(_.str).toVector,

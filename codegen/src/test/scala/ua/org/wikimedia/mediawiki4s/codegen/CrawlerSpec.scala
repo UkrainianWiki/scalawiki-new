@@ -210,6 +210,23 @@ class CrawlerSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll:
       include("SomethingElse")
   }
 
+  it should "refuse a generator string whose rest is not a version, writing nothing" in {
+    val long = "1.43.13" + "a" * 193
+    for rest <- Seq("1.43.13\n@example", "1.43.13 <b>", "1.43", "", long, "1.43.13\r") do
+      val fake = wiki("MediaWiki " + rest, twoModules)
+      val message = intercept[CrawlError](Crawler.crawl(Endpoint, Agent, fake.backend)).getMessage
+      message should include("not a version")
+      message should not include "\n"
+      message.length should be < 200
+      fake.requests.size shouldBe 1
+  }
+
+  it should "accept a release and a pre-release version" in {
+    for version <- Seq("1.43.13", "1.46.0-wmf.3") do
+      val fake = wiki("MediaWiki " + version, twoModules)
+      Crawler.crawl(Endpoint, Agent, fake.backend).mediawiki shouldBe version
+  }
+
   // snapshot
 
   private val tempDirs = ArrayBuffer.empty[Path]

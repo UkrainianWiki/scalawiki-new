@@ -19,6 +19,15 @@ object Crawler:
 
   private val GeneratorPrefix = "MediaWiki "
 
+  private val Version = raw"[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]*".r
+
+  /** A release (`1.43.13`) or a pre-release (`1.46.0-wmf.3`): the whole string, no whitespace. */
+  def isVersion(text: String): Boolean = text.length <= 40 && Version.matches(text)
+
+  /** At most 40 characters of `text`, control characters escaped. */
+  private def shown(text: String): String =
+    text.take(40).flatMap(c => if c.isControl then f"\\u${c.toInt}%04x" else c.toString)
+
   /** The version of the wiki, then `main` and every module reachable through `submodules`. */
   def crawl(endpoint: Uri, userAgent: String, backend: SyncBackend): Crawl =
     def get(what: String, params: (String, String)*): ujson.Value =
@@ -60,8 +69,12 @@ object Crawler:
       .flatMap(_.get("generator"))
       .collect { case ujson.Str(s) => s }
     val mediawiki = generator match
-      case Some(g) if g.startsWith(GeneratorPrefix) => g.stripPrefix(GeneratorPrefix)
-      case other                                    =>
+      case Some(g) if g.startsWith(GeneratorPrefix) =>
+        val rest = g.stripPrefix(GeneratorPrefix)
+        if !isVersion(rest) then
+          throw CrawlError(s"siteinfo: the generator string is not a version: ${shown(rest)}")
+        rest
+      case other =>
         throw CrawlError(
           s"siteinfo: no MediaWiki version in generator ${other.getOrElse("(none)")}"
         )
