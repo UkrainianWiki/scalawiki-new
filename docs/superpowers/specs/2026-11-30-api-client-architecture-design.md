@@ -941,7 +941,12 @@ mistyped command or value, exit status 2 for a usage error, and completion as a 
 subcommand that receives the words typed so far and prints candidates, called by a short stub
 per shell (dynamic, so later also namespaces or page titles; viable because the native binary
 starts in a few milliseconds), with a command that installs the stubs. Estimated at 300 to 400
-lines over decline. It runs on the JVM first. For a native binary, a GraalVM
+lines over decline. For the terminal side a survey of thirty-two libraries, six of them built
+also as native images ([terminal UI libraries](../../research/2026-12-01-tui-libraries-survey.md)),
+suggests per tier: prompts with JLine 4's prompt module (cue4s if Scala Native is wanted; it
+needs one reflection entry in a native image), tables, colour and progress with Mordant behind a
+thin Scala facade (layoutz as the Scala alternative), and a full-screen mode, if one is built,
+with TamboUI (termflow as the Scala alternative). None is chosen yet. It runs on the JVM first. For a native binary, a GraalVM
 native image is the first target because it carries the whole tool, JDBC drivers included, from
 one code base (to verify: the native library that DuckDB's JDBC driver loads). Scala Native would
 serve the raw tier only: sttp has a curl backend and upickle is published for it, and `core`'s
