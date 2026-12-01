@@ -62,8 +62,7 @@ object Generator:
       "import ua.org.wikimedia.mediawiki4s.modules.{ModuleMeta, ModuleSet}",
       s"/** The modules of the set ${ScalaText.comment(config.name)}, in path order. */\n" +
         s"$NoWarn\nobject ${config.registry} extends ModuleSet:\n\n" +
-        s"  val modules: Vector[ModuleMeta] = Vector(\n$entries\n  )\n\n" +
-        "  def get(path: String): Option[ModuleMeta] = modules.find(_.path == path)"
+        s"  val modules: Vector[ModuleMeta] = Vector(\n$entries\n  )"
     ).mkString("", "\n\n", "\n")
 
   private def examplesFile(config: SetConfig, rendered: Vector[(ApiModule, Rendered)]): String =

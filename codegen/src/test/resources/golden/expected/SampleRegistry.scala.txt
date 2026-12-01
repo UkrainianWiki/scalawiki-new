@@ -15,5 +15,3 @@ object SampleRegistry extends ModuleSet:
     SamplesParams.meta,
     SampleeditParams.meta
   )
-
-  def get(path: String): Option[ModuleMeta] = modules.find(_.path == path)
