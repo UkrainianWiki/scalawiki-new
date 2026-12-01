@@ -1,0 +1,276 @@
+package ua.org.wikimedia.mediawiki4s.codegen
+
+import ScalaText.{code, comment, define}
+
+/** The Scala form of one parameter of a generated class `cls`: its setters (or its argument of
+  * `apply`), its line in `meta`, its enum and its sample call. "Types of setters" in the plan.
+  */
+private[codegen] final class ScalaParam(module: ApiModule, cls: String, val api: ApiParam):
+
+  private def guarded[A](body: => A): A =
+    Renderer.guarded(module.path, s"parameter ${Naming.stringLiteral(api.name)}")(body)
+
+  private val method = guarded(Naming.method(api.name))
+
+  /** The method name before backticks, which collisions are judged by. */
+  val name: String = method.name
+  private val ident = guarded(Naming.identifier(name))
+  private val variables = guarded(method.variables.map(Naming.identifier))
+
+  val enumeration: Option[ScalaEnum] = api.kind match
+    case ParamKind.Enumeration(values, openness) =>
+      val typeName = guarded(Naming.identifier(Naming.enumType(api.name)))
+      Some(ScalaEnum(module, cls, api, typeName, values, openness.isOpen))
+    case _ => None
+
+  private val wire = ScalaText.wireExpression(api.wireName, variables)
+  private val isArgument = api.role == ParamRole.RequiredArgument
+
+  ScalaParam.bodyNames(cls).intersect(method.variables.toSet).headOption.foreach { v =>
+    throw GenerationError(
+      s"${module.path}: parameter ${Naming.stringLiteral(api.name)}: its variable `$v` is a name " +
+        "the setter uses"
+    )
+  }
+
+  /** The type of one value, as a setter takes it. */
+  private def valueType: String = (api.kind, enumeration) match
+    case (ParamKind.Integer, _)                     => "Long"
+    case (ParamKind.Namespace | ParamKind.Limit, _) => "Int"
+    case (ParamKind.Timestamp, _)                   => "Instant"
+    case (_, Some(e)) if e.open                     => s"String | $cls.${e.typeName}"
+    case (_, Some(e))                               => s"$cls.${e.typeName}"
+    case _                                          => "String"
+
+  /** The wire text of one value `x`. */
+  private def single(x: String): String = (api.kind, enumeration) match
+    case (ParamKind.Integer | ParamKind.Namespace | ParamKind.Limit, _) => s"$x.toString"
+    case (ParamKind.Timestamp, _) => s"ParamsSupport.instant($x)"
+    case (_, Some(e)) if e.open   => s"ParamsSupport.wire($x)"
+    case (_, Some(_))             => s"$x.wire"
+    case _                        => x
+
+  /** The wire texts of the values `xs`. */
+  private def multi(xs: String): String = (api.kind, enumeration) match
+    case (ParamKind.Integer | ParamKind.Namespace, _) => s"$xs.map(_.toString)"
+    case (ParamKind.Timestamp, _)                     => s"$xs.map(ParamsSupport.instant)"
+    case (_, Some(e)) if e.open                       => s"$xs.map(ParamsSupport.wire)"
+    case (_, Some(_))                                 => s"$xs.map(_.wire)"
+    case _                                            => xs
+
+  private def isMultiSetter: Boolean = api.multi && (api.kind match
+    case ParamKind.Limit | ParamKind.Bool | ParamKind.Upload => false
+    case _                                                   => true)
+
+  def usesInstant: Boolean = api.kind == ParamKind.Timestamp ||
+    (api.kind == ParamKind.Expiry && !isArgument && !api.multi)
+
+  def usesVarargs: Boolean = !isArgument && isMultiSetter
+
+  def isFlag: Boolean = !isArgument && api.kind == ParamKind.Bool
+
+  def isUpload: Boolean = api.kind == ParamKind.Upload
+
+  private def hasAll: Boolean = !isArgument && isMultiSetter && api.allSpecifier.isDefined
+
+  private def hasMax: Boolean = !isArgument && api.kind == ParamKind.Limit
+
+  /** The names this parameter gives to members of the class (an argument's name included). */
+  def memberNames: Vector[String] =
+    Vector(name) ++ Option.when(hasMax)(name + "Max") ++ Option.when(hasAll)(name + "All")
+
+  // Setters
+
+  /** One member with its scaladoc and annotations. Without arguments a setter has `()` (it changes
+    * the request), a derived member none. The signature stays on one line.
+    */
+  private def member(
+      doc: String,
+      method: String,
+      args: Seq[String],
+      body: String,
+      variadic: Boolean = false,
+      derived: Boolean = false
+  ): String =
+    val all = variables.map(v => s"$v: String") ++ args
+    val definition =
+      if all.isEmpty && derived then define("  ", s"def $method: $cls", body)
+      else define("  ", s"def $method(${all.mkString(", ")}): $cls", body)
+    (Vector(ScalaText.doc("  ", doc)) ++
+      Option.when(api.deprecated)(s"  ${ScalaText.Deprecated}") ++
+      Option.when(variadic)("  @varargs") :+ definition).mkString("\n")
+
+  /** The setters of an optional parameter, each with its scaladoc; empty for an argument. */
+  def setters: Vector[String] =
+    if isArgument then Vector.empty
+    else
+      val put = (value: String) => s"withParam($wire, $value)"
+      def setter(doc: String, args: Seq[String], body: String, variadic: Boolean = false) =
+        member(doc, ident, args, body, variadic)
+      val main: Vector[String] = api.kind match
+        case ParamKind.Bool =>
+          Vector(
+            setter(describe, Nil, put("ParamValue.Flag")),
+            setter(
+              s"${code(api.wireName)} when `on`, else left out.",
+              Seq("on: Boolean"),
+              s"if on then ${put("ParamValue.Flag")} else without($wire)"
+            )
+          )
+        case ParamKind.Limit =>
+          Vector(setter(describe, Seq("n: Int"), put("ParamValue.Single(n.toString)")))
+        case ParamKind.Upload =>
+          val part = s"FilePart($wire, fileName, contentType, bytes)"
+          Vector(
+            setter(
+              describe,
+              Seq("fileName: String", "contentType: String", "bytes: Array[Byte]"),
+              s"new $cls(\n      underlying,\n" +
+                s"      fileParts.filterNot(_.name == $wire) :+ $part\n    )"
+            )
+          )
+        case ParamKind.Expiry if !api.multi =>
+          Vector(
+            setter(describe, Seq("value: String"), put("ParamValue.Single(value)")),
+            setter(
+              s"${code(api.wireName)} at a time, in whole seconds.",
+              Seq("at: Instant"),
+              put("ParamValue.Single(ParamsSupport.instant(at))")
+            )
+          )
+        case _ if isMultiSetter =>
+          val many = if valueType.contains('|') then s"($valueType)*" else s"$valueType*"
+          Vector(
+            setter(
+              describe,
+              Seq(s"values: $many"),
+              put(s"ParamValue.Multi(${multi("values")})"),
+              variadic = true
+            )
+          )
+        case _ =>
+          Vector(
+            setter(
+              describe,
+              Seq(s"value: $valueType"),
+              put(s"ParamValue.Single(${single("value")})")
+            )
+          )
+      val max = Option.when(hasMax)(
+        member(
+          s"${code(api.wireName)} = `max`: the highest limit the user may use.",
+          Naming.identifier(name + "Max"),
+          Nil,
+          put("ParamValue.Single(\"max\")"),
+          derived = true
+        )
+      )
+      val all = api.allSpecifier.filter(_ => hasAll).map { spec =>
+        member(
+          s"${code(api.wireName)} = ${code(spec)}: every value.",
+          Naming.identifier(name + "All"),
+          Nil,
+          put(s"ParamValue.Single(${Naming.stringLiteral(spec)})"),
+          derived = true
+        )
+      }
+      main ++ max ++ all
+
+  /** The scaladoc of the main setter: wire name, type and the constraints the snapshot keeps. */
+  private def describe: String =
+    val parts = Vector.newBuilder[String]
+    val high = api.highMax.map(h => s" ($h with `apihighlimits`)").getOrElse("")
+    (api.min, api.max) match
+      case (Some(lo), Some(hi)) => parts += s"from $lo to $hi$high"
+      case (Some(lo), None)     => parts += s"at least $lo"
+      case (None, Some(hi))     => parts += s"at most $hi$high"
+      case (None, None) => api.highMax.foreach(h => parts += s"at most $h with `apihighlimits`")
+    api.lowLimit.foreach { low =>
+      val more = api.highLimit.map(h => s" ($h with `apihighlimits`)").getOrElse("")
+      parts += s"at most $low values$more"
+    }
+    api.maxBytes.foreach(n => parts += s"at most $n bytes")
+    api.maxChars.foreach(n => parts += s"at most $n characters")
+    if api.subtypes.nonEmpty then parts += s"subtypes ${api.subtypes.map(code).mkString(", ")}"
+    api.default.foreach(d =>
+      parts += (if d.isEmpty then "default empty" else s"default ${code(d)}")
+    )
+    if api.sensitive then parts += "sensitive"
+    if api.role == ParamRole.FilledBySession then
+      parts += "the session supplies it when it is not set"
+    val kind = comment(api.typeName) + (if api.multi then ", multi-value" else "")
+    s"${code(api.wireName)}: $kind${parts.result().map("; " + _).mkString}."
+
+  // The argument of `apply`
+
+  /** For a required argument: its declaration and its entry in the initial parameters. */
+  def argument: Option[(String, String)] =
+    Option.when(isArgument) {
+      if api.multi then s"$ident: Seq[$valueType]" -> s"$wire -> ParamValue.Multi(${multi(ident)})"
+      else s"$ident: $valueType" -> s"$wire -> ParamValue.Single(${single(ident)})"
+    }
+
+  // `meta`
+
+  def meta: String =
+    val flags = Vector(
+      "required" -> api.required,
+      "multi" -> api.multi,
+      "deprecated" -> api.deprecated,
+      "sensitive" -> api.sensitive,
+      "templated" -> api.templated
+    ).collect { case (flag, true) => s", $flag = true" }
+    val strings = Vector(api.name, api.wireName, api.typeName).map(Naming.stringLiteral)
+    s"ParamMeta(${strings.mkString(", ")}${flags.mkString})"
+
+  // The example
+
+  private def sampleValue: Option[String] = api.kind match
+    case ParamKind.Integer           => Some("7L")
+    case ParamKind.Namespace         => Some("0")
+    case ParamKind.Limit             => Some("7")
+    case ParamKind.Timestamp         => Some("java.time.Instant.parse(\"2026-01-02T03:04:05Z\")")
+    case ParamKind.Enumeration(_, _) =>
+      enumeration.flatMap(e => e.sampleCase.map(c => s"$cls.${e.typeName}.$c"))
+    case _ => Some("\"x\"")
+
+  /** The sample of a required argument. */
+  def sampleArgument: Option[String] =
+    Option.when(isArgument) {
+      val one = sampleValue.getOrElse("\"x\"")
+      if api.multi then s"Seq($one)" else one
+    }
+
+  /** One call of the main setter; none for an argument or an open enum without a case. */
+  def sampleCall: Option[String] =
+    if isArgument then None
+    else
+      val leading = variables.map(_ => "\"main\"")
+      val rest: Option[Seq[String]] = api.kind match
+        case ParamKind.Bool   => Some(Nil)
+        case ParamKind.Upload =>
+          Some(Seq("\"example.bin\"", "\"application/octet-stream\"", "Array[Byte](1)"))
+        case _ => sampleValue.map(Seq(_))
+      rest.map(r => s".$ident(${(leading ++ r).mkString(", ")})")
+
+private[codegen] object ScalaParam:
+
+  /** Names the bodies of setters and of `apply` use: a template variable may not take one. */
+  def bodyNames(cls: String): Set[String] = Set(
+    "value",
+    "values",
+    "on",
+    "n",
+    "at",
+    "fileName",
+    "contentType",
+    "bytes",
+    "withParam",
+    "without",
+    "underlying",
+    "fileParts",
+    "ParamValue",
+    "ParamsSupport",
+    "FilePart",
+    cls
+  )

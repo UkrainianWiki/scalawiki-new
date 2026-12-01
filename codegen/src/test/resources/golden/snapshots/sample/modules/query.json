@@ -1,0 +1,30 @@
+{
+  "classname": "X",
+  "group": "action",
+  "name": "query",
+  "parameters": [
+    {
+      "deprecatedvalues": [
+        "oldlist"
+      ],
+      "highlimit": 500,
+      "index": 1,
+      "lowlimit": 50,
+      "multi": true,
+      "name": "list",
+      "required": false,
+      "submodules": {
+        "oldlist": "query+oldlist",
+        "samples": "query+samples"
+      },
+      "type": [
+        "oldlist",
+        "samples"
+      ]
+    }
+  ],
+  "path": "query",
+  "prefix": "",
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

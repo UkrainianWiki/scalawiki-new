@@ -26,4 +26,10 @@ tags	feedcontributions	tagfilter
 tags	tag	add
 tokentypes	checktoken	type
 tokentypes	query+tokens	type
-
+#
+# These lines match nothing in stock MediaWiki 1.43 (an extension or a newer version has the
+# parameter); they are kept for other sets.
+# blockactions	block	actionrestrictions
+# icons	query+codexicons	names
+# searchprofiles	*	profile
+# searchprofiles	query+search	q?profile

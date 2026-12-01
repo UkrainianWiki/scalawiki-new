@@ -1,0 +1,40 @@
+{
+  "classname": "X",
+  "name": "main",
+  "parameters": [
+    {
+      "index": 1,
+      "internalvalues": [
+        "secretaction"
+      ],
+      "multi": false,
+      "name": "action",
+      "required": false,
+      "submodules": {
+        "query": "query",
+        "sampleedit": "sampleedit",
+        "secretaction": "secretaction"
+      },
+      "type": [
+        "query",
+        "sampleedit",
+        "secretaction"
+      ]
+    },
+    {
+      "index": 2,
+      "multi": false,
+      "name": "assert",
+      "required": false,
+      "type": [
+        "anon",
+        "bot",
+        "user"
+      ]
+    }
+  ],
+  "path": "main",
+  "prefix": "",
+  "source": "MediaWiki",
+  "templatedparameters": []
+}

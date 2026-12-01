@@ -30,6 +30,40 @@ class NamingSpec extends AnyFlatSpec with Matchers:
     Naming.method("continue").name shouldBe "continue"
   }
 
+  it should "build variables and name from the words of each variable, never from raw text" in {
+    Naming.method("{a b}-x") shouldBe Method("xAB", Vector("aB"))
+    Naming.method("a{x\"}") shouldBe Method("aX", Vector("x"))
+    Naming.method("{type}") shouldBe Method("type", Vector("type"))
+    Naming.identifier(Naming.method("{type}").variables.head) shouldBe "`type`"
+    Naming.method("data-{content-model}") shouldBe Method(
+      "dataContentModel",
+      Vector("contentModel")
+    )
+    Naming.method("a-{2fa}").variables shouldBe Vector("p2fa")
+  }
+
+  it should "refuse a variable without a word, a duplicate variable and a name without a word" in {
+    val e = the[IllegalArgumentException] thrownBy Naming.method("a{--}")
+    e.getMessage should include("a{--}")
+    an[IllegalArgumentException] should be thrownBy Naming.method("a-{x}-{x}")
+    an[IllegalArgumentException] should be thrownBy Naming.method("a-{a-b}-{aB}")
+    an[IllegalArgumentException] should be thrownBy Naming.method("--")
+  }
+
+  it should "prefix a leading digit by code point" in {
+    Naming.method("\ud835\udfce1").name shouldBe "p\ud835\udfce1"
+    Naming.enumType("\ud835\udfce1") shouldBe "P\ud835\udfce1"
+    Naming.enumCase("\ud835\udfce1") shouldBe "V\ud835\udfce1"
+    Naming.enumCase("\ud835\udfce.\ud835\udfcf") shouldBe "V\ud835\udfce_\ud835\udfcf"
+  }
+
+  "className" should "throw where the guard finds no identifier, as the brief has no digit rule" in {
+    val e = the[IllegalArgumentException] thrownBy Naming.className("2fa")
+    e.getMessage should include("className")
+    e.getMessage should include("\"2fa\"")
+    an[IllegalArgumentException] should be thrownBy Naming.className("--")
+  }
+
   "identifier" should "put hard keywords in backticks and leave soft ones" in {
     Naming.identifier("type") shouldBe "`type`"
     Naming.identifier("export") shouldBe "`export`"
@@ -97,9 +131,18 @@ class NamingSpec extends AnyFlatSpec with Matchers:
 
   "Words.template" should "take each {var} out of the words and list the variables in order" in {
     Words.template("contentformat-{slot}") shouldBe
-      Words.Template(Vector("contentformat"), Vector("slot"))
-    Words.template("from{a}-to-{b}") shouldBe Words.Template(Vector("from", "to"), Vector("a", "b"))
+      Words.Template(Vector("contentformat"), Vector(Vector("slot")))
+    Words.template("from{a}-to-{b}") shouldBe Words.Template(
+      Vector("from", "to"),
+      Vector(Vector("a"), Vector("b"))
+    )
     Words.template("title") shouldBe Words.Template(Vector("title"), Vector.empty)
+    Words.template("x-{a b}").variables shouldBe Vector(Vector("a", "b"))
+  }
+
+  it should "refuse a variable without a word, naming the parameter" in {
+    val e = the[IllegalArgumentException] thrownBy Words.template("a{--}")
+    e.getMessage should include("a{--}")
   }
 
   "Words.enumValue" should "classify a wire value as empty, symbols only, or words" in {

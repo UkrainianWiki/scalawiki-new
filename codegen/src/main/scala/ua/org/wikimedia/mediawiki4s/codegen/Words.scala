@@ -10,8 +10,10 @@ package ua.org.wikimedia.mediawiki4s.codegen
   */
 object Words:
 
-  /** A parameter name with its `{var}` parts taken out. */
-  final case class Template(words: Vector[String], variables: Vector[String])
+  /** A parameter name with its `{var}` parts taken out: the words left, and the words of each
+    * variable in order of appearance.
+    */
+  final case class Template(words: Vector[String], variables: Vector[Vector[String]])
 
   /** An enumeration value as words. */
   enum EnumValue:
@@ -39,14 +41,15 @@ object Words:
     flush()
     words.result()
 
-  /** The words of a possibly templated name, and its variables in order of appearance. A `-` next
-    * to a variable is a separator like any other.
+  /** The words of a possibly templated name, and the words of its variables. A `-` next to a
+    * variable is a separator like any other. Throws `IllegalArgumentException` for a variable
+    * without a word.
     */
   def template(apiName: String): Template =
-    Template(
-      split(Variable.replaceAllIn(apiName, " ")),
-      Variable.findAllMatchIn(apiName).map(_.group(1)).toVector
-    )
+    val variables = Variable.findAllMatchIn(apiName).map(m => split(m.group(1))).toVector
+    if variables.exists(_.isEmpty) then
+      throw IllegalArgumentException(s"a variable without a word in parameter '$apiName'")
+    Template(split(Variable.replaceAllIn(apiName, " ")), variables)
 
   def enumValue(wire: String): EnumValue =
     if wire.isEmpty then EnumValue.Empty

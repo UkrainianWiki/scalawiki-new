@@ -1,0 +1,10 @@
+{
+  "moduleSources": [
+    "MediaWiki"
+  ],
+  "output": "out-main",
+  "package": "example.generated",
+  "registry": "SampleRegistry",
+  "source": "hand-made",
+  "testOutput": "out-test"
+}
