@@ -5,6 +5,7 @@ import org.scalatest.matchers.should.Matchers
 import ua.org.wikimedia.mediawiki4s.WikiConfig
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.*
 import ua.org.wikimedia.mediawiki4s.api.Pipeline.*
+import ua.org.wikimedia.mediawiki4s.testkit.Step
 
 class PipelineEncodingSpec extends AnyFlatSpec with Matchers:
 
@@ -87,6 +88,58 @@ class PipelineEncodingSpec extends AnyFlatSpec with Matchers:
     t(ApiRequest("query", "token" -> Single("t"))) shouldBe Transport.PostForm
   }
 
+  it should "POST a request with any parameter that can hold a secret" in {
+    val secrets = Seq(
+      "lgpassword",
+      "lgtoken",
+      "logintoken",
+      "password",
+      "retype",
+      "createtoken",
+      "changeauthtoken",
+      "linktoken",
+      "centralauthtoken",
+      "LgPassWord"
+    )
+    for name <- secrets do
+      withClue(name)(t(ApiRequest("query", name -> Single("s"))) shouldBe Transport.PostForm)
+  }
+
+  it should "keep a request without such a parameter a GET, a token query among them" in {
+    t(ApiRequest("query", "titles" -> Single("A"))) shouldBe Transport.Get
+    // RepairContainerSpec's TamperOnce matches type=csrf in the URL of the token query.
+    t(
+      ApiRequest("query", "meta" -> Multi(Seq("tokens")), "type" -> Multi(Seq("csrf")))
+    ) shouldBe Transport.Get
+  }
+
+  it should "send a hand-built login as a POST without redirects and with no secret in the URL" in {
+    val password = "not-a-real-password"
+    val (pipeline, backend, _) = PipelineTesting.fixture(
+      Step.api(
+        "action" -> "login",
+        "lgname" -> "ExampleAdmin@ExampleBot",
+        "lgpassword" -> password,
+        "lgtoken" -> "login-1+\\"
+      )(PipelineTesting.ok)
+    )()
+    pipeline.run(
+      ApiRequest(
+        "login",
+        "lgname" -> Single("ExampleAdmin@ExampleBot"),
+        "lgpassword" -> Single(password),
+        "lgtoken" -> Single("login-1+\\")
+      )
+    )
+    val sent = backend.sent.head
+    sent.method shouldBe "POST"
+    sent.uri should not include "?"
+    sent.uri should not include password
+    sent.uri should not include "login-1"
+    sent.followRedirects shouldBe false
+    backend.assertExhausted()
+  }
+
   it should "choose GET, a form POST or multipart" in {
     t(ApiRequest("query")) shouldBe Transport.Get
     t(ApiRequest("parse", post = true)) shouldBe Transport.PostForm
@@ -110,4 +163,10 @@ class PipelineEncodingSpec extends AnyFlatSpec with Matchers:
     r shouldBe ApiResponse(ujson.Obj(DryRunKey -> ujson.Obj("action" -> "edit")), Nil, None, true)
     isDryRun(r) shouldBe true
     isDryRun(ApiResponse(ujson.Obj("edit" -> ujson.Obj()), Nil, None, true)) shouldBe false
+  }
+
+  "ApiResponse.isDryRun" should "recognise the marker, publicly" in {
+    dryRunResponse(ApiRequest("edit", write = true)).isDryRun shouldBe true
+    ApiResponse(ujson.Obj("edit" -> ujson.Obj()), Nil, None, true).isDryRun shouldBe false
+    ApiResponse(ujson.Arr(), Nil, None, true).isDryRun shouldBe false
   }

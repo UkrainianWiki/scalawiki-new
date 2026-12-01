@@ -151,7 +151,7 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
       eStep(lost),
       TestSession.login().head,
       failedLogin,
-      qStep(lost)
+      qStep(lost).withoutUser
     )
     intercept[LoginFailed](fx.wiki.request(e))
     // The last login failed: no user is stored, so no further login is tried (R19), and the
@@ -220,8 +220,8 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     val backend = ScriptedBackend.sync(
       TestSession.login().head,
       failedLogin,
-      csrfLost,
-      qStep(lost)
+      csrfLost.withoutUser,
+      qStep(lost).withoutUser
     )
     val wiki = Wiki(TestWiki.config, backend)(using VirtualTime[Identity])
     intercept[LoginFailed](wiki.session.login(TestSession.credentials))
@@ -279,7 +279,7 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
 
   private val botConfig = TestWiki.config.copy(assertAs = AssertAs.Bot)
   private def qBot(reply: Reply): Step =
-    Step.api("action" -> "query", "list" -> "allpages", "assert" -> "bot")(reply)
+    Step.user("action" -> "query", "list" -> "allpages", "assert" -> "bot")(reply)
 
   "a re-login that does not cure the assertion" should "be remembered, so that later failures surface without a login" in {
     val fx = TestSession.loggedIn(botConfig)(
@@ -304,9 +304,56 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     fx.backend.assertExhausted()
   }
 
+  it should "expire after UncuredFor: no login within it, exactly one login for a request after it" in {
+    val fx = TestSession.loggedIn(botConfig)(
+      (qBot(err("assertbotfailed")) +: TestSession.login()) ++
+        Seq.fill(2)(qBot(err("assertbotfailed"))) ++
+        (qBot(err("assertbotfailed")) +: TestSession.login()) ++
+        Seq.fill(2)(qBot(err("assertbotfailed")))*
+    )
+    def refused() = intercept[ApiError](fx.wiki.request(q)).code shouldBe "assertbotfailed"
+    SessionCore.UncuredFor shouldBe 10.minutes
+    refused() // a login that does not cure it: remembered
+    fx.time.sleep(SessionCore.UncuredFor - 1.second)
+    refused() // within the 10 minutes: no login
+    logins(fx.sent) shouldBe 1
+    fx.time.sleep(1.second)
+    refused() // after them: one login, which does not cure it either, so it is remembered again
+    logins(fx.sent) shouldBe 2
+    refused()
+    logins(fx.sent) shouldBe 2
+    fx.backend.assertExhausted()
+  }
+
+  "a re-login of the repair that fails in transport" should "keep the session established, so that the next request repairs again and succeeds" in {
+    val config = TestWiki.config.copy(retry = api.RetryPolicy(maxAttempts = 1))
+    val fx = TestSession.loggedIn(config)(
+      (Seq(qStep(lost), TestSession.login().head.copy(reply = Reply.status(503, "unavailable"))) ++
+        (qStep(lost) +: TestSession.login()) :+ qStep(ok))*
+    )
+    intercept[RetriesExhausted](fx.wiki.request(q)).last shouldBe a[HttpError]
+    fx.wiki.request(q).batchComplete shouldBe true
+    logins(fx.sent) shouldBe 1
+    fx.backend.assertExhausted()
+  }
+
+  "a re-login of the repair refused with LoginFailed" should "end the repairs: later requests surface their failure without a login" in {
+    val fx = TestSession.loggedIn(
+      (Seq(qStep(lost), TestSession.login().head, failedLogin) ++
+        Seq.fill(2)(qStep(lost).withoutUser))*
+    )
+    intercept[LoginFailed](fx.wiki.request(q))
+    for _ <- 1 to 2 do intercept[ApiError](fx.wiki.request(q)).code shouldBe "assertuserfailed"
+    logins(fx.sent) shouldBe 1
+    fx.backend.assertExhausted()
+  }
+
   "a request with an assert of its own" should "not be repaired by a login, nor be remembered" in {
     val own = q.param("assert", Single("user"))
-    val fx = TestSession.loggedIn((qStep(lost) +: qStep(lost) +: TestSession.login()) :+ qStep(ok)*)
+    // The request with its own assert carries no assertuser either.
+    val fx = TestSession.loggedIn(
+      (qStep(lost).withoutUser +: qStep(lost) +: TestSession.login()) :+ qStep(ok)*
+    )
     intercept[ApiError](fx.wiki.request(own)).code shouldBe "assertuserfailed"
     logins(fx.sent) shouldBe 0
     fx.wiki.request(q).batchComplete shouldBe true
@@ -480,6 +527,64 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     boundToIdentity(lost, otherLogin)(_.session.login(other)).code shouldBe "assertuserfailed"
   }
 
+  /** The messages the library's logger receives while `body` runs, and its result. */
+  private def logging[A](body: => A): (A, Vector[String]) =
+    val logger = java.util.logging.Logger.getLogger(WikiConfig.LoggerName)
+    val records = new java.util.concurrent.ConcurrentLinkedQueue[String]()
+    val handler = new java.util.logging.Handler:
+      def publish(record: java.util.logging.LogRecord): Unit = records.add(record.getMessage)
+      def flush(): Unit = ()
+      def close(): Unit = ()
+    logger.addHandler(handler)
+    try
+      val result = body
+      (result, records.toArray(Array.empty[String]).toVector)
+    finally logger.removeHandler(handler)
+
+  /** A write with an action of its own, so that no other suite's log line can be taken for it. */
+  private val noticed = e.copy(action = "example-notice")
+  private def noticedStep(reply: Reply, token: String = TestSession.CsrfToken): Step =
+    Step.write("action" -> "example-notice", "title" -> "A", "appendtext" -> "x", "token" -> token)(
+      reply
+    )
+  private val tokenNotice =
+    SessionCore.repairNotice("example-notice", "badtoken", "sending it again with a new csrf token")
+
+  "the badtoken notice" should "be logged when the request is sent again" in {
+    val fx = TestSession.loggedIn(
+      TestSession.csrf("stale+\\"),
+      noticedStep(badtoken, "stale+\\"),
+      TestSession.csrf("csrf-2+\\"),
+      noticedStep(ok, "csrf-2+\\")
+    )
+    val (_, lines) = logging(fx.wiki.request(noticed).batchComplete shouldBe true)
+    lines.count(_ == tokenNotice) shouldBe 1
+    fx.backend.assertExhausted()
+  }
+
+  it should "not be logged when the session changed account meanwhile and nothing is sent again" in {
+    given ExecutionContext = ExecutionContext.global
+    val scripted = ScriptedBackend.future(
+      (TestSession.login() ++ Seq(TestSession.csrf(), noticedStep(badtoken), logoutStep))*
+    )
+    val held = PipelineTesting.Held(scripted)
+    val writeSent = TestSession.login().size + 2
+    val answer = held.hold(writeSent)
+    val wiki = Wiki(TestWiki.config.copy(maxConcurrent = 2), held)(using VirtualTime[Future])
+    await(wiki.session.login(TestSession.credentials))
+    await(wiki.session.token("csrf")) shouldBe TestSession.CsrfToken
+    val (code, lines) = logging {
+      val write = wiki.request(noticed)
+      while held.nextSend() != writeSent do ()
+      await(wiki.session.logout)
+      answer.success(())
+      intercept[ApiError](await(write)).code
+    }
+    code shouldBe "badtoken"
+    lines should not contain tokenNotice
+    scripted.assertExhausted()
+  }
+
   "an anonymous request refused with badtoken after a concurrent login" should "surface it, sending nothing more" in {
     given ExecutionContext = ExecutionContext.global
     val anonymousToken =
@@ -496,7 +601,8 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
       ScriptedBackend.future((Seq(anonymousToken, anonymousEdit) ++ TestSession.login())*)
     val held = PipelineTesting.Held(scripted)
     val answer = held.hold(2)
-    val wiki = Wiki(TestWiki.config.copy(maxConcurrent = 2), held)(using VirtualTime[Future])
+    val config = TestWiki.config.copy(maxConcurrent = 2, anonymousWrites = true)
+    val wiki = Wiki(config, held)(using VirtualTime[Future])
     val write = wiki.request(e)
     while held.nextSend() != 2 do ()
     await(wiki.session.login(TestSession.credentials))
@@ -526,6 +632,41 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     scripted.assertExhausted()
   }
 
+  "a write without a token whose session switches account while it waits out the write interval" should "go out with assertuser and surface assertnameduserfailed, with no login and no re-send" in {
+    given ExecutionContext = ExecutionContext.global
+    val purge = ApiRequest("purge", Vector("titles" -> Single("A")), write = true)
+    def purgeStep(reply: Reply): Step =
+      Step.api(
+        "action" -> "purge",
+        "titles" -> "A",
+        "assert" -> "user",
+        "assertuser" -> "ExampleAdmin"
+      )(reply)
+    val scripted = ScriptedBackend.future(
+      (TestSession.login() ++ Seq(purgeStep(ok)) ++ otherLogin ++
+        Seq(purgeStep(err("assertnameduserfailed"))))*
+    )
+    val time = PipelineTesting.GatedTime()
+    val wiki = Wiki(TestWiki.config, scripted)(using time)
+    await(wiki.session.login(TestSession.credentials))
+    await(wiki.request(purge)).batchComplete shouldBe true
+    val second = wiki.request(purge)
+    // It passed the session's checks and waits for the interval holding only the write permit.
+    time.nextSleep() shouldBe 10.seconds
+    await(wiki.session.login(other)).name shouldBe "ExampleUser"
+    time.wake()
+    intercept[ApiError](await(second)).code shouldBe "assertnameduserfailed"
+    logins(scripted.sent) shouldBe 2
+    scripted.sent.last.params.get("assertuser") shouldBe Some("ExampleAdmin")
+    scripted.assertExhausted()
+  }
+
+  "assertnameduserfailed after a concurrent login as another account" should "surface, sending nothing more" in {
+    given ExecutionContext = ExecutionContext.global
+    boundToIdentity(err("assertnameduserfailed"), otherLogin)(_.session.login(other)).code shouldBe
+      "assertnameduserfailed"
+  }
+
   "a request that fails its assertion after another caller logged in" should "be sent again without a login" in {
     given ExecutionContext = ExecutionContext.global
     val scripted = ScriptedBackend.future(
@@ -549,7 +690,8 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     given ExecutionContext = ExecutionContext.global
     val again = TestSession.login()
     val scripted = ScriptedBackend.future(
-      (TestSession.login() ++ Seq(again(0), qStep(lost), again(1), again(2), qStep(ok)))*
+      (TestSession.login() ++
+        Seq(again(0), qStep(lost).withoutUser, again(1), again(2), qStep(ok)))*
     )
     val held = PipelineTesting.Held(scripted)
     val tokenSent = TestSession.login().size + 1
@@ -658,7 +800,8 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     val scripted = ScriptedBackend.future((anonymousToken("rollback") +: TestSession.login())*)
     val held = PipelineTesting.Held(scripted)
     val rollbackAnswer = held.hold(1)
-    val (wiki, runtime) = counted(held, TestWiki.config.copy(maxConcurrent = 3))
+    val (wiki, runtime) =
+      counted(held, TestWiki.config.copy(maxConcurrent = 3, anonymousWrites = true))
     val rollback = wiki.session.token("rollback")
     while held.nextSend() != 1 do ()
     // An anonymous write waits for the wallet's permit while a login completes.

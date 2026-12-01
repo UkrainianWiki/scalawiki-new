@@ -28,6 +28,17 @@ class CredentialsSpec extends AnyFlatSpec with Matchers:
     Credentials.from(Map("MEDIAWIKI4S_OAUTH2_TOKEN" -> "\t")) shouldBe None
   }
 
+  it should "trim the user, the password and the token" in {
+    Credentials.from(
+      Map(
+        "MEDIAWIKI4S_BOT_USER" -> " ExampleAdmin@ExampleBot\n",
+        "MEDIAWIKI4S_BOT_PASSWORD" -> "not-a-real-password\n"
+      )
+    ) shouldBe Some(BotPassword("ExampleAdmin@ExampleBot", "not-a-real-password"))
+    Credentials.from(Map("MEDIAWIKI4S_OAUTH2_TOKEN" -> "\texample-access-token\r\n")) shouldBe
+      Some(OAuth2("example-access-token"))
+  }
+
   "Credentials" should "never print a secret" in {
     BotPassword("ExampleAdmin@ExampleBot", "not-a-real-password").toString shouldBe
       "BotPassword(ExampleAdmin@ExampleBot, ***)"

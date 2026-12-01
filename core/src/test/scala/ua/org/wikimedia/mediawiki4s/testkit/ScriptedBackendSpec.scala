@@ -90,6 +90,64 @@ class ScriptedBackendSpec extends AnyFlatSpec with Matchers:
     intercept[SttpClientException.ConnectException](basicRequest.get(a1).send(down))
   }
 
+  private val password = "not-a-real-password"
+  private val token = "csrf-1+\\"
+
+  "its messages" should "show the value of a secret parameter as <redacted> on both sides, noting that it differs" in {
+    val backend = ScriptedBackend.sync(
+      Step.exact("lgname" -> "ExampleAdmin@ExampleBot", "lgpassword" -> "expected-fake")(
+        Reply.json("{}")
+      )
+    )
+    val error = intercept[ScriptMismatch](
+      basicRequest
+        .post(endpoint)
+        .body(Seq("lgname" -> "ExampleAdmin@ExampleBot", "lgpassword" -> password), "utf-8")
+        .send(backend)
+    )
+    val text = error.getMessage
+    text should include("lgpassword: expected <redacted>, sent <redacted>; differs (redacted)")
+    text should not include password
+    text should not include "expected-fake"
+  }
+
+  it should "redact a secret in the URL of a GET, and an equal secret beside a difference" in {
+    val backend = ScriptedBackend.sync(Step.exact("a" -> "1", "token" -> token)(Reply.json("{}")))
+    val error = intercept[ScriptMismatch](
+      basicRequest.get(uri"https://example.org/w/api.php?a=2&token=$token").send(backend)
+    )
+    error.getMessage should include("a: expected \"1\", sent \"2\"")
+    error.getMessage should include("token=<redacted>")
+    error.getMessage should not include "csrf-1"
+  }
+
+  it should "redact a secret past the end of the script and in an unused step" in {
+    val past = ScriptedBackend.sync()
+    val error = intercept[ScriptMismatch](
+      basicRequest.post(endpoint).body(Seq("lgpassword" -> password), "utf-8").send(past)
+    )
+    error.getMessage should include("<redacted>")
+    error.getMessage should not include password
+    val unused = ScriptedBackend.sync(Step.exact("Password" -> password)(Reply.json("{}")))
+    val left = intercept[ScriptMismatch](unused.assertExhausted()).getMessage
+    left should include("Password=<redacted>")
+    left should not include password
+  }
+
+  it should "keep secrets, cookies and the bearer out of a sent request's text" in {
+    val sent = SentRequest(
+      "POST",
+      "https://example.org/w/api.php?token=csrf-1%2B%5C",
+      Map("lgpassword" -> password, "a" -> "1"),
+      Map("cookie" -> "examplewiki_session=s1", "authorization" -> "Bearer example-access-token"),
+      Vector.empty
+    )
+    val text = sent.toString
+    for secret <- Seq(password, "csrf-1", "session=s1", "example-access-token") do
+      text should not include secret
+    text should include("a -> 1")
+  }
+
   "Step.api" should "add the three fixed parameters" in {
     Step.api("action" -> "query")(Reply.json("{}")).expected shouldBe Map(
       "action" -> "query",

@@ -1,7 +1,12 @@
 package ua.org.wikimedia.mediawiki4s
 
+import java.util.concurrent.atomic.AtomicBoolean
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
+import sttp.capabilities.Effect
+import sttp.client4.{Backend, DefaultSyncBackend, GenericRequest, Response}
+import sttp.client4.wrappers.DelegateBackend
+import sttp.shared.Identity
 import ua.org.wikimedia.mediawiki4s.model.EditResult
 import ua.org.wikimedia.mediawiki4s.modules.{Edit, EditError, EditParams}
 
@@ -48,6 +53,47 @@ class EditContainerSpec extends AnyFlatSpec with Matchers:
     result shouldBe a[EditResult.Saved]
     wiki.pages.text(title).map(_.content) shouldBe Some("row B")
     calls shouldBe 2
+  }
+
+  /** Runs `meanwhile` once, right after the first read of a page's revisions has been answered. */
+  private final class AfterFirstRead(
+      meanwhile: () => Unit,
+      delegate: Backend[Identity] = DefaultSyncBackend()
+  ) extends DelegateBackend[Identity, Any](delegate)
+      with Backend[Identity]:
+    private val done = new AtomicBoolean(false)
+    def send[T](request: GenericRequest[T, Any & Effect[Identity]]): Response[T] =
+      val response = delegate.send(request)
+      if request.uri.toString.contains("prop=revisions") && done.compareAndSet(false, true) then
+        meanwhile()
+      response
+
+  "save" should "be merged by the wiki when the page changed elsewhere since its read, in another paragraph" taggedAs Container in {
+    val other = ContainerWiki.loggedIn()
+    val title = ContainerWiki.uniqueTitle("Merge")
+    val base = other.pages.save(title, "First paragraph.\n\nSecond paragraph.", "s") match
+      case EditResult.Saved(_, _, _, rev, _, _) => rev
+      case created                              => fail(s"not created: $created")
+    var between = Option.empty[EditResult]
+    val wiki = ContainerWiki.loggedIn(
+      AfterFirstRead { () =>
+        between = Some(
+          other.pages.save(title, "First paragraph.\n\nSecond paragraph, edited elsewhere.", "s")
+        )
+      }
+    )
+    // `save` reads the page at `base`; the other session's edit lands right after that read.
+    val result = wiki.pages.save(title, "First paragraph, saved.\n\nSecond paragraph.", "s")
+    val intervening = between match
+      case Some(EditResult.Saved(_, _, _, rev, _, _)) => rev
+      case other                                      => fail(s"no intervening edit: $other")
+    intervening should not be base
+    // Not refused: the wiki merges the two edits, and reports the intervening revision as the old one.
+    result should matchPattern {
+      case EditResult.Saved(_, _, Some(old), _, _, false) if old == intervening =>
+    }
+    wiki.pages.text(title).map(_.content) shouldBe
+      Some("First paragraph, saved.\n\nSecond paragraph, edited elsewhere.")
   }
 
   "addSection" should "append a section with its heading" taggedAs Container in {

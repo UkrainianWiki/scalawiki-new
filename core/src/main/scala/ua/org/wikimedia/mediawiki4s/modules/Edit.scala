@@ -59,7 +59,7 @@ object Edit:
         ApiRequest("edit", params.toParams, write = true, token = Some("csrf"))
 
       def decode(response: ApiResponse): EditResult =
-        if Pipeline.isDryRun(response) then EditResult.DryRun(request)
+        if response.isDryRun then EditResult.DryRun(request)
         else read(response.body("edit"))
 
       override def mapError(error: WikiError): WikiError = EditError.from(error, title)
@@ -101,13 +101,13 @@ object EditError:
   final case class Conflict(info: String) extends EditError(s"edit conflict: $info")
   final case class AlreadyExists(info: String) extends EditError(s"page exists: $info")
 
-  /** An edit by title of a page that must exist (`nocreate`). `info` is the page's title, both when
-    * the wiki answers `missingtitle` (its own text stays reachable through `getCause`) and when
-    * `wiki.pages.edit` finds no page to read. An edit by page id of a page that does not exist
+  /** An edit by title of a page that must exist (`nocreate`). `title` is the page's title, both
+    * when the wiki answers `missingtitle` (its own text stays reachable through `getCause`) and
+    * when `wiki.pages.edit` finds no page to read. An edit by page id of a page that does not exist
     * answers `nosuchpageid`, and any `missingtitle` answer to it stays [[Other]] too, since there
     * is no title to give: do not rely on `Missing` for a page id.
     */
-  final case class Missing(info: String) extends EditError(s"page missing: $info")
+  final case class Missing(title: String) extends EditError(s"page missing: $title")
   final case class Protected(info: String, cascade: Boolean) extends EditError(s"protected: $info")
   final case class SpamBlacklist(info: String, matches: List[String])
       extends EditError(s"spam blacklist: $info")

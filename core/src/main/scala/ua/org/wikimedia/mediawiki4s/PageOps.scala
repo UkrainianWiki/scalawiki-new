@@ -106,10 +106,13 @@ final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
     }
 
   /** Replaces the text of `title` with `text`. It reads the page first: an existing page is saved
-    * with `baserevid` and `starttimestamp` from that read and `nocreate`, so the wiki refuses the
-    * save with [[EditError.Conflict]] if the page changed or was deleted since; a missing page is
-    * created with `createonly`, so it fails with [[EditError.AlreadyExists]] if someone created it
-    * since. Neither failure is retried: replacing a whole page blindly is the caller's decision,
+    * with `baserevid` and `starttimestamp` from that read and `nocreate`. If the page changed
+    * since, the wiki merges the two edits as it does for an editor: when they touch different parts
+    * of the text it saves the merge, so the result is `EditResult.Saved` (its `oldRevId` is the
+    * intervening revision) and the stored text is not exactly `text`; when they cannot be merged,
+    * or the page was deleted since, it refuses the save with [[EditError.Conflict]]. A missing page
+    * is created with `createonly`, so it fails with [[EditError.AlreadyExists]] if someone created
+    * it since. Neither failure is retried: replacing a whole page blindly is the caller's decision,
     * and [[edit]] is the call that builds on the current text. The same text as the current one
     * gives `EditResult.Unchanged` from the wiki. Under `config.dryRun` the read is sent and the
     * result is `EditResult.DryRun`.
@@ -123,8 +126,10 @@ final class PageOps[F[_]] private[mediawiki4s] (wiki: Wiki[F]):
 
   /** Reads the current text of `title`, applies `transform` and saves the result guarded by that
     * read (`baserevid`, `starttimestamp`, `nocreate`), so an edit made in between is never
-    * overwritten. On [[EditError.Conflict]] it reads the page again and applies `transform` to the
-    * fresh text, at most [[PageOps.ConflictRetries]] times; the conflict of the last attempt is the
+    * overwritten: the wiki merges it with this one when they touch different parts of the text (the
+    * stored text is then the merge), and refuses with [[EditError.Conflict]] when it cannot merge
+    * them. On [[EditError.Conflict]] it reads the page again and applies `transform` to the fresh
+    * text, at most [[PageOps.ConflictRetries]] times; the conflict of the last attempt is the
     * failure. `transform` may therefore run up to `1 + ConflictRetries` times, each time on the
     * text of a new read; it runs inside `F`, outside any permit, and a failure it throws fails the
     * result without saving.

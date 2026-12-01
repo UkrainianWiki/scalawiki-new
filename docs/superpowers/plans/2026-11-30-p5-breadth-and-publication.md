@@ -376,10 +376,10 @@ Not renamed, on purpose: `scripts/check-private-strings.py`, `.githooks/`, `.git
     def apply(params: PurgeParams): ApiCall[PurgeResult]
     def titles(titles: Seq[String]): ApiCall[PurgeResult]                        // PurgeParams().titles(titles*)
 
-  sealed abstract class MoveError(message: String) extends ModuleError(message)      // Missing(info), TargetExists(info), SelfMove(info), Protected(info)
-  sealed abstract class DeleteError(message: String) extends ModuleError(message)    // Missing(info), TooBig(info)
+  sealed abstract class MoveError(message: String) extends ModuleError(message)      // Missing(title), TargetExists(info), SelfMove(info), Protected(info)
+  sealed abstract class DeleteError(message: String) extends ModuleError(message)    // Missing(title), TooBig(info)
   sealed abstract class UndeleteError(message: String) extends ModuleError(message)  // NothingToRestore(info)
-  sealed abstract class ProtectError(message: String) extends ModuleError(message)   // Missing(info), InvalidLevel(code, info), InvalidExpiry(code, info)
+  sealed abstract class ProtectError(message: String) extends ModuleError(message)   // Missing(title), InvalidLevel(code, info), InvalidExpiry(code, info)
   ```
   Each error type has a companion object that holds its cases, as `final case class`es like `EditError`'s (every `info` and `code` is a `String`): the ones named above and the common `NotAllowed(code: String, info: String)`, `Blocked(info: String)`, `RateLimited(attempts: Int)`, `ReadOnly(attempts: Int)`, `Other(error: WikiError)`; and `private[mediawiki4s] def from(error: WikiError): WikiError`, which is the binding's `mapError`.
 - Rules:

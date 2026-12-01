@@ -25,6 +25,17 @@ class EditSpec extends AnyFlatSpec with Matchers:
     try fx.wiki.call(call)
     finally fx.backend.assertExhausted()
 
+  "EditError.from" should "pass the restart error and a LoginFailed from a repair through unchanged" in {
+    val restart = RetriesExhausted(
+      1,
+      IllegalStateException("the session changed while the request was being prepared")
+    )
+    val refused = LoginFailed("Failed", Some("x"))
+    EditError.from(restart, Some("Sandbox")) should be theSameInstanceAs restart
+    EditError.from(refused, Some("Sandbox")) should be theSameInstanceAs refused
+    EditError.from(refused, None) should be theSameInstanceAs refused
+  }
+
   "EditParams" should "yield wire names in call order" in {
     EditParams("Sandbox")
       .text("new")

@@ -1,5 +1,11 @@
 package ua.org.wikimedia.mediawiki4s
 
+import java.util.concurrent.atomic.{AtomicBoolean, AtomicReference}
+import sttp.capabilities.Effect
+import sttp.client4.{Backend, GenericRequest, Response}
+import sttp.monad.MonadError
+import sttp.shared.Identity
+import ua.org.wikimedia.mediawiki4s.session.Credentials
 import ua.org.wikimedia.mediawiki4s.testkit.*
 
 /** What the write specs share: the read of `Sandbox` that `wiki.pages` sends before a guarded edit,
@@ -49,3 +55,48 @@ private[mediawiki4s] object EditTesting:
   def exhausted[A](fx: LoggedIn)(body: => A): A =
     try body
     finally fx.backend.assertExhausted()
+
+  /** A failed assertion: the session was lost on the wiki. */
+  def lost: Reply = Reply.fixture("/errors", "assertuserfailed")
+
+  /** What the repair's re-login surfaces when the wiki refuses it. */
+  val refused: LoginFailed = LoginFailed("Failed", Some("x"))
+
+  /** The two requests of a re-login the wiki refuses with [[refused]]. */
+  def refusedLogin: Seq[Step] =
+    val steps = TestSession.login()
+    Seq(
+      steps(0),
+      steps(1).copy(reply = Reply.json("""{"login":{"result":"Failed","reason":"x"}}"""))
+    )
+
+  /** A wiki logged in with OAuth 2, whose session logs out right after the first csrf token request
+    * is answered: the write that asked for the token then fails with the restart error
+    * (`RetriesExhausted` whose cause is an `IllegalStateException`) and is not sent. `steps` follow
+    * the login's identity check.
+    */
+  def loggedOutDuringToken(steps: Step*): (Wiki[Identity], ScriptedBackend[Identity]) =
+    val identity =
+      Step.api("action" -> "query", "meta" -> "userinfo", "uiprop" -> "groups|rights|ratelimits")(
+        Reply.json(TestSession.userInfoJson())
+      )
+    val scripted = ScriptedBackend.sync((identity +: steps)*)
+    val wiki = new AtomicReference[Wiki[Identity]]()
+    val logout = new AtomicBoolean(true)
+    val backend = new Backend[Identity]:
+      val monad: MonadError[Identity] = scripted.monad
+      def send[T](request: GenericRequest[T, Any & Effect[Identity]]): Response[T] =
+        val response = scripted.send(request)
+        if request.uri.toString.contains("type=csrf") && logout.getAndSet(false) then
+          wiki.get.session.logout
+        response
+      def close(): Unit = ()
+    wiki.set(Wiki(TestWiki.config, backend)(using VirtualTime[Identity]))
+    wiki.get.session.login(Credentials.OAuth2("example-access-token"))
+    (wiki.get, scripted)
+
+  /** The failure of a write whose session changed while it was being prepared. */
+  def isRestartError(failure: Throwable): Boolean = failure match
+    case RetriesExhausted(_, cause: IllegalStateException) =>
+      cause.getMessage == "the session changed while the request was being prepared"
+    case _ => false

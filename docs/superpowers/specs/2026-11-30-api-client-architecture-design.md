@@ -237,7 +237,9 @@ final case class ApiResponse(
     warnings: List[ApiMessage],
     continuation: Option[Continuation],
     batchComplete: Boolean
-)
+):
+  /** The answer of a dry run to a write it did not send, not an answer of the server. */
+  def isDryRun: Boolean                                         // added by project 3
 
 trait ApiCall[+R]:
   def request: ApiRequest
@@ -318,7 +320,8 @@ final case class WikiConfig(
     dryRun: Boolean = false,                      // project 3: writes are logged, not sent
     onWarning: ApiMessage => Unit = WikiConfig.logWarning,
     onDryRun: ApiRequest => Unit = WikiConfig.logDryRun,    // project 3
-    assertAs: AssertAs = AssertAs.User                      // project 3; sent only when logged in
+    assertAs: AssertAs = AssertAs.User,                     // project 3; sent while credentials are set, also after a failed login
+    anonymousWrites: Boolean = false                        // project 3; false: a write with no credentials fails in F, unsent
 )
 enum AssertAs(val value: String):
   case User extends AssertAs("user")
@@ -347,8 +350,9 @@ Pipeline rules (layer 1), each implemented once:
 - Adds `format=json`, `formatversion=2`, `errorformat=plaintext`, and `maxlag` when configured.
   `maxlag` is not sent for `action=paraminfo`, `action=login`, `action=clientlogin`,
   `action=logout` or a query that consists only of `meta=` modules.
-- GET by default. POST when `post` or `write` is set, when files are present, or when the encoded
-  query exceeds 2,000 bytes; a POST that is not a write carries
+- GET by default. POST when `post` or `write` is set, when files are present, when a parameter can
+  hold a secret (its name contains `token` or `password`, or is `retype`; project 3), or when the
+  encoded query exceeds 2,000 bytes; a POST that is not a write carries
   `Promise-Non-Write-API-Action: true`, except `action=login`, `action=clientlogin` and
   `action=logout`, which MediaWiki treats as write-mode modules. A request with a token type is
   always a POST and `token` is its last parameter. Files make the body multipart.
@@ -363,6 +367,11 @@ Pipeline rules (layer 1), each implemented once:
 - A write (`write = true`) is retried only on HTTP 429, on `maxlag`, `readonly` and `ratelimited`,
   and on a failure to connect, because any other failure may have reached the wiki. `Retry-After`
   is honoured up to `maxDelay`. The permit is held across the waits.
+- Asserted (project 3): while credentials are set every request carries `assert={assertAs}`,
+  and while a user is stored also `assertuser={user name}`, so a request that reaches the wiki in
+  another account's session is refused with `assertnameduserfailed`, a write without a token too.
+  Neither is added to `action=login`, `action=clientlogin`, `action=logout` or a request that
+  carries an `assert` or `assertuser` of its own.
 - Repaired once (project 3): `badtoken` by refreshing the token; `assertuserfailed`,
   `assertbotfailed` and `assertnameduserfailed` by logging in again.
 - All requests of one `Wiki` pass through one `Limiter` with `maxConcurrent` permits; writes
@@ -829,7 +838,7 @@ from the layers below already exists or is cheap to keep:
 3. A native command-line tool or sidecar built with GraalVM native-image, driven by any language over standard input and output or local HTTP with JSON. It is also useful to bot operators on its own.
 4. An in-process shared library, only for CPU-bound work such as dump parsing, after a spike.
 
-A Scala.js cross-build of `core` is feasible and would serve a Scala.js front end of our own: the synchronous runtime, the default HTTP backend, logging and a few JDK calls would move to JVM-only sources, and in a browser a session is limited to anonymous reads and OAuth 2. Scala Native is not planned as the route to other languages: an API client is bound by the network, not the CPU, the typed layer cannot cross a C interface, and binding generators comparable to those of Rust do not exist for it. None of this has been built or measured.
+A Scala.js cross-build of `core` is feasible and would serve a Scala.js front end of our own: the synchronous runtime, the default HTTP backend, logging and a few JDK calls would move to JVM-only sources, and in a browser a session is limited to anonymous reads and OAuth 2. Scala Native is not planned as the route to other languages: an API client is bound by the network, not the CPU, the typed layer cannot cross a C interface, and binding generators comparable to those of Rust do not exist for it. A Rust emitter is possible for the request side only, from the same snapshots: responses have no published schema and the client logic is hand-written, and both already exist in the Rust crates `mwapi` and mwbot-rs, so generated parameter types offered to those crates are worth more than another Rust client; Rust underneath Scala would cost the typed Scala API. For any of this the generator keeps a language-neutral model of the API with the Scala emitter as one backend. None of this has been built or measured.
 
 ## Testing
 

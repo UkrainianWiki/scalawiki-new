@@ -27,6 +27,53 @@ class PageOpsWriteSpec extends AnyFlatSpec with Matchers:
   private def err(code: String) =
     Reply.json(s"""{"errors":[{"code":"$code","text":"$code","module":"main"}]}""")
 
+  private val NoLogin =
+    "a write needs a login: no credentials are set (WikiConfig.anonymousWrites allows anonymous writes)"
+
+  /** A wiki on `config` that never logged in, over `steps`. */
+  private def anonymous(config: WikiConfig, steps: Step*) =
+    val backend = ScriptedBackend.sync(steps*)
+    (Wiki(config, backend)(using VirtualTime[sttp.shared.Identity]), backend)
+
+  "a write on a wiki that never logged in" should "be refused after the read, sending no token request and no edit" in {
+    val (wiki, backend) =
+      anonymous(TestWiki.config, read(10, "old").anonymous, read(10, "old").anonymous)
+    intercept[IllegalStateException](wiki.pages.save("Sandbox", "new", "s")).getMessage shouldBe
+      NoLogin
+    intercept[IllegalStateException](
+      wiki.pages.edit("Sandbox", "s")(_ + "!")
+    ).getMessage shouldBe NoLogin
+    // Each read was sent; no token request and no edit.
+    backend.sent.map(_.params("action")) shouldBe Vector("query", "query")
+    backend.sent.flatMap(_.params.get("meta")) shouldBe empty
+    backend.assertExhausted()
+  }
+
+  it should "be sent without assert when anonymous writes are allowed" in {
+    val (wiki, backend) = anonymous(
+      TestWiki.config.copy(anonymousWrites = true),
+      read(10, "old").anonymous,
+      csrf.anonymous,
+      write(10, "new")(saved).anonymous
+    )
+    wiki.pages.save("Sandbox", "new", "s") shouldBe a[EditResult.Saved]
+    backend.sent.foreach(_.params.get("assert") shouldBe None)
+    backend.assertExhausted()
+  }
+
+  it should "be refused again after a logout" in {
+    val fx = logged(
+      csrf,
+      Step.api("action" -> "logout", "token" -> TestSession.CsrfToken)(Reply.json("{}")),
+      read(10, "old").anonymous
+    )
+    fx.wiki.session.logout
+    exhausted(fx) {
+      intercept[IllegalStateException](fx.wiki.pages.save("Sandbox", "new", "s")).getMessage
+    } shouldBe NoLogin
+    edits(fx) shouldBe 0
+  }
+
   "save" should "guard an existing page with baserevid, starttimestamp and nocreate" in {
     val fx = logged(read(10, "old"), csrf, write(10, "new")(saved))
     exhausted(fx)(fx.wiki.pages.save("Sandbox", "new", "s")) shouldBe EditResult.Saved(
@@ -159,7 +206,6 @@ class PageOpsWriteSpec extends AnyFlatSpec with Matchers:
 
   it should "read again and save after a conflict on Future too" in {
     given ExecutionContext = ExecutionContext.global
-    def anonymous(step: Step) = step.copy(expected = step.expected - "assert")
     val backend = ScriptedBackend.future(
       Seq(
         read(10, "old"),
@@ -167,10 +213,10 @@ class PageOpsWriteSpec extends AnyFlatSpec with Matchers:
         write(10, "old!")(conflict),
         read(11, "other"),
         write(11, "other!")(saved)
-      ).map(anonymous)*
+      ).map(_.anonymous)*
     )
     val time = VirtualTime[Future]
-    val wiki = Wiki(TestWiki.config, backend)(using time)
+    val wiki = Wiki(TestWiki.config.copy(anonymousWrites = true), backend)(using time)
     val seen = ListBuffer.empty[String]
     val result = wiki.pages.edit("Sandbox", "s") { text =>
       synchronized(seen += text)
@@ -202,12 +248,31 @@ class PageOpsWriteSpec extends AnyFlatSpec with Matchers:
   it should "fail the Future, not the call, when the transform throws" in {
     given ExecutionContext = ExecutionContext.global
     val step = read(10, "old")
-    val backend = ScriptedBackend.future(step.copy(expected = step.expected - "assert"))
+    val backend = ScriptedBackend.future(step.anonymous)
     val wiki = Wiki(TestWiki.config, backend)
     val result = wiki.pages.edit("Sandbox", "s")(_ => throw new IllegalStateException("x"))
     Await.ready(result, 10.seconds).value should matchPattern {
       case Some(Failure(_: IllegalStateException)) =>
     }
+    backend.assertExhausted()
+  }
+
+  "a failure of the session" should "pass through edit unchanged: a refused re-login of the repair, the conflict loop not continuing" in {
+    val fx = logged((Seq(read(10, "old"), csrf, write(10, "old!")(lost)) ++ refusedLogin)*)
+    exhausted(fx) {
+      intercept[LoginFailed](fx.wiki.pages.edit("Sandbox", "s")(_ + "!"))
+    } shouldBe refused
+    edits(fx) shouldBe 1
+    fx.sent should have size 5
+  }
+
+  it should "pass the restart error through edit unchanged, sending no edit" in {
+    val (wiki, backend) = loggedOutDuringToken(read(10, "old"), csrf)
+    val failure = intercept[RetriesExhausted](wiki.pages.edit("Sandbox", "s")(_ + "!"))
+    isRestartError(failure) shouldBe true
+    failure.attempts shouldBe 1
+    edits(backend.sent) shouldBe 0
+    backend.sent should have size 3
     backend.assertExhausted()
   }
 

@@ -50,9 +50,10 @@ private[mediawiki4s] object Pipeline:
   def dryRunResponse(request: ApiRequest): ApiResponse =
     ApiResponse(ujson.Obj(DryRunKey -> ujson.Obj("action" -> request.action)), Nil, None, true)
 
-  /** Whether the response is the marker of `dryRunResponse` rather than an answer of the server. */
-  def isDryRun(response: ApiResponse): Boolean =
-    response.body.objOpt.exists(_.contains(DryRunKey))
+  /** Whether the response is the marker of `dryRunResponse` rather than an answer of the server
+    * (`ApiResponse.isDryRun`).
+    */
+  def isDryRun(response: ApiResponse): Boolean = response.isDryRun
 
   /** The longest URL-encoded form that is still sent as a GET. */
   val MaxGetBytes: Int = 2000
@@ -104,10 +105,17 @@ private[mediawiki4s] object Pipeline:
         name -> encodeValue(value)
       )
 
-  /** Multipart with files; a form POST for `post`, a write, a token or a long query; else GET. */
+  /** Multipart with files; a form POST for `post`, a write, a token type, any parameter that can
+    * hold a secret (`ApiRequest.isSecret`: `token`, `lgpassword`, `logintoken`, `retype`, …) or a
+    * long query; else GET. So a login or an account request built by hand never puts a password or
+    * a token in a URL, where an exception message or a server log would show it. Such a POST
+    * carries `Promise-Non-Write-API-Action` unless it is a write or a session action
+    * (`SessionActions`), like any other read sent as a POST.
+    */
   def transport(request: ApiRequest, encoded: Vector[(String, String)]): Transport =
     if request.files.nonEmpty then Transport.PostMultipart
-    else if request.post || request.write || request.token.isDefined || hasToken(request) ||
+    else if request.post || request.write || request.token.isDefined ||
+      request.params.exists((name, _) => ApiRequest.isSecret(name)) ||
       urlEncodedLength(encoded) > MaxGetBytes
     then Transport.PostForm
     else Transport.Get

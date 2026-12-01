@@ -4,13 +4,19 @@ package ua.org.wikimedia.mediawiki4s.session
   *
   * From the first `login` until `logout`, every request of the wiki carries `assert=user` (or
   * `bot`, by `WikiConfig.assertAs`), also after a login that failed, so a lost or refused session
-  * makes requests fail instead of going out anonymously.
+  * makes requests fail instead of going out anonymously; while a user is logged in it also carries
+  * `assertuser` with that user's name, so a request that reaches the wiki in another account's
+  * session fails too.
   */
 trait Session[F[_]]:
 
-  /** Logs in and returns who the wiki says the session is. Fails with
-    * [[ua.org.wikimedia.mediawiki4s.LoginFailed LoginFailed]] when the wiki refuses the login or
-    * still reports an anonymous user or another account; never stays anonymous.
+  /** Logs in and returns who the wiki says the session is; never stays anonymous. Fails with
+    * [[ua.org.wikimedia.mediawiki4s.LoginFailed LoginFailed]] when the wiki refuses a bot-password
+    * login or, after the login, reports an anonymous user or another account. An OAuth 2 access
+    * token the wiki does not accept is more likely to fail the identity request itself, with an
+    * [[ua.org.wikimedia.mediawiki4s.ApiError ApiError]] or an
+    * [[ua.org.wikimedia.mediawiki4s.HttpError HttpError]]; so does any failure of the login's
+    * requests. After any failure the earlier session is gone and the credentials stay set.
     */
   def login(credentials: Credentials): F[UserInfo]
 

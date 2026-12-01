@@ -36,7 +36,7 @@ sbt test
 scripts/mediawiki-container.sh down              # remove the container and its data
 ```
 
-The output of `env` contains a generated password: do not print or save it. The container's passwords are generated when it starts and are never written to the repository.
+The output of `env` contains a generated password: do not print or save it. The container's passwords are generated when it starts and are never written to the repository. With the container down, `eval "$(scripts/mediawiki-container.sh env)"` sets nothing, and `sbt test` then passes with the container specs silently excluded: check that they ran.
 
 - `MEDIAWIKI4S_CONTAINER`: `1` runs the `Container` specs.
 - `MEDIAWIKI4S_CONTAINER_URL`: the API endpoint, by default `http://localhost:8080/api.php`; a host that is not a loopback host is refused. `MEDIAWIKI4S_CONTAINER_PORT` sets the port the script uses.
