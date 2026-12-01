@@ -1,0 +1,26 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "pages": [
+      {
+        "pageid": 1003,
+        "ns": 6,
+        "title": "File:Anon.jpg",
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "timestamp": "2024-06-01T00:00:00Z",
+            "user": "192.0.2.1",
+            "userid": 0,
+            "anon": true
+          },
+          {
+            "timestamp": "2024-05-01T00:00:00Z",
+            "user": "ExampleUploader",
+            "userid": 54321
+          }
+        ]
+      }
+    ]
+  }
+}

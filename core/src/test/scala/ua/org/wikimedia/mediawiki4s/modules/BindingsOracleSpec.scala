@@ -7,7 +7,6 @@ import ua.org.wikimedia.mediawiki4s.api.*
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.{Multi, Single}
 import ua.org.wikimedia.mediawiki4s.model
 import ua.org.wikimedia.mediawiki4s.model.ModuleInfo
-import ua.org.wikimedia.mediawiki4s.model.imageinfo.Props
 import ua.org.wikimedia.mediawiki4s.testkit.*
 import upickle.default.read
 
@@ -22,12 +21,6 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
       request.params ++ Pipeline.fixedParams(request, WikiConfig.forHost("example.org")),
       modules(("main" +: "json" +: names)*)
     )
-
-  private val all18 =
-    Props.timestamp ++ Props.user ++ Props.userid ++ Props.comment ++ Props.parsedcomment ++
-      Props.canonicaltitle ++ Props.url ++ Props.size ++ Props.sha1 ++ Props.mime ++
-      Props.thumbmime ++ Props.mediatype ++ Props.metadata ++ Props.commonmetadata ++
-      Props.extmetadata ++ Props.archivename ++ Props.bitdepth ++ Props.uploadwarning
 
   private def c(key: String) = Continuation(Map(key -> "x", "continue" -> "||"))
 
@@ -79,11 +72,31 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
       )
     )
 
-    check(
-      ImageInfo(Seq("File:Example.jpg"), all18, limit = 3).request.continued(c("iicontinue")),
-      "query",
-      "imageinfo"
-    ) shouldBe empty
+    val imageInfo = Seq(
+      wiki.query
+        .titles(Seq("File:Example.jpg"))
+        .prop(
+          ImageInfo(
+            ImageInfo.all ++ ImageInfo.userhidden ++ ImageInfo.commenthidden,
+            ImageInfoParams().limit(3)
+          )
+        )
+        .requests(50)
+        .head
+        .continued(c("iicontinue")),
+      wiki.query
+        .titles(Seq("File:Example.jpg"))
+        .prop(ImageInfo(ImageInfo.url, ImageInfoParams().limitMax))
+        .requests(50)
+        .head
+    )
+    imageInfo.foreach(r => check(r, "query", "imageinfo") shouldBe empty)
+    imageInfo.map(_.params.toMap.get("iilimit")) shouldBe Seq(
+      Some(Single("3")),
+      Some(Single("max"))
+    )
+    imageInfo(0).params.toMap.get("iiprop").collect { case Multi(values) => values.size } shouldBe
+      Some(18)
 
     check(ParamInfo("query+revisions").request, "paraminfo") shouldBe empty
   }
