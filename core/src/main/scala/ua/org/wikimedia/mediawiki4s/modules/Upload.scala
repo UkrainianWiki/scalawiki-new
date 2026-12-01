@@ -102,6 +102,16 @@ object Upload:
 
   /** Sends one chunk, the file part `chunk`; `params` carry `stash`, `filesize`, `offset` and,
     * after the first chunk, the `filekey` of the previous answer.
+    *
+    * `wiki.pages.upload` sends a file in chunks for you; to drive a chunked upload by hand, send
+    * the first chunk with `UploadParams().filename(name).stash().filesize(total).offset(0)` and
+    * each next one with `offset(next).filekey(key)` from the [[ChunkResult.Continue]] of the chunk
+    * before, its bytes starting at `next`; [[ChunkResult.Stashed]] names the key of the assembled
+    * file, which `wiki.call(Upload.publish(UploadParams().filename(name).filekey(key)))` publishes
+    * (without `stash`). Sent with `wiki.call`, each chunk is a paced write, one
+    * `config.writeInterval` after the write before, where `wiki.pages.upload` paces only the
+    * publication. A chunk whose answer is lost has an unknown outcome: do not send it again
+    * blindly, as `wiki.pages.upload` does not.
     */
   def chunk(params: UploadParams, bytes: Array[Byte]): ApiCall[ChunkResult] =
     new ApiCall[ChunkResult]:
