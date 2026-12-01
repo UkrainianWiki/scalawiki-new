@@ -29,6 +29,10 @@ class UserInfoSpec extends AnyFlatSpec with Matchers:
     user.hasRight("delete") shouldBe false
   }
 
+  it should "decode the userinfo fixture to the test kit's user" in {
+    fixture("userinfo") shouldBe ua.org.wikimedia.mediawiki4s.testkit.TestSession.user
+  }
+
   it should "mark an anonymous user" in {
     val user = fixture("userinfo_anon")
     (user.id, user.name, user.anonymous, user.highLimits, user.rateLimits) shouldBe

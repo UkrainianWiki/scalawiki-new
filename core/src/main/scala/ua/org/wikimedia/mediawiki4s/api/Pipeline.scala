@@ -90,13 +90,16 @@ private[mediawiki4s] object Pipeline:
       case _ => base
 
   /** `action` first, then the caller's parameters, then the fixed ones, and a parameter named
-    * `token` last of all, so that a body cut short cannot carry a valid token.
+    * `token` last of all, so that a body cut short cannot carry a valid token. A request with two
+    * parameters named `token` is refused.
     */
   def encode(request: ApiRequest, config: WikiConfig): Vector[(String, String)] =
     request.token.foreach { t =>
       if !hasToken(request) then
         throw new IllegalArgumentException(s"token type '$t' is not resolved yet")
     }
+    if request.params.count(_._1 == "token") > 1 then
+      throw new IllegalArgumentException("a request must not carry two parameters named token")
     val (token, caller) =
       request.params.filterNot((name, _) => FixedNames(name)).partition(_._1 == "token")
     ("action" -> request.action) +:
