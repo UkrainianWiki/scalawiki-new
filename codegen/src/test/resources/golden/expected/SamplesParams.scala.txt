@@ -99,7 +99,7 @@ final class SamplesParams private (private val underlying: Vector[(String, Param
 
   /** `smcontentformat-{slot}`: enum. */
   def contentformatSlot(slot: String, value: String | SamplesParams.ContentformatSlot): SamplesParams =
-    withParam(s"smcontentformat-${slot}", ParamValue.Single(ParamsSupport.wire(value)))
+    withParam("smcontentformat-" + slot, ParamValue.Single(ParamsSupport.wire(value)))
 
   /** Any parameter by its wire name, also one the snapshot lacks; replaces an earlier value. */
   def param(wireName: String, value: ParamValue): SamplesParams = withParam(wireName, value)

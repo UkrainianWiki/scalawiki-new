@@ -91,16 +91,17 @@ private[mediawiki4s] object PipelineTesting:
   /** A runtime that counts the callers waiting for a permit, over all its limiters, so that a spec
     * can wait until callers have queued up instead of relying on scheduling. A caller counts once
     * the limiter has queued it, that is once its call of the underlying `withPermit` has returned
-    * without the permit (the `Future` limiter queues a caller inside that call), until it is given
-    * the permit. Counting it from its call instead would let a spec go on while the caller is still
-    * on its way into the queue, and a caller that comes later could overtake it. A limiter that
-    * blocks in `withPermit` (the `Identity` runtime's) never shows a caller as waiting. A caller
-    * that the limiter gives the permit at once still counts until its effect starts, which the
-    * `Future` limiter runs as a separate task: a spec that counts the waiters of a limiter whose
-    * holder may just have taken the permit first waits until the holder's effect has started (it
-    * sent a request, or [[HeldGrants.reached]]). Limiters are numbered from 1 in the order they are
-    * created, so that a spec can also wait at one limiter. Everything else is `underlying`'s; the
-    * waits only bound how long a broken spec hangs.
+    * without its effect having started (the `Future` limiter queues a caller inside that call),
+    * until its effect starts. Counting it from its call instead would let a spec go on while the
+    * caller is still on its way into the queue, and a caller that comes later could overtake it. A
+    * limiter that blocks in `withPermit` (the `Identity` runtime's) never shows a caller as
+    * waiting. The `Future` limiter starts an effect as a separate task, so a caller that is given
+    * the permit, at once or by the `release` of the caller before it, still counts for that one
+    * task: a spec that counts the waiters of a limiter whose holder may just have taken the permit
+    * first waits until the holder's effect has started (it sent a request, or
+    * [[HeldGrants.reached]]). Limiters are numbered from 1 in the order they are created, so that a
+    * spec can also wait at one limiter. Everything else is `underlying`'s; the waits only bound how
+    * long a broken spec hangs.
     */
   final class CountingLimiters[F[_]](underlying: ApiRuntime[F]) extends ApiRuntime[F]:
     private val lock = new Object
@@ -147,6 +148,9 @@ private[mediawiki4s] object PipelineTesting:
       call.granted = true
       if call.queued then waiting = waiting.updated(call.limiter, waiting(call.limiter) - 1)
     }
+
+    /** How many callers wait for a permit of the limiter numbered `limiter` now. */
+    def waitingAt(limiter: Int): Int = lock.synchronized(waiting(limiter))
 
     /** Returns once at least `n` callers wait for a permit, over all limiters. */
     def awaitWaiting(n: Int): Unit = awaitCount(n, "")(waiting.values.sum)

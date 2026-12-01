@@ -121,9 +121,28 @@ class ModuleMetaSpec extends AnyFlatSpec with Matchers:
         meta(ModuleGroup.Action, true, true, Some("csrf"), title),
         named("login", ModuleGroup.Action, true, true, None, secret)
       )
-      def get(path: String): Option[ModuleMeta] = modules.find(_.path == path)
     set.get("login").map(_.path) shouldBe Some("login")
     set.get("nosuch") shouldBe None
+  }
+
+  it should "give the first of two modules with one path" in {
+    val first = named("login", ModuleGroup.Action, true, true, None, secret)
+    val second = named("login", ModuleGroup.Main, false, false, None, title)
+    val set = new ModuleSet:
+      val modules = Vector(first, second)
+    set.get("login") shouldBe Some(first)
+  }
+
+  it should "not read the modules before the first lookup, and only once" in {
+    var reads = 0
+    val set = new ModuleSet:
+      def modules: Vector[ModuleMeta] =
+        reads += 1
+        Vector(named("login", ModuleGroup.Action, true, true, None, secret))
+    reads shouldBe 0
+    set.get("login") should not be empty
+    set.get("nosuch") shouldBe None
+    reads shouldBe 1
   }
 
   "sensitiveNames" should "hold the wire names of the sensitive parameters" in {

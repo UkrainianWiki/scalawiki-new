@@ -117,6 +117,50 @@ class NamingSpec extends AnyFlatSpec with Matchers:
     Naming.stringLiteral("$x é") shouldBe "\"$x é\""
   }
 
+  it should "escape every invisible character and keep letters of any script" in {
+    def lit(s: String) = Naming.stringLiteral(s)
+    def esc(units: String*) = units.map(u => s"\\u$u").mkString
+    lit("a\u0001b") shouldBe "\"a" + esc("0001") + "b\""
+    lit("\u007f") shouldBe "\"" + esc("007f") + "\""
+    lit("\u0080\u0085\u009f") shouldBe "\"" + esc("0080", "0085", "009f") + "\""
+    lit("\u2028\u2029") shouldBe "\"" + esc("2028", "2029") + "\""
+    lit("\u202a\u202e\u2066\u2069\u200b\u200f\ufeff\u00ad") shouldBe
+      "\"" + esc("202a", "202e", "2066", "2069", "200b", "200f", "feff", "00ad") + "\""
+    lit(new String(Character.toChars(0xe0001))) shouldBe "\"" + esc("db40", "dc01") + "\""
+    lit("\u0378") shouldBe "\"" + esc("0378") + "\""
+    lit("\ue000" + new String(Character.toChars(0xf0000))) shouldBe
+      "\"" + esc("e000", "db80", "dc00") + "\""
+    lit("x\ud800y\udc00") shouldBe "\"x" + esc("d800") + "y" + esc("dc00") + "\""
+    val letters = "é ж 中 \u05d0 " + new String(Character.toChars(0x1f600)) + " $x"
+    lit(letters) shouldBe "\"" + letters + "\""
+  }
+
+  "invisible" should "be the one rule for literals and comments" in {
+    for cp <- Seq(0x01, 0x7f, 0x85, 0x2028, 0x202e, 0xfeff, 0xe0001, 0x378, 0xe000, 0xd800) do
+      withClue(f"U+$cp%04X: ") {
+        Naming.invisible(cp) shouldBe true
+        ScalaText.comment(new String(Character.toChars(cp))) shouldBe f"&#x$cp%02X;"
+      }
+    for cp <- Seq('a'.toInt, 0xe9, 0x4e2d, 0x1f600, ' '.toInt) do
+      Naming.invisible(cp) shouldBe false
+  }
+
+  "method" should "not read braces of a parameter that is not templated as variables" in {
+    Naming.method("a${x}b", templated = false) shouldBe Method("aXB", Vector.empty)
+    Naming.method("{z}", templated = false) shouldBe Method("z", Vector.empty)
+    Naming.method("x{ }", templated = false) shouldBe Method("x", Vector.empty)
+    Naming.method("body-{slot}", templated = true) shouldBe Naming.method("body-{slot}")
+    Naming.enumType("{z}", templated = false) shouldBe "Z"
+    Naming.enumType("mode-{slot}", templated = true) shouldBe "ModeSlot"
+  }
+
+  "variable" should "name one template variable as `method` names it" in {
+    Naming.variable("slot") shouldBe "slot"
+    Naming.variable("content-model") shouldBe "contentModel"
+    Naming.variable("2nd") shouldBe "p2nd"
+    an[IllegalArgumentException] should be thrownBy Naming.variable(" ")
+  }
+
   "Words.split" should "cut at every character that is not a letter or digit, keeping case" in {
     Words.split("offset-dir") shouldBe Vector("offset", "dir")
     Words.split("prev_revision") shouldBe Vector("prev", "revision")

@@ -3,7 +3,7 @@ package ua.org.wikimedia.mediawiki4s.codegen
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
-import TestModules.{action, flat, listModule, module, param}
+import TestModules.{action, flat, golden, listModule, module, param}
 
 class RendererSpec extends AnyFlatSpec with Matchers:
 
@@ -14,9 +14,6 @@ class RendererSpec extends AnyFlatSpec with Matchers:
     Renderer.render("sample", "example.generated", m, names, open)
 
   private def out(path: String): Rendered = render(module(path))
-
-  private def golden(name: String): String =
-    TestModules.resource(s"/golden/expected/$name.scala.txt")
 
   private def failure(m: SnapshotModule): String =
     (the[GenerationError] thrownBy render(m)).getMessage
@@ -128,7 +125,7 @@ class RendererSpec extends AnyFlatSpec with Matchers:
       "def contentformatSlot(slot: String, value: String | SamplesParams.ContentformatSlot): " +
         "SamplesParams"
     )
-    text should include("s\"smcontentformat-${slot}\"")
+    text should include("withParam(\"smcontentformat-\" + slot, ")
   }
 
   it should "name enum cases, keep their wire values and leave internal values out" in {
@@ -341,6 +338,14 @@ class RendererSpec extends AnyFlatSpec with Matchers:
     pkg.getMessage should include("example.class")
   }
 
+  it should "turn any naming exception of the module into a GenerationError that names it" in {
+    // the whole-module guard `render` wraps around everything that is not guarded more closely
+    val e = the[GenerationError] thrownBy
+      Renderer.guarded("query+x", "the module")(throw IllegalArgumentException("boom"))
+    e.getMessage shouldBe "query+x: the module: boom"
+    e.getCause shouldBe a[IllegalArgumentException]
+  }
+
   it should "report an unknown type and render it as a string" in {
     val odd = render(listModule("odd", param(1, "shape", "polygon")))
     flat(odd.source) should include("def shape(value: String): OddParams")
@@ -377,6 +382,76 @@ class RendererSpec extends AnyFlatSpec with Matchers:
     lines.take(2).foreach(_ should startWith("// "))
     lines(2) shouldBe "package example.generated"
     lines.head should include("query+x&#x0A;object Evil *&#47;.json.")
+  }
+
+  it should "take templates from the model and never re-read a prefix" in {
+    def templatedIn(prefix: String, name: String) =
+      val m = listModule("x", param(1, name)).copy(prefix = prefix)
+      flat(render(m).source)
+    templatedIn("a${x}b", "body-{slot}") should include(
+      "def bodySlot(slot: String, value: String): XParams = withParam(\"a${x}bbody-\" + slot, "
+    )
+    templatedIn("{", "body-{slot}") should include("withParam(\"{body-\" + slot, ")
+    templatedIn("{z}", "body-{slot}") should include("withParam(\"{z}body-\" + slot, ")
+
+    val plainParams = Vector(param(1, "a${x}b"), param(2, "{z}"))
+    val plain = flat(render(listModule("x").copy(parameters = plainParams)).source)
+    plain should include(
+      "def aXB(value: String): XParams = withParam(\"xxa${x}b\", ParamValue.Single(value))"
+    )
+    plain should include(
+      "def z(value: String): XParams = withParam(\"xx{z}\", ParamValue.Single(value))"
+    )
+    plain should include("ParamMeta(\"a${x}b\", \"xxa${x}b\", \"string\")")
+    plain should not include "x: String"
+  }
+
+  it should "stop when the model's variables are not tokens of the name" in {
+    val model = ApiModel.module(listModule("x", param(1, "body-{slot}")), open)
+    def with_(vars: Vector[String]) =
+      model.copy(templated = model.templated.map(_.copy(templateVars = vars)))
+    def failureOf(vars: Vector[String]) =
+      (the[GenerationError] thrownBy Renderer
+        .render("sample", "example.generated", with_(vars), names)).getMessage
+    // the wrong count, the right count with another name, and none at all
+    failureOf(Vector("a", "b")) should (include("query+x") and include("\"body-{slot}\""))
+    failureOf(Vector("other")) should (include("query+x") and include("\"body-{slot}\""))
+    failureOf(Vector.empty) should include("\"body-{slot}\"")
+  }
+
+  it should "treat a brace that is not a declared variable as text" in {
+    def wire(name: String, vars: String*) =
+      val m = listModule("x", param(1, name)).copy(prefix = "xx")
+      val model = ApiModel.module(m, open)
+      val set = model.copy(templated = model.templated.map(_.copy(templateVars = vars.toVector)))
+      flat(Renderer.render("sample", "example.generated", set, names).source)
+    wire("b{-{slot}", "slot") should include("\"xxb{-\" + slot")
+    wire("ba${x}b-{slot}", "slot") should (include("\"xxba${x}b-\" + slot") and
+      not include "def baXB(x:")
+  }
+
+  it should "write a templated wire name as literals and variables, whatever the text holds" in {
+    def wire(prefix: String, name: String) =
+      val m = listModule("x", param(1, name)).copy(prefix = prefix)
+      val setter = "= withParam\\((.+?), ParamValue\\.Single\\(value\\)\\)".r
+      setter.findFirstMatchIn(flat(render(m).source)).map(_.group(1)).getOrElse(fail("no setter"))
+    wire("p$q", "body-{slot}") shouldBe "\"p$qbody-\" + slot"
+    wire("p\\q", "body-{slot}") shouldBe "\"p\\\\qbody-\" + slot"
+    wire("sm", "x$underlying-{slot}") shouldBe "\"smx$underlying-\" + slot"
+    wire("sm", "x\\y-{slot}") shouldBe "\"smx\\\\y-\" + slot"
+    wire("", "{slot}-x") shouldBe "slot + \"-x\""
+    wire("sm", "a-{one}-b-{two}") shouldBe "\"sma-\" + one + \"-b-\" + two"
+    wire("", "{one}{two}") shouldBe "one + two"
+  }
+
+  it should "import only what the class uses" in {
+    val bare = render(action("bare")).source
+    bare should not include "ParamMeta"
+    bare should include("parameters = Vector.empty")
+    bare should include(
+      "import ua.org.wikimedia.mediawiki4s.modules.{ModuleGroup, ModuleMeta, ParamsSupport}"
+    )
+    out("query+oldlist").source should include("ParamMeta, ParamsSupport}")
   }
 
   it should "sample every setter once in the example" in {

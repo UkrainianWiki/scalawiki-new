@@ -1,9 +1,9 @@
 package ua.org.wikimedia.mediawiki4s.codegen
 
 /** Text rules of the Scala emitter. Every string taken from a snapshot reaches the generated file
-  * through one of them: a string literal (`Naming.stringLiteral`), a wire-name expression, or
-  * comment text, so that no snapshot value can end a literal or a comment, start a scaladoc tag or
-  * otherwise become code.
+  * through one of them: a string literal (`Naming.stringLiteral`), a wire-name expression of
+  * literals and variables, or comment text, so that no snapshot value can end a literal or a
+  * comment, start a scaladoc tag or otherwise become code.
   */
 private[codegen] object ScalaText:
 
@@ -11,16 +11,7 @@ private[codegen] object ScalaText:
 
   val Deprecated = "@deprecated(\"Deprecated in the MediaWiki API.\", \"\")"
 
-  /** Characters that are written as a numeric reference in a comment and keep a wire name out of an
-    * interpolated string: controls, format characters (bidirectional controls among them), line and
-    * paragraph separators and lone surrogates.
-    */
-  private def invisible(codePoint: Int): Boolean =
-    Character.getType(codePoint) match
-      case Character.CONTROL | Character.FORMAT | Character.LINE_SEPARATOR |
-          Character.PARAGRAPH_SEPARATOR | Character.SURROGATE =>
-        true
-      case _ => false
+  private def invisible(codePoint: Int): Boolean = Naming.invisible(codePoint)
 
   /** Snapshot text made inert inside a comment. A slash next to an asterisk becomes `&#47;`, so the
     * text can neither close the comment nor open a nested one; a backtick, `@`, the dollar sign and
@@ -48,32 +39,28 @@ private[codegen] object ScalaText:
   /** Snapshot text as a code span in a comment. */
   def code(text: String): String = "`" + comment(text) + "`"
 
-  private val Variable = "\\{[^}]+\\}".r
-
-  private def interpolatable(text: String): Boolean =
-    text.codePoints().noneMatch(cp => cp == '"' || cp == '\\' || cp == '$' || invisible(cp))
-
-  /** The expression of a wire name: a literal, or, for a templated name, the literal parts with the
-    * variables (identifiers, in order of appearance) in place of each `{var}`. The parts are
-    * interpolated (`s"rvcontentformat-${slot}"`) when they hold nothing an interpolated string
-    * would read specially, else joined with `+` as plain literals.
+  /** The expression of the wire name of a templated parameter: the prefix and the literal parts of
+    * the name as string literals, joined with `+` to the variables (identifiers, one per declared
+    * variable `{v}` of the name, in order). Nothing from the snapshot is ever inside an
+    * interpolated string, so no text of it can reach a name in scope. Only the declared tokens are
+    * variables; any other brace is text. Throws `IllegalArgumentException` when the name's tokens
+    * are not the declared variables.
     */
-  def wireExpression(wireName: String, variables: Vector[String]): String =
-    if variables.isEmpty then Naming.stringLiteral(wireName)
-    else
-      val literals = Variable.pattern.split(wireName, -1).toVector
-      require(literals.size == variables.size + 1, s"variables of $wireName")
-      if literals.forall(interpolatable) then
-        val body = literals.head + variables.zip(literals.tail).map((v, l) => s"$${$v}$l").mkString
-        "s\"" + body + "\""
-      else
-        val pieces = literals.head +: variables.zip(literals.tail).flatMap((v, l) => Vector(v, l))
-        pieces.zipWithIndex
-          .collect {
-            case (piece, i) if i % 2 == 1     => piece
-            case (piece, _) if piece.nonEmpty => Naming.stringLiteral(piece)
-          }
-          .mkString(" + ")
+  def templatedWire(
+      prefix: String,
+      name: String,
+      declared: Vector[String],
+      variables: Vector[String]
+  ): String =
+    val literals = Words.literals(name, declared)
+    val pieces = (prefix + literals.head) +:
+      variables.zip(literals.tail).flatMap((v, l) => Vector(v, l))
+    pieces.zipWithIndex
+      .collect {
+        case (piece, i) if i % 2 == 1     => piece
+        case (piece, _) if piece.nonEmpty => Naming.stringLiteral(piece)
+      }
+      .mkString(" + ")
 
   /** `signature = body` on one line when it fits, else the body on the next line (always when the
     * signature or the body has several lines).

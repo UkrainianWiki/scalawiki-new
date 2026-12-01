@@ -41,15 +41,54 @@ object Words:
     flush()
     words.result()
 
-  /** The words of a possibly templated name, and the words of its variables. A `-` next to a
-    * variable is a separator like any other. Throws `IllegalArgumentException` for a variable
-    * without a word.
+  /** The `{var}` tokens of a name, by the old rule (any text between braces). Only for callers that
+    * have no snapshot to say which variables a name has; the generator takes them from
+    * `templatevars`.
     */
-  def template(apiName: String): Template =
-    val variables = Variable.findAllMatchIn(apiName).map(m => split(m.group(1))).toVector
+  def tokensIn(apiName: String): Vector[String] =
+    Variable.findAllMatchIn(apiName).map(_.group(1)).toVector
+
+  /** The literal parts of `name` around exactly the tokens `{v}` of the declared variables, which
+    * must be the name's tokens, in order. A brace that is not part of such a token is text. Throws
+    * `IllegalArgumentException` when the name's tokens are not the declared variables.
+    */
+  def literals(name: String, declared: Vector[String]): Vector[String] =
+    if declared.isEmpty then Vector(name)
+    else
+      val token = java.util.regex.Pattern.compile(
+        declared.distinct
+          .sortBy(v => -v.length)
+          .map(v => java.util.regex.Pattern.quote("{" + v + "}"))
+          .mkString("|")
+      )
+      val found = Vector.newBuilder[String]
+      val parts = Vector.newBuilder[String]
+      val matcher = token.matcher(name)
+      var from = 0
+      while matcher.find() do
+        found += matcher.group().drop(1).dropRight(1)
+        parts += name.substring(from, matcher.start)
+        from = matcher.end
+      parts += name.substring(from)
+      if found.result() != declared then
+        throw IllegalArgumentException(
+          s"the template variables ${declared.map(v => "{" + v + "}").mkString("(", ", ", ")")} " +
+            s"are not the tokens of the name ${Naming.stringLiteral(name)} in that order"
+        )
+      parts.result()
+
+  /** The words of a possibly templated name, and the words of its declared variables, whose tokens
+    * the name must hold. A `-` next to a variable is a separator like any other. Throws
+    * `IllegalArgumentException` for a variable without a word.
+    */
+  def template(apiName: String, declared: Vector[String]): Template =
+    val pieces = literals(apiName, declared)
+    val variables = declared.map(split)
     if variables.exists(_.isEmpty) then
       throw IllegalArgumentException(s"a variable without a word in parameter '$apiName'")
-    Template(split(Variable.replaceAllIn(apiName, " ")), variables)
+    Template(split(pieces.mkString(" ")), variables)
+
+  def template(apiName: String): Template = template(apiName, tokensIn(apiName))
 
   def enumValue(wire: String): EnumValue =
     if wire.isEmpty then EnumValue.Empty

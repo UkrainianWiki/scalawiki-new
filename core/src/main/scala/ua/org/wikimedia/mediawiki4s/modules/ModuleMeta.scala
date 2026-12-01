@@ -85,9 +85,18 @@ final case class ModuleMeta(
       token = if session || !parameters.exists(_.wireName == "token") then None else tokenType
     )
 
+/** A set of modules, such as a generated registry. */
 trait ModuleSet:
   def modules: Vector[ModuleMeta]
-  def get(path: String): Option[ModuleMeta]
+
+  private lazy val byPath: Map[String, ModuleMeta] =
+    modules.reverseIterator.map(m => m.path -> m).toMap
+
+  /** The module with this path; when several have it, the first of `modules`. The lookup is built
+    * on the first call, not when the set is constructed, so `modules` may be defined in the body of
+    * the implementing object after everything else.
+    */
+  def get(path: String): Option[ModuleMeta] = byPath.get(path)
 
 /** Helpers for generated parameter classes. */
 private[mediawiki4s] object ParamsSupport:

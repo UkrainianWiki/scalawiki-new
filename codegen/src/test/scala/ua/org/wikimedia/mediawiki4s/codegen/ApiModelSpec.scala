@@ -282,6 +282,16 @@ class ApiModelSpec extends AnyFlatSpec with Matchers:
     p(prefixed, "token").role shouldBe ParamRole.RequiredArgument
   }
 
+  it should "give variables only to a templated parameter" in {
+    val plain = action("plain", param(1, "{z}"), param(2, "a${x}b"))
+      .copy(parameters = Vector(param(1, "{z}"), param(2, "a${x}b")), templated = Vector.empty)
+    val m = ApiModel.module(plain, open)
+    m.allParameters.map(x => (x.name, x.templated, x.templateVars)) shouldBe Vector(
+      ("{z}", false, Vector.empty),
+      ("a${x}b", false, Vector.empty)
+    )
+  }
+
   it should "record an unknown type name as a warning" in {
     val m = ApiModel.module(listModule("odd", param(1, "shape", "polygon")), open)
     p(m, "shape").kind shouldBe ParamKind.Unknown("polygon")
