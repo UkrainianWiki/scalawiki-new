@@ -29,6 +29,7 @@
 - Third-party actions are pinned by full commit SHA with the tag in a trailing comment. The workflows of this plan use no secret; the refresh workflow uses only the default token.
 - Generated public methods are usable from Java, for the facade planned in the design's "Later modules": a variadic method carries `@varargs`.
 - For the same reason a generated public method has no default arguments: an optional argument is an overload.
+- The generator keeps a language-neutral model of the API (modules, prefixes, parameters with their types, enumerations, limits and flags, token types, whether a module must be posted, whether it can generate) and the Scala emitter is one backend over it, so that an emitter for another language (the design's "Later modules", "Other languages") is an addition, not a rewrite.
 
 ## Review Focus
 
