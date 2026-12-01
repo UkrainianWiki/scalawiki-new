@@ -273,6 +273,49 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
     fx.backend.assertExhausted()
   }
 
+  "a dry-run read" should "be sent with assert" in {
+    val fx = TestSession.loggedIn(TestWiki.config.copy(dryRun = true))(qStep(ok))
+    fx.wiki.request(q).batchComplete shouldBe true
+    fx.backend.assertExhausted()
+  }
+
+  private val botConfig = TestWiki.config.copy(assertAs = AssertAs.Bot)
+  private def qBot(reply: Reply): Step =
+    Step.api("action" -> "query", "list" -> "allpages", "assert" -> "bot")(reply)
+
+  "a re-login that does not cure the assertion" should "be remembered, so that later failures surface without a login" in {
+    val fx = TestSession.loggedIn(botConfig)(
+      (qBot(err("assertbotfailed")) +: TestSession.login()) ++
+        Seq.fill(3)(qBot(err("assertbotfailed")))*
+    )
+    for _ <- 1 to 3 do intercept[ApiError](fx.wiki.request(q)).code shouldBe "assertbotfailed"
+    logins(fx.sent) shouldBe 1
+    fx.backend.assertExhausted()
+  }
+
+  it should "be forgotten by an explicit login" in {
+    val fx = TestSession.loggedIn(botConfig)(
+      (qBot(err("assertbotfailed")) +: TestSession.login()) ++
+        (qBot(err("assertbotfailed")) +: TestSession.login()) ++
+        (qBot(err("assertbotfailed")) +: TestSession.login()) :+ qBot(ok)*
+    )
+    intercept[ApiError](fx.wiki.request(q)).code shouldBe "assertbotfailed"
+    fx.wiki.session.login(TestSession.credentials) shouldBe TestSession.user
+    fx.wiki.request(q).batchComplete shouldBe true
+    logins(fx.sent) shouldBe 3
+    fx.backend.assertExhausted()
+  }
+
+  "a request with an assert of its own" should "not be repaired by a login, nor be remembered" in {
+    val own = q.param("assert", Single("user"))
+    val fx = TestSession.loggedIn((qStep(lost) +: qStep(lost) +: TestSession.login()) :+ qStep(ok)*)
+    intercept[ApiError](fx.wiki.request(own)).code shouldBe "assertuserfailed"
+    logins(fx.sent) shouldBe 0
+    fx.wiki.request(q).batchComplete shouldBe true
+    logins(fx.sent) shouldBe 1
+    fx.backend.assertExhausted()
+  }
+
   "the repair notice" should "name the action, the code and the repair, and no value" in {
     SessionCore.repairNotice("edit", "badtoken", "sending it again with a new csrf token") shouldBe
       "edit: refused with badtoken; sending it again with a new csrf token"
@@ -282,16 +325,33 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
 
   private def await[A](f: Future[A]): A = Await.result(f, 5.seconds)
 
+  /** A `Future` wiki on `config` over `backend`, with virtual time and a count of the callers
+    * waiting for a permit.
+    */
+  private def counted(backend: Backend[Future], config: WikiConfig = TestWiki.config)(using
+      ExecutionContext
+  ): (Wiki[Future], PipelineTesting.CountingLimiters[Future]) =
+    val runtime = PipelineTesting.CountingLimiters(VirtualTime[Future])
+    (Wiki(config, backend)(using runtime), runtime)
+
   "two concurrent writers" should "share one token fetch" in {
     given ExecutionContext = ExecutionContext.global
-    val backend = ScriptedBackend.future(
+    val scripted = ScriptedBackend.future(
       (TestSession.login() ++ Seq(TestSession.csrf(), eStep(ok), eStep(ok)))*
     )
-    val wiki = Wiki(TestWiki.config, backend)(using VirtualTime[Future])
+    val held = PipelineTesting.Held(scripted)
+    val tokenSent = TestSession.login().size + 1
+    val token = held.hold(tokenSent)
+    val (wiki, runtime) = counted(held)
     await(wiki.session.login(TestSession.credentials))
-    await(Future.sequence(Seq(wiki.request(e), wiki.request(e)))).map(_.batchComplete) shouldBe
-      Seq(true, true)
-    backend.assertExhausted()
+    val writes = Seq(wiki.request(e), wiki.request(e))
+    while held.nextSend() != tokenSent do ()
+    // The second writer waits for the wallet's permit while the first one's fetch is in flight.
+    runtime.awaitWaiting(1)
+    token.success(())
+    await(Future.sequence(writes)).map(_.batchComplete) shouldBe Seq(true, true)
+    csrfFetches(scripted.sent) shouldBe 1
+    scripted.assertExhausted()
   }
 
   /** Sends the edits to `edits` and every other request to `others`, so that each script has an
@@ -317,22 +377,135 @@ class SessionRepairSpec extends AnyFlatSpec with Matchers:
       (TestSession.login() ++ Seq(TestSession.csrf("stale+\\"), TestSession.csrf("csrf-2+\\")))*
     )
     val editsHeld = PipelineTesting.Held(editScript)
-    val othersHeld = PipelineTesting.Held(otherScript)
-    // The new token is answered only once all ten writes went out with the stale one.
-    val newToken = othersHeld.hold(TestSession.login().size + 2)
-    val wiki = Wiki(TestWiki.config.copy(maxConcurrent = 3), Routed(editsHeld, othersHeld))(using
-      VirtualTime[Future]
-    )
+    val firstAnswer = editsHeld.hold(1)
+    val (wiki, runtime) =
+      counted(Routed(editsHeld, otherScript), TestWiki.config.copy(maxConcurrent = 3))
     await(wiki.session.login(TestSession.credentials))
     await(wiki.session.token("csrf")) shouldBe "stale+\\"
     val writes = Seq.fill(n)(wiki.request(e))
-    while editsHeld.nextSend() != n do ()
-    newToken.success(())
+    editsHeld.nextSend() shouldBe 1
+    // The other nine have taken the stale token and queue for the write permit; only then is the
+    // first write refused.
+    runtime.awaitWaiting(n - 1)
+    firstAnswer.success(())
     await(Future.sequence(writes)).map(_.batchComplete) shouldBe Seq.fill(n)(true)
     csrfFetches(otherScript.sent) shouldBe 2
     edits(editScript.sent) shouldBe 2 * n
     editScript.assertExhausted()
     otherScript.assertExhausted()
+  }
+
+  "writers that share a token fetch failing its assertion" should "cause one new login" in {
+    given ExecutionContext = ExecutionContext.global
+    val n = 3
+    val scripted = ScriptedBackend.future(
+      (TestSession.login() ++ (csrfLost +: TestSession.login()) ++
+        (TestSession.csrf("csrf-2+\\") +: Seq.fill(n)(eStep(ok, "csrf-2+\\"))))*
+    )
+    val held = PipelineTesting.Held(scripted)
+    val tokenSent = TestSession.login().size + 1
+    val token = held.hold(tokenSent)
+    val (wiki, runtime) = counted(held)
+    await(wiki.session.login(TestSession.credentials))
+    val writes = Seq.fill(n)(wiki.request(e))
+    while held.nextSend() != tokenSent do ()
+    runtime.awaitWaiting(n - 1)
+    token.success(())
+    await(Future.sequence(writes)).map(_.batchComplete) shouldBe Seq.fill(n)(true)
+    logins(scripted.sent) shouldBe 2
+    csrfFetches(scripted.sent) shouldBe 2
+    scripted.assertExhausted()
+  }
+
+  /** Another account's bot password and the three steps of its successful login. */
+  private val other: Credentials.BotPassword =
+    Credentials.BotPassword("ExampleUser@ExampleBot", "another-fake-password")
+  private val otherLogin: Seq[Step] = Seq(
+    Step.api("action" -> "query", "meta" -> "tokens", "type" -> "login")(
+      Reply.json("""{"batchcomplete":true,"query":{"tokens":{"logintoken":"login-2+\\"}}}""")
+    ),
+    Step.api(
+      "action" -> "login",
+      "lgname" -> other.user,
+      "lgpassword" -> other.password,
+      "lgtoken" -> "login-2+\\"
+    )(Reply.json("""{"login":{"result":"Success","lguserid":2,"lgusername":"ExampleUser"}}""")),
+    Step.api("action" -> "query", "meta" -> "userinfo", "uiprop" -> "groups|rights|ratelimits")(
+      Reply.json(TestSession.userInfoJson(TestSession.user.copy(id = 2, name = "ExampleUser")))
+    )
+  )
+  private val logoutStep =
+    Step.api("action" -> "logout", "token" -> TestSession.CsrfToken)(Reply.json("{}"))
+
+  /** A logged-in `Future` wiki with a cached csrf token sends `e`, whose answer `reply` is held
+    * while `meanwhile` runs (scripted by `meanwhileSteps`); then the answer is released. The
+    * original failure must surface and nothing more be sent.
+    */
+  private def boundToIdentity(reply: Reply, meanwhileSteps: Seq[Step])(
+      meanwhile: Wiki[Future] => Future[?]
+  )(using ExecutionContext): ApiError =
+    val scripted = ScriptedBackend.future(
+      (TestSession.login() ++ Seq(TestSession.csrf(), eStep(reply)) ++ meanwhileSteps)*
+    )
+    val held = PipelineTesting.Held(scripted)
+    val writeSent = TestSession.login().size + 2
+    val answer = held.hold(writeSent)
+    val wiki = Wiki(TestWiki.config.copy(maxConcurrent = 2), held)(using VirtualTime[Future])
+    await(wiki.session.login(TestSession.credentials))
+    await(wiki.session.token("csrf")) shouldBe TestSession.CsrfToken
+    val write = wiki.request(e)
+    while held.nextSend() != writeSent do ()
+    await(meanwhile(wiki))
+    answer.success(())
+    val failure = intercept[ApiError](await(write))
+    scripted.sent should have size (writeSent + meanwhileSteps.size)
+    scripted.assertExhausted()
+    failure
+
+  "a request refused after a concurrent logout" should "surface the badtoken, sending nothing more" in {
+    given ExecutionContext = ExecutionContext.global
+    boundToIdentity(badtoken, Seq(logoutStep))(_.session.logout).code shouldBe "badtoken"
+  }
+
+  it should "surface the failed assertion, sending nothing more" in {
+    given ExecutionContext = ExecutionContext.global
+    boundToIdentity(lost, Seq(logoutStep))(_.session.logout).code shouldBe "assertuserfailed"
+  }
+
+  "a request refused after a concurrent login as another account" should "surface the badtoken, sending nothing more" in {
+    given ExecutionContext = ExecutionContext.global
+    boundToIdentity(badtoken, otherLogin)(_.session.login(other)).code shouldBe "badtoken"
+  }
+
+  it should "surface the failed assertion, sending nothing more" in {
+    given ExecutionContext = ExecutionContext.global
+    boundToIdentity(lost, otherLogin)(_.session.login(other)).code shouldBe "assertuserfailed"
+  }
+
+  "an anonymous request refused with badtoken after a concurrent login" should "surface it, sending nothing more" in {
+    given ExecutionContext = ExecutionContext.global
+    val anonymousToken =
+      Step.api("action" -> "query", "meta" -> "tokens", "type" -> "csrf")(
+        Reply.json("""{"batchcomplete":true,"query":{"tokens":{"csrftoken":"+\\"}}}""")
+      )
+    val anonymousEdit = Step.api(
+      "action" -> "edit",
+      "title" -> "A",
+      "appendtext" -> "x",
+      "token" -> "+\\"
+    )(badtoken)
+    val scripted =
+      ScriptedBackend.future((Seq(anonymousToken, anonymousEdit) ++ TestSession.login())*)
+    val held = PipelineTesting.Held(scripted)
+    val answer = held.hold(2)
+    val wiki = Wiki(TestWiki.config.copy(maxConcurrent = 2), held)(using VirtualTime[Future])
+    val write = wiki.request(e)
+    while held.nextSend() != 2 do ()
+    await(wiki.session.login(TestSession.credentials))
+    answer.success(())
+    intercept[ApiError](await(write)).code shouldBe "badtoken"
+    scripted.sent should have size 5
+    scripted.assertExhausted()
   }
 
   "several requests that meet a failed assertion for the same lost session" should "cause one new login" in {

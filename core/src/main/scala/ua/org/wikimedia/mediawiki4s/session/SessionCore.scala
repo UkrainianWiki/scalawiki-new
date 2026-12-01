@@ -34,25 +34,31 @@ private[mediawiki4s] final class SessionCore[F[_]](
 
   private val state: Cell[F, State] = runtime.unsafeCell(State())
   private val loginLimiter: Limiter[F] = runtime.unsafeLimiter(1)
-  private val wallet: TokenWallet[F] = new TokenWallet(fetchToken, runtime, monad)
+  private val wallet: TokenWallet[F] = new TokenWallet(runtime, monad)
 
   /** Sends the request, with `assert={config.assertAs}` added while credentials are set (unless its
     * action is a session action or it carries an `assert` of its own) and, for a request whose
     * `token` names a type and that carries no `token` parameter, the token of that type from the
-    * wallet, fetched outside any pipeline permit.
+    * wallet, fetched outside any pipeline permit. `assert`, the token fetch and the send of one
+    * attempt all derive from one snapshot of the state.
     *
-    * Two refusals are repaired, each at most once per request, because the wiki wrote nothing:
-    * `badtoken` (the token is invalidated, unless another caller already replaced it, and the
-    * request is sent again with the current one) and a failed assertion (see [[repairSession]]),
-    * also when it is the token fetch that fails it. Every other failure is passed through
-    * unchanged, so a write whose answer was lost is never sent again here.
+    * At most two refusals are repaired, each at most once per request, because the wiki wrote
+    * nothing: `badtoken` of a token from the wallet, and a failed assertion of the session's own
+    * `assert` (see [[repaired]] and [[repairSession]]), also when it is the token fetch that fails
+    * it. A request is bound to the account it was first sent as: a repaired attempt goes out only
+    * while the session still has that account (or is still anonymous, for a request first sent
+    * anonymously); otherwise the failure surfaces and nothing more is sent. Every other failure is
+    * passed through unchanged, so a write whose answer was lost is never sent again here.
     *
     * A write on a `dryRun` configuration goes straight to the pipeline's interpreter: no token is
     * fetched, no `assert` is added and nothing is sent.
     */
   def execute(request: ApiRequest, paced: Boolean = true): F[ApiResponse] =
     if config.dryRun && request.write then pipeline.run(request, paced)
-    else repaired(request.action, request.token)(attempt(request, paced, _))
+    else
+      val sessionAssert = !Pipeline.SessionActions(request.action) &&
+        !request.params.exists(_._1 == "assert")
+      repaired(request.action, request.token, sessionAssert)(attempt(request, paced, _))
 
   /** The session's generation (see [[SessionCore.State]]). */
   def generation: F[Long] = monad.map(state.get)(_.generation)
@@ -75,7 +81,7 @@ private[mediawiki4s] final class SessionCore[F[_]](
     * fetch is repaired once, as in [[execute]].
     */
   def token(tokenType: String): F[String] =
-    repaired("query", None)(_ => caught(wallet.get(tokenType), None))
+    repaired("query", None, sessionAssert = true)(s => caught(walletToken(tokenType, s), None))
 
   /** Decides from a snapshot of the state, fetching the csrf token outside the login limiter (the
     * fetch carries `assert`; a failed assertion is not repaired, since logging in only to log out
@@ -87,12 +93,11 @@ private[mediawiki4s] final class SessionCore[F[_]](
     runtime.loop(()) { _ =>
       monad.flatMap(state.get) { snapshot =>
         def csrf: F[Option[String]] = snapshot.credentials match
-          case Some(Credentials.BotPassword(_, _)) => monad.map(wallet.get("csrf"))(Some(_))
-          case _                                   => monad.unit(None)
+          case Some(Credentials.BotPassword(_, _)) =>
+            monad.map(walletToken("csrf", snapshot))(Some(_))
+          case _ => monad.unit(None)
         val fetched: F[Either[Throwable, Option[String]]] =
-          monad.handleError(monad.map(monad.suspend(csrf))(Right(_))) { case NonFatal(failure) =>
-            monad.unit(Left(failure))
-          }
+          monad.map(caught(csrf, None))(_.left.map(_.failure))
         monad.flatMap(fetched) { got =>
           loginLimiter.withPermit {
             monad.flatMap(state.get) { current =>
@@ -113,36 +118,68 @@ private[mediawiki4s] final class SessionCore[F[_]](
       }
     }
 
-  /** Runs `step` with a snapshot of the state taken before it, and repairs its failure once per
-    * kind: `badtoken` of a token from the wallet (`tokenType`) and a failed assertion. `action`
-    * names the request in the log line of a repair.
+  /** Runs `step` until it succeeds or fails for good, each attempt with one fresh snapshot of the
+    * state. The first attempt's credentials bind the request: a later attempt runs only while the
+    * snapshot holds the same account (`sameAccount`), else the failure that led to it surfaces and
+    * nothing is sent. Repairs, each at most once:
+    *   - `badtoken` of a token from the wallet (`tokenType`): the token is invalidated, unless
+    *     another caller already replaced it, and the step runs again;
+    *   - a failed assertion, only of the session's own `assert` (`sessionAssert`, and the first
+    *     attempt had credentials): [[repairSession]] decides, then the step runs again. When the
+    *     repair was a login and the assertion fails again in that login's generation, the
+    *     generation is recorded as uncured and the failure surfaces.
+    *
+    * Every other failure, and a repair's second need, surfaces unchanged. `action` names the
+    * request in the log line of a repair.
     */
-  private def repaired[A](action: String, tokenType: Option[String])(
+  private def repaired[A](action: String, tokenType: Option[String], sessionAssert: Boolean)(
       step: State => F[Either[Failed, A]]
   ): F[A] =
-    runtime.loop(Repairs(token = false, login = false)) { done =>
+    runtime.loop(Option.empty[Retry]) { retry =>
       monad.flatMap(state.get) { snapshot =>
-        monad.flatMap(step(snapshot)) {
-          case Right(result)                    => monad.unit(Right(result))
-          case Left(Failed(failure, sentToken)) =>
-            (failure, tokenType, sentToken) match
-              case (e: ApiError, Some(tokenType), Some(stale))
-                  if e.code == BadToken && !done.token =>
-                val notice =
-                  repairNotice(action, e.code, s"sending it again with a new $tokenType token")
-                monad.flatMap(monad.eval(logRepair(notice))) { _ =>
-                  monad.map(wallet.invalidate(tokenType, stale))(_ => Left(done.copy(token = true)))
-                }
-              case (e: ApiError, _, _) if AssertFailures(e.code) && !done.login =>
-                monad.map(repairSession(action, snapshot, e))(_ => Left(done.copy(login = true)))
-              case _ => monad.error(failure)
-        }
+        retry match
+          case Some(r) if !sameAccount(r.first, snapshot.credentials) => monad.error(r.failure)
+          case _                                                      =>
+            val first = retry.fold(snapshot.credentials)(_.first)
+            val done = retry.fold(Repairs(token = false, login = false))(_.repairs)
+            val relogged = retry.flatMap(_.relogged)
+            def again(repairs: Repairs, failure: Throwable, relogged: Option[Long]) =
+              Left(Some(Retry(first, repairs, failure, relogged)))
+            monad.flatMap(step(snapshot)) {
+              case Right(result)                    => monad.unit(Right(result))
+              case Left(Failed(failure, sentToken)) =>
+                (failure, tokenType, sentToken) match
+                  case (e: ApiError, Some(tokenType), Some(stale))
+                      if e.code == BadToken && !done.token =>
+                    val notice =
+                      repairNotice(action, e.code, s"sending it again with a new $tokenType token")
+                    monad.flatMap(monad.eval(logRepair(notice))) { _ =>
+                      monad.map(wallet.invalidate(tokenType, stale)) { _ =>
+                        again(done.copy(token = true), failure, relogged)
+                      }
+                    }
+                  case (e: ApiError, _, _)
+                      if AssertFailures(e.code) && sessionAssert && first.isDefined =>
+                    relogged match
+                      case Some(generation) =>
+                        monad.flatMap(markUncured(generation))(_ => monad.error(failure))
+                      case None if !done.login =>
+                        monad.map(repairSession(action, snapshot, e)) { cure =>
+                          val loggedIn = cure match
+                            case Cure.Relogged(generation) => Some(generation)
+                            case Cure.Resent               => None
+                          again(done.copy(login = true), failure, loggedIn)
+                        }
+                      case None => monad.error(failure)
+                  case _ => monad.error(failure)
+            }
       }
     }
 
-  /** One send of the request: its token (when its `token` names a type and it carries no `token`
-    * parameter) from the wallet, then the request with `assert` and the token. A failure is a value
-    * that holds the token the request carried, `None` when the token could not be had.
+  /** One send of the request, all from `snapshot`: its token (when its `token` names a type and it
+    * carries no `token` parameter) from the wallet, then the request with `assert` and the token. A
+    * failure is a value that holds the token the request carried, `None` when the token could not
+    * be had.
     */
   private def attempt(
       request: ApiRequest,
@@ -152,7 +189,7 @@ private[mediawiki4s] final class SessionCore[F[_]](
     // A def, so that a fetch failing at once (as on `Identity`) is caught by `caught` too.
     def resolved: F[Option[String]] = request.token match
       case Some(tokenType) if !request.params.exists(_._1 == "token") =>
-        monad.map(wallet.get(tokenType))(Some(_))
+        monad.map(walletToken(tokenType, snapshot))(Some(_))
       case _ => monad.unit(None)
     monad.flatMap(caught(resolved, None)) {
       case Left(failed) => monad.unit(Left(failed))
@@ -161,33 +198,48 @@ private[mediawiki4s] final class SessionCore[F[_]](
         caught(pipeline.run(asserted(withToken, snapshot), paced), token)
     }
 
-  /** The answer to a failed assertion, inside the login limiter, so that no login runs meanwhile:
-    *   - when the session changed since the request read `snapshot` (the generation moved, or a
-    *     login that was running then has stored its user), the request is sent again if a user is
-    *     logged in now, else the failure surfaces;
-    *   - else, when the session was established with a bot password, it logs in again with it (a
-    *     failed login surfaces its failure and leaves the credentials set and no user, so later
-    *     requests fail their assertion without another login);
-    *   - else (OAuth 2, which has no password to log in with; credentials whose last login failed;
-    *     no credentials) the failure surfaces.
+  /** The answer to a failed assertion of the session's own `assert`, decided inside the login
+    * limiter, so that no login or logout runs meanwhile:
+    *   - when a login in the current generation did not cure an assertion (`State.uncured`), or no
+    *     user is logged in now (logged out, or the last login failed), the failure surfaces;
+    *   - else, when the session was renewed since the request read `snapshot` (the generation
+    *     moved, or a login that was running then has stored its user), the request is sent again
+    *     without a login, if [[repaired]] then finds the same account;
+    *   - else, with a bot password, it logs in again with it; a failed login surfaces its failure
+    *     and leaves the credentials set and no user, so later requests fail their assertion without
+    *     another login;
+    *   - else (OAuth 2, which has no password to log in with) the failure surfaces.
     */
-  private def repairSession(action: String, snapshot: State, failure: ApiError): F[Unit] =
+  private def repairSession(action: String, snapshot: State, failure: ApiError): F[Cure] =
     loginLimiter.withPermit {
       monad.flatMap(state.get) { current =>
-        val changed = current.generation != snapshot.generation || snapshot.user.isEmpty
-        def logged(repair: String)(next: => F[Unit]): F[Unit] =
+        def logged(repair: String)(next: => F[Cure]): F[Cure] =
           monad.flatMap(monad.eval(logRepair(repairNotice(action, failure.code, repair))))(_ =>
             next
           )
-        (changed, current) match
-          case (true, State(Some(_), Some(_), _)) =>
-            logged("sending it again in the session of another login")(monad.unit(()))
-          case (false, State(Some(credentials @ Credentials.BotPassword(_, _)), Some(_), _)) =>
-            logged("logging in again and sending it again") {
-              monad.map(loginBody(credentials))(_ => ())
-            }
-          case _ => monad.error(failure)
+        val renewed = current.generation != snapshot.generation || snapshot.user.isEmpty
+        if current.uncured.contains(current.generation) || current.user.isEmpty then
+          monad.error(failure)
+        else if renewed then
+          logged("sending it again in the session renewed meanwhile")(monad.unit(Cure.Resent))
+        else
+          current.credentials match
+            case Some(credentials @ Credentials.BotPassword(_, _)) =>
+              logged("logging in again and sending it again") {
+                monad.flatMap(loginBody(credentials)) { _ =>
+                  monad.map(state.get)(s => Cure.Relogged(s.generation))
+                }
+              }
+            case _ => monad.error(failure)
       }
+    }
+
+  /** Records that a login in `generation` did not cure an assertion, unless the session has moved
+    * on since.
+    */
+  private def markUncured(generation: Long): F[Unit] =
+    state.modify { s =>
+      (if s.generation == generation then s.copy(uncured = Some(generation)) else s, ())
     }
 
   /** The result of `fa`, or its failure with `token` as a value. */
@@ -196,9 +248,16 @@ private[mediawiki4s] final class SessionCore[F[_]](
       monad.unit(Left(Failed(failure, token)))
     }
 
-  /** The request with `assert`, sent at once: no token, no repair. */
-  private def sendAsserted(request: ApiRequest): F[ApiResponse] =
-    monad.flatMap(state.get)(s => pipeline.run(asserted(request, s)))
+  /** The cached token of the type, else one fetch shared with concurrent callers: a read with the
+    * `assert` of `snapshot` and no repair, so that no login runs while the wallet's permit is held;
+    * the caller repairs a failed assertion.
+    */
+  private def walletToken(tokenType: String, snapshot: State): F[String] =
+    wallet.get(tokenType) {
+      monad.flatMap(pipeline.run(asserted(tokenRequest(tokenType), snapshot))) { r =>
+        read(tokenFrom(r, tokenType))
+      }
+    }
 
   private def asserted(request: ApiRequest, s: State): ApiRequest =
     if s.credentials.isEmpty || Pipeline.SessionActions(request.action) ||
@@ -250,12 +309,6 @@ private[mediawiki4s] final class SessionCore[F[_]](
     case Credentials.OAuth2(_) =>
       monad.flatMap(pipeline.run(UserInfo.request))(r => read(verified(UserInfo.decode(r), None)))
 
-  /** The wallet's fetch: a read with `assert` and no repair, so that no login runs while the
-    * wallet's permit is held; the caller of the wallet repairs a failed assertion.
-    */
-  private def fetchToken(tokenType: String): F[String] =
-    monad.flatMap(sendAsserted(tokenRequest(tokenType)))(r => read(tokenFrom(r, tokenType)))
-
   /** Forgets the bearer token, the cookies and the tokens. */
   private def forgetSession: F[Unit] =
     monad.flatMap(pipeline.bearer.modify(_ => (None, ()))) { _ =>
@@ -278,13 +331,17 @@ private[mediawiki4s] object SessionCore:
 
   /** `generation` changes whenever the session's identity may have changed: when a login starts
     * (after the earlier session is forgotten) and on logout. A request that read it before it was
-    * sent can tell whether a login or logout happened since. The `toString` of the credentials
-    * hides the secret, so this one does too.
+    * sent can tell whether a login or logout happened since. `uncured` is the generation in which a
+    * login repaired an assertion failure and the request sent again failed its assertion anyway;
+    * while it is the current generation, assertion failures surface without a login. A login and a
+    * logout build a fresh state, which forgets it. The `toString` of the credentials hides the
+    * secret, so this one does too.
     */
   final case class State(
       credentials: Option[Credentials] = None,
       user: Option[UserInfo] = None,
-      generation: Long = 0
+      generation: Long = 0,
+      uncured: Option[Long] = None
   )
 
   /** The codes of a failed `assert`: the session is gone or is not the one asserted. */
@@ -302,6 +359,32 @@ private[mediawiki4s] object SessionCore:
 
   /** Which repairs a request has used. */
   private[session] final case class Repairs(token: Boolean, login: Boolean)
+
+  /** The state of a request between attempts: the credentials of its first attempt, the repairs
+    * used, the failure that surfaces when the next attempt may not run, and the generation of the
+    * login its repair performed, if it did. The credentials print no secret.
+    */
+  private[session] final case class Retry(
+      first: Option[Credentials],
+      repairs: Repairs,
+      failure: Throwable,
+      relogged: Option[Long]
+  )
+
+  /** What an assertion repair did before the request is sent again. */
+  private[session] enum Cure:
+    case Resent
+    case Relogged(generation: Long)
+
+  /** Whether two credentials are the same account: both absent, the same bot-password user, or the
+    * same OAuth 2 access token.
+    */
+  private[session] def sameAccount(a: Option[Credentials], b: Option[Credentials]): Boolean =
+    (a, b) match
+      case (None, None)                                                               => true
+      case (Some(Credentials.BotPassword(x, _)), Some(Credentials.BotPassword(y, _))) => x == y
+      case (Some(Credentials.OAuth2(x)), Some(Credentials.OAuth2(y)))                 => x == y
+      case _                                                                          => false
 
   /** The line logged before a repair: the action, the error code and what is done. It carries no
     * token, password or parameter value.

@@ -12,14 +12,13 @@ import ua.org.wikimedia.mediawiki4s.api.{ApiRuntime, Cell, Limiter}
   * token is still absent. A failed fetch caches nothing; the callers that were already waiting for
   * that fetch receive its failure, and a later `get` fetches again.
   *
-  * `invalidate` and `clear` only change the cell and never take the permit, so `fetch` may call
+  * The fetch is given with each `get`, so that it can carry the caller's view of the session (its
+  * `assert`); callers that share a fetch receive the token of the one that ran it.
+  *
+  * `invalidate` and `clear` only change the cell and never take the permit, so a fetch may call
   * them (a re-login during a token fetch clears the wallet) without a deadlock.
   */
-private[mediawiki4s] final class TokenWallet[F[_]](
-    fetch: String => F[String],
-    runtime: ApiRuntime[F],
-    monad: MonadError[F]
-):
+private[mediawiki4s] final class TokenWallet[F[_]](runtime: ApiRuntime[F], monad: MonadError[F]):
   import TokenWallet.State
 
   private val cell: Cell[F, State] = runtime.unsafeCell(State.empty)
@@ -29,11 +28,11 @@ private[mediawiki4s] final class TokenWallet[F[_]](
     * already running when [[clear]] was called still caches its result, which may belong to the
     * previous session; the `badtoken` repair replaces it at the cost of one round trip.
     */
-  def get(tokenType: String): F[String] =
+  def get(tokenType: String)(fetch: => F[String]): F[String] =
     monad.flatMap(cell.get) { seen =>
       seen.tokens.get(tokenType) match
         case Some(token) => monad.unit(token)
-        case None        => permit.withPermit(fetchOnce(tokenType, seen.ended(tokenType)))
+        case None        => permit.withPermit(fetchOnce(tokenType, seen.ended(tokenType), fetch))
     }
 
   /** Forgets the token only while it still equals `stale`, so callers that all failed with the same
@@ -56,7 +55,7 @@ private[mediawiki4s] final class TokenWallet[F[_]](
   /** Runs inside the permit. `seenRound` is the number of fetches of this type that had ended when
     * the caller found the token absent: a failure recorded after that is the caller's own.
     */
-  private def fetchOnce(tokenType: String, seenRound: Long): F[String] =
+  private def fetchOnce(tokenType: String, seenRound: Long, fetch: => F[String]): F[String] =
     monad.flatMap(cell.get) { state =>
       state.tokens.get(tokenType) match
         case Some(token) => monad.unit(token)
@@ -65,7 +64,7 @@ private[mediawiki4s] final class TokenWallet[F[_]](
             case Some((round, failure)) if round > seenRound => monad.error(failure)
             case _                                           =>
               // By name, so that a fetch failing at once (as on `Identity`) is handled too.
-              def fetched = monad.flatMap(monad.suspend(fetch(tokenType))) { token =>
+              def fetched = monad.flatMap(monad.suspend(fetch)) { token =>
                 cell.modify(s => (s.succeeded(tokenType, token), token))
               }
               monad.handleError(fetched) { case NonFatal(failure) =>
