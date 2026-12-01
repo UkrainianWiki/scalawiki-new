@@ -1,0 +1,101 @@
+package ua.org.wikimedia.mediawiki4s.session
+
+import scala.util.control.NonFatal
+import sttp.monad.MonadError
+import ua.org.wikimedia.mediawiki4s.api.{ApiRuntime, Cell, Limiter}
+
+/** The tokens of one session (`csrf`, `rollback`, ...), fetched on first use and kept until they
+  * are invalidated or cleared.
+  *
+  * Callers that need the same token at once share one fetch: a cached token is returned without the
+  * permit; otherwise the caller takes the wallet's one permit, looks again, and fetches only if the
+  * token is still absent. A failed fetch caches nothing; the callers that were already waiting for
+  * that fetch receive its failure, and a later `get` fetches again.
+  *
+  * `invalidate` and `clear` only change the cell and never take the permit, so `fetch` may call
+  * them (a re-login during a token fetch clears the wallet) without a deadlock.
+  */
+private[mediawiki4s] final class TokenWallet[F[_]](
+    fetch: String => F[String],
+    runtime: ApiRuntime[F],
+    monad: MonadError[F]
+):
+  import TokenWallet.State
+
+  private val cell: Cell[F, State] = runtime.unsafeCell(State.empty)
+  private val permit: Limiter[F] = runtime.unsafeLimiter(1)
+
+  def get(tokenType: String): F[String] =
+    monad.flatMap(cell.get) { seen =>
+      seen.tokens.get(tokenType) match
+        case Some(token) => monad.unit(token)
+        case None        => permit.withPermit(fetchOnce(tokenType, seen.ended(tokenType)))
+    }
+
+  /** Forgets the token only while it still equals `stale`, so callers that all failed with the same
+    * old token cause one new fetch, not one each.
+    */
+  def invalidate(tokenType: String, stale: String): F[Unit] =
+    cell.modify { state =>
+      if state.tokens.get(tokenType).contains(stale) then
+        (state.copy(tokens = state.tokens - tokenType), ())
+      else (state, ())
+    }
+
+  /** Forgets every token, and the failure of a fetch, so the next `get` of any type fetches. */
+  def clear: F[Unit] =
+    cell.modify(state => (state.copy(tokens = Map.empty, failures = Map.empty), ()))
+
+  /** Runs inside the permit. `seenRound` is the number of fetches of this type that had ended when
+    * the caller found the token absent: a failure recorded after that is the caller's own.
+    */
+  private def fetchOnce(tokenType: String, seenRound: Long): F[String] =
+    monad.flatMap(cell.get) { state =>
+      state.tokens.get(tokenType) match
+        case Some(token) => monad.unit(token)
+        case None        =>
+          state.failures.get(tokenType) match
+            case Some((round, failure)) if round > seenRound => monad.error(failure)
+            case _                                           =>
+              val fetched = monad.flatMap(monad.suspend(fetch(tokenType))) { token =>
+                cell.modify(s => (s.succeeded(tokenType, token), token))
+              }
+              monad.handleError(fetched) { case NonFatal(failure) =>
+                monad.flatMap(cell.modify(s => (s.failed(tokenType, failure), ()))) { _ =>
+                  monad.error(failure)
+                }
+              }
+    }
+
+private[mediawiki4s] object TokenWallet:
+
+  /** `rounds` counts the ended fetches per type; `failures` holds the last failed fetch of a type
+    * with its round, until a fetch of that type succeeds or the wallet is cleared.
+    */
+  private final case class State(
+      tokens: Map[String, String],
+      rounds: Map[String, Long],
+      failures: Map[String, (Long, Throwable)]
+  ):
+    def ended(tokenType: String): Long = rounds.getOrElse(tokenType, 0L)
+
+    def succeeded(tokenType: String, token: String): State =
+      State(
+        tokens.updated(tokenType, token),
+        rounds.updated(tokenType, ended(tokenType) + 1),
+        failures - tokenType
+      )
+
+    def failed(tokenType: String, failure: Throwable): State =
+      val round = ended(tokenType) + 1
+      copy(
+        rounds = rounds.updated(tokenType, round),
+        failures = failures.updated(tokenType, round -> failure)
+      )
+
+    /** Names the cached types only; a token never reaches a log line. */
+    override def toString: String =
+      tokens.keys.toSeq.sorted.mkString("TokenWallet.State(", ", ", ")")
+
+  private object State:
+    val empty: State = State(Map.empty, Map.empty, Map.empty)

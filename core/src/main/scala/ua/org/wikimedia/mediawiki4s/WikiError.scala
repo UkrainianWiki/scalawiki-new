@@ -42,3 +42,9 @@ final case class DecodeError(detail: String, cause: Throwable) extends WikiError
 final case class RetriesExhausted(attempts: Int, last: Throwable)
     extends WikiError(s"gave up after $attempts attempts"):
   initCause(last)
+
+/** A login the wiki refused: `result` is its result code (`Failed`, `NeedToken`, `Aborted`, ...)
+  * and `reason` its explanation. Neither the password nor the login token is kept.
+  */
+final case class LoginFailed(result: String, reason: Option[String])
+    extends WikiError(s"login failed: $result${reason.fold("")(": " + _)}")

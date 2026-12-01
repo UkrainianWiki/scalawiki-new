@@ -1,0 +1,69 @@
+package ua.org.wikimedia.mediawiki4s.session
+
+import ua.org.wikimedia.mediawiki4s.DecodeError
+import ua.org.wikimedia.mediawiki4s.api.{ApiRequest, ApiResponse}
+import ua.org.wikimedia.mediawiki4s.api.ParamValue.Multi
+
+/** At most `hits` actions in `seconds`. */
+final case class RateLimit(hits: Int, seconds: Int)
+
+/** Who the session is and what it may do, from `meta=userinfo`.
+  *
+  * @param rateLimits
+  *   action -> limit group -> limit, as the wiki reports them for this user
+  */
+final case class UserInfo(
+    id: Long,
+    name: String,
+    anonymous: Boolean,
+    groups: Set[String],
+    rights: Set[String],
+    rateLimits: Map[String, Map[String, RateLimit]]
+):
+  def hasRight(right: String): Boolean = rights.contains(right)
+
+  /** The higher API limits (500 values per multi-value parameter instead of 50). */
+  def highLimits: Boolean = hasRight("apihighlimits")
+
+object UserInfo:
+
+  private[mediawiki4s] val request: ApiRequest = ApiRequest(
+    "query",
+    "meta" -> Multi(Seq("userinfo")),
+    "uiprop" -> Multi(Seq("groups", "rights", "ratelimits"))
+  )
+
+  /** Reads `query.userinfo`. `id` and `name` are required; absent groups or rights are empty; rate
+    * limits that are not an object are none, and a limit without numeric `hits` and `seconds` is
+    * skipped.
+    */
+  private[mediawiki4s] def decode(response: ApiResponse): UserInfo =
+    def missing(what: String): Nothing =
+      throw DecodeError(s"no $what in the userinfo response", new NoSuchElementException(what))
+    val info = response.body.objOpt
+      .flatMap(_.get("query"))
+      .flatMap(_.objOpt)
+      .flatMap(_.get("userinfo"))
+      .flatMap(_.objOpt)
+      .getOrElse(missing("query.userinfo"))
+    def strings(key: String): Set[String] =
+      info.get(key).flatMap(_.arrOpt).fold(Set.empty)(_.flatMap(_.strOpt).toSet)
+    def objects(value: ujson.Value): Map[String, ujson.Value] =
+      value.objOpt.fold(Map.empty)(_.toMap)
+    def limit(value: ujson.Value): Option[RateLimit] =
+      for
+        fields <- value.objOpt
+        hits <- fields.get("hits").flatMap(_.numOpt)
+        seconds <- fields.get("seconds").flatMap(_.numOpt)
+      yield RateLimit(hits.toInt, seconds.toInt)
+    val rateLimits = info.get("ratelimits").fold(Map.empty)(objects).map { (action, groups) =>
+      action -> objects(groups).flatMap((group, value) => limit(value).map(group -> _))
+    }
+    UserInfo(
+      id = info.get("id").flatMap(_.numOpt).fold(missing("id"))(_.toLong),
+      name = info.get("name").flatMap(_.strOpt).getOrElse(missing("name")),
+      anonymous = info.get("anon").flatMap(_.boolOpt).contains(true),
+      groups = strings("groups"),
+      rights = strings("rights"),
+      rateLimits = rateLimits
+    )
