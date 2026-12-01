@@ -25,10 +25,20 @@ object Links:
 
     def params: Vector[(String, ParamValue)] = options.toParams
 
-    def decode(page: ujson.Obj): Vector[PageLink] =
-      page.value.get("links") match
-        case None | Some(ujson.Null) => Vector.empty
-        case Some(items)             => upickle.default.read[Vector[PageLink]](items)
+    def decode(page: ujson.Obj): Vector[PageLink] = PageLinkRows.decode(page, "links")
 
     def merge(earlier: Vector[PageLink], later: Vector[PageLink]): Vector[PageLink] =
       earlier ++ later
+
+/** Reads the rows of a link-style prop from a page object: none for an absent or `null` key, a
+  * failure naming the key for a value that is not an array of rows.
+  */
+private[modules] object PageLinkRows:
+  def decode(page: ujson.Obj, key: String): Vector[PageLink] =
+    page.value.get(key) match
+      case None | Some(ujson.Null) => Vector.empty
+      case Some(items: ujson.Arr)  =>
+        try upickle.default.read[Vector[PageLink]](items)
+        catch case e: upickle.core.AbortException => throw IllegalArgumentException(s"$key: $e", e)
+      case Some(other) =>
+        throw IllegalArgumentException(s"$key is not an array: ${other.toString.take(200)}")

@@ -30,10 +30,7 @@ object Templates:
 
     def params: Vector[(String, ParamValue)] = options.toParams
 
-    def decode(page: ujson.Obj): Vector[PageLink] =
-      page.value.get("templates") match
-        case None | Some(ujson.Null) => Vector.empty
-        case Some(items)             => upickle.default.read[Vector[PageLink]](items)
+    def decode(page: ujson.Obj): Vector[PageLink] = PageLinkRows.decode(page, "templates")
 
     def merge(earlier: Vector[PageLink], later: Vector[PageLink]): Vector[PageLink] =
       earlier ++ later

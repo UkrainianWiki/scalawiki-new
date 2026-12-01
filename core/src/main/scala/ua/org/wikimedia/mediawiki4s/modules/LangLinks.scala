@@ -3,7 +3,7 @@ package ua.org.wikimedia.mediawiki4s.modules
 import ua.org.wikimedia.mediawiki4s.api.ParamValue
 import ua.org.wikimedia.mediawiki4s.api.ParamValue.Multi
 import ua.org.wikimedia.mediawiki4s.query.{Fields, Gate, PropModule, RowOf}
-import ua.org.wikimedia.mediawiki4s.query.Fields.required
+import ua.org.wikimedia.mediawiki4s.query.Fields.{optional, required}
 
 /** The parameters of `prop=langlinks`, generated from the snapshot.
   * https://www.mediawiki.org/wiki/API:Langlinks
@@ -22,9 +22,11 @@ object LangLinks:
   val link: Fields["lang" *: "title" *: EmptyTuple, String *: String *: EmptyTuple] =
     required[String]("lang", Gate.Always) ++ required[String]("title", Gate.Always)
 
-  /** `llprop=url`: the address of the page on the other wiki. */
-  val url: Fields["url" *: EmptyTuple, String *: EmptyTuple] =
-    required[String]("url", Gate.anyOf("url"))
+  /** `llprop=url`: the address of the page on the other wiki; `None` when the wiki cannot build a
+    * title for the link.
+    */
+  val url: Fields["url" *: EmptyTuple, Option[String] *: EmptyTuple] =
+    optional[String]("url", Gate.anyOf("url"))
 
   /** `llprop=langname`: the language's name in `inlanguagecode`. */
   val langname: Fields["langname" *: EmptyTuple, String *: EmptyTuple] =

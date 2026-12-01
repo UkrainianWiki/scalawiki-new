@@ -139,7 +139,13 @@ class LinkModulesSpec extends AnyFlatSpec with Matchers:
       .decode(page("full"))
       .map(r => (r.lang, r.title, r.url, r.langname, r.autonym))
       .head shouldBe
-      ("de", "Hilfe:Beispiel", "https://de.example.org/wiki/Hilfe:Beispiel", "German", "Deutsch")
+      (
+        "de",
+        "Hilfe:Beispiel",
+        Some("https://de.example.org/wiki/Hilfe:Beispiel"),
+        "German",
+        "Deutsch"
+      )
     LangLinks().decode(page("plain")).map(r => (r.lang, r.title)) shouldBe
       Vector(("de", "Hilfe:Beispiel"), ("fr", "Aide:Exemple"))
     LangLinks().decode(missing("full")) shouldBe empty
@@ -166,12 +172,37 @@ class LinkModulesSpec extends AnyFlatSpec with Matchers:
 
   it should "fail loudly when a selected field is missing from a row" in {
     val thrown = the[NoSuchElementException] thrownBy LangLinks(everyLangLink).decode(page("plain"))
-    thrown.getMessage should include("url")
+    thrown.getMessage should include("langname")
+  }
+
+  it should "read no url when the server leaves it out of a selected row" in {
+    val holder = ujson.read("""{"langlinks":[{"lang":"xx","title":"Example"}]}""").obj
+    LangLinks(LangLinks.link ++ LangLinks.url).decode(holder).map(r => (r.lang, r.url)) shouldBe
+      Vector(("xx", None))
+  }
+
+  it should "keep the limit of the caller" in {
+    LangLinks(LangLinks.link, LangLinksParams().limit(2)).params shouldBe
+      Vector("lllimit" -> Single("2"))
   }
 
   it should "append the later fragment on merge" in {
     val rows = LangLinks().decode(page("plain"))
     LangLinks().merge(rows.take(1), rows.drop(1)) shouldBe rows
+  }
+
+  "Links, Templates and Images" should "read no rows for a null key and fail naming the key for a non-array" in {
+    val nulled = ujson.read("""{"links":null,"templates":null,"images":null}""").obj
+    val scalar = ujson.read("""{"links":5,"templates":"x","images":{}}""").obj
+    Links().decode(nulled) shouldBe empty
+    Templates().decode(nulled) shouldBe empty
+    Images().decode(nulled) shouldBe empty
+    (the[IllegalArgumentException] thrownBy Links().decode(scalar)).getMessage should
+      include("links")
+    (the[IllegalArgumentException] thrownBy Templates().decode(scalar)).getMessage should
+      include("templates")
+    (the[IllegalArgumentException] thrownBy Images().decode(scalar)).getMessage should
+      include("images")
   }
 
   "wiki.query" should "run Links as a prop of a page" in {
