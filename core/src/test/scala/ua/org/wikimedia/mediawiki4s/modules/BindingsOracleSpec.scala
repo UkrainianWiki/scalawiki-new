@@ -161,6 +161,13 @@ class BindingsOracleSpec extends AnyFlatSpec with Matchers:
     check(categoryInfoCall, "query", "categoryinfo") shouldBe empty
 
     check(ParamInfo("query+revisions").request, "paraminfo") shouldBe empty
+
+    val siteInfoRequests = Seq(
+      SiteInfo().request,
+      SiteInfo(SiteInfoParams().prop("general", "statistics")).request
+    )
+    siteInfoRequests.foreach(r => check(r, "query", "siteinfo") shouldBe empty)
+    siteInfoRequests.head.params.toMap.get("siprop") shouldBe Some(Multi(SiteInfo.DefaultProps))
   }
 
   "the oracle" should "report an unknown parameter, an unknown enum value and an unknown action" in {
